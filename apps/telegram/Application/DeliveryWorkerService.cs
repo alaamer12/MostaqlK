@@ -1,3 +1,4 @@
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
@@ -17,10 +18,18 @@ public sealed class DeliveryWorkerService(
     IDeliveryLedgerRepository ledger,
     ITelegramTransport transport,
     IFieldSupportResolver fieldSupport,
-    TelegramOptions options)
+    TelegramOptions options,
+    IFeatureFlagEvaluator flags)
 {
     public async Task<int> DispatchDueAsync(CancellationToken cancellationToken)
     {
+        // telegram.bot_delivery OFF: zero sends; sync + ledger continue and the
+        // backlog drains on re-enable (flag evaluated once per cycle — /ff chokepoint).
+        if (!flags.IsEnabled(FeatureFlags.TelegramBotDelivery).Value)
+        {
+            return 0;
+        }
+
         var rows = await ledger.ClaimDueAsync(options.DeliveryBatchSize, cancellationToken);
         var sent = 0;
         var globalInterval = TimeSpan.FromSeconds(1.0 / DeliverySchedulerPolicy.GlobalMessagesPerSecond);

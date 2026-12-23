@@ -26,6 +26,8 @@ public interface ITelegramCopyPack
     string UnknownCommand(LanguageTag languageTag);
     string LanguagePicker(LanguageTag languageTag);
     string LanguageSet(LanguageTag languageTag);
+    string LanguageName(LanguageTag languageTag);
+    string SignupsPaused();
 
     // --- Alert card labels (formatter consumes these) ---
     string LabelBudget(LanguageTag languageTag);
@@ -87,6 +89,8 @@ public static class BuiltInTelegramCopyPacks
         public string UnknownCommand(LanguageTag languageTag) => "أمر غير معروف. /help لعرض الأوامر.";
         public string LanguagePicker(LanguageTag languageTag) => "اختر اللغة / Choose language:";
         public string LanguageSet(LanguageTag languageTag) => "تم تغيير اللغة.";
+        public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
+        public string SignupsPaused() => "التسجيلات الجديدة متوقفة مؤقتاً. حاول مرة أخرى لاحقاً.";
 
         public string LabelBudget(LanguageTag languageTag) => "الميزانية";
         public string LabelProposals(LanguageTag languageTag) => "العروض";
@@ -122,6 +126,8 @@ public static class BuiltInTelegramCopyPacks
         public string UnknownCommand(LanguageTag languageTag) => "Unknown command. /help for the list.";
         public string LanguagePicker(LanguageTag languageTag) => "Choose language / اختر اللغة:";
         public string LanguageSet(LanguageTag languageTag) => "Language updated.";
+        public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
+        public string SignupsPaused() => "New sign-ups are paused right now. Please try again later.";
 
         public string LabelBudget(LanguageTag languageTag) => "Budget";
         public string LabelProposals(LanguageTag languageTag) => "Proposals";

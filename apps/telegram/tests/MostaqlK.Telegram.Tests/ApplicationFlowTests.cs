@@ -1,3 +1,4 @@
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Telegram.Application;
 using MostaqlK.Telegram.Configuration;
@@ -37,9 +38,10 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         _api = new FakePlatformApi();
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
 
-        _commands = new BotCommandService(subscribers, _api, _transport);
+        var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
+        _commands = new BotCommandService(subscribers, _api, _transport, flags);
         _sync = new FeedSyncService(_api, stores, stores, stores, options);
-        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options);
+        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, flags);
         return ValueTask.CompletedTask;
     }
 

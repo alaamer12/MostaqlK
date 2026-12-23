@@ -26,13 +26,14 @@ scheduling beyond burst batching, group chats as a first-class surface (DMs only
 | `/lang` | Show language picker (`ar` / `en`); selection persists on `telegram_subscribers.language_tag`. | — |
 | `/pause` | `active → paused`; delivery suppressed, sync continues. | `paused` |
 | `/resume` | `paused → active`; pending ledger rows drain on next dispatch cycle. | `active` |
-| `/stop` | `active|paused → blocked`-equivalent teardown: subscriber row deleted (cascade clears prefs + ledger). Confirmation prompt first. | deleted |
+| `/stop` | Reset to `onboarding`/`sources` with prefs cleared + localized notice. The subscriber row is kept (reused on next `/start`); delivery stops because state ≠ `active`. | `onboarding` |
 | `/help` | Localized command summary. | — |
 | unknown | `TG-010` localized "unrecognized command" reply with `/help` hint. | — |
 
-All commands work via both slash-commands and the `🎛 Preferences` / inline-keyboard callbacks
-(edit-in-place: the bot edits its previous message rather than spamming new ones — Telegram-native
-feel per `/native`).
+All commands work via slash-commands; onboarding steps additionally work via inline-keyboard
+callbacks (`tg:src:*`, `tg:cat:*`, `tg:next`, `tg:ok`, `tg:restart`, `tg:lang:*` — every payload
+≤ 64 UTF-8 bytes, brand-enforced). `BotActionKind.EditMessage` exists on the transport seam for
+future edit-in-place UX; the current state machine emits `SendMessage` actions only.
 
 ## 3. Onboarding State Machine
 
@@ -53,7 +54,8 @@ stateDiagram-v2
 ```
 
 - **`sources` step:** multi-select inline keyboard built from `GET /api/v1/sources` (cached,
-  `ETag`/`304`). Empty selection cannot advance.
+  `ETag`/`304`). Selection may be empty — `ProjectMatchPolicy` treats an empty source set as
+  "all sources" (same wildcard semantics as categories).
 - **`categories` step:** multi-select from `GET /api/v1/categories` localized by the subscriber's
   `language_tag`. **Empty selection = all categories** (documented in copy).
 - **`confirm` step:** summary card (chosen sources + categories) → `active`.
@@ -64,30 +66,41 @@ callbacks encode step + compact token, never payloads.
 ## 4. Notification Pipeline
 
 ```text
-FeedBroadcastHostedService (poll interval, configurable)
-  └─ SyncFeedAndEnqueueUseCase
+TelegramPollingService (long-poll loop, MOSTAQLK_TG_POLL_INTERVAL_SECONDS)
+  └─ BotCommandService.HandleUpdateAsync
+       load subscriber snapshot → OnboardingStateMachine.Reduce (pure)
+       → persist snapshot → execute BotActions over ITelegramTransport
+FeedSyncBackgroundService (MOSTAQLK_TG feed cadence)
+  └─ FeedSyncService
        GET /api/v1/projects?maxPageSize=100&pageToken=…  (cursor in telegram_feed_cursors)
-       → match each project vs active subscribers (ProjectMatchPolicy)
-       → telegram_cached_projects (+ skills) upsert ONCE per project (3NF)
+       → match each project vs subscribers (ProjectMatchPolicy)
+       → telegram_cached_projects (+ skills) upsert per project (3NF)
        → telegram_delivery_ledger INSERT OR IGNORE per (chat, project)
-       → cursor save — all in ONE SQLite transaction
-  └─ DispatchDeliveriesUseCase
-       claim due ledger rows → format per subscriber language/lexicon
-       → pace via DeliverySchedulerPolicy (30/s global, 1/s per chat, Retry-After + Jitter)
+       → cursor saved per page — crash-safe: replays re-enqueue nothing (ledger PK)
+DeliveryBackgroundService (MOSTAQLK_TG delivery cadence)
+  └─ DeliveryWorkerService.DispatchDueAsync
+       telegram.bot_delivery flag gate → claim due ledger rows
+       → /fc field support per source (CapabilityFieldSupportResolver)
+       → format per subscriber language (TelegramMessageFormatter)
+       → pace via DeliverySchedulerPolicy (30/s global, 1/s per chat)
        → TelegramBotAdapter send → ledger sent/failed_retryable/failed_permanent
 ```
 
-- **Matching (`ProjectMatchPolicy`, pure):** subscriber matches when project `sourceId` ∈
-  `telegram_subscriber_sources` AND (`categories` empty OR project `categorySlug` ∈
-  `telegram_subscriber_categories`). Unknown/absent `categorySlug` matches only the empty-set
-  ("all") preference.
+- **Matching (`ProjectMatchPolicy`, pure):** subscriber must be `active`; empty `Sources` =
+  all sources, otherwise project `sourceId` ∈ `telegram_subscriber_sources`; empty `Categories`
+  = all categories, otherwise project `categorySlug` OR any project skill equals a wanted
+  category (ordinal-ignore-case).
 - **Idempotency:** `(chat_id, source_id, site_project_id)` ledger PK + `INSERT OR IGNORE` ⇒ a
   crash between send and ledger update replays at most one duplicate, and the `sent` row blocks
   re-enqueue. `TG-E2E-03` proves zero duplicates across a mid-batch fault.
-- **`/fc` degradation:** per-field `CapabilityEvaluator` verdicts — `Full` renders the value (or
-  `Placeholder` `"—"` when the listing omitted it), `Partial` renders with a caveat, `Unavailable`
-  **omits the line entirely** (never `"0"`, never `"—"`).
-- **`/ff` chokepoints:** flags evaluated once per use case, passed down — never scattered.
+- **`/fc` degradation:** `CapabilityFieldSupportResolver` maps each `TelegramProjectField` to a
+  `CapabilityCatalog` id (`TelegramFieldCapabilities` — single-origin table) and evaluates the
+  source's `CapabilityManifest` via `CapabilityEvaluator`: `Full` renders the value (or `"—"`
+  when the listing omitted it), `Partial` renders with a caveat, `Unavailable` **omits the line
+  entirely** (never `"0"`, never `"—"`).
+- **`/ff` chokepoints:** `IFeatureFlagEvaluator(FeatureSurface.TelegramBot)` is injected once;
+  `telegram.new_signups` gates first contact in `BotCommandService`, `telegram.bot_delivery`
+  gates `DispatchDueAsync` — evaluated once per use case, never scattered.
 
 ## 5. Message Templates (Bugfree notation profiles)
 
@@ -96,14 +109,15 @@ with progressive truncation guaranteeing **valid balanced HTML ≤ 4096 UTF-16 c
 
 | Profile | Used by | Shape |
 |---|---|---|
-| `standard_card` | `telegram.digest_batching = false` (default) | One message per project: title (bold), source+category line, budget (BiDi-isolated `⁨…⁩`, `CurrencyPlacement`-aware), proposal count, `N`-sentence description excerpt, "View project" inline button. |
-| `compact_alert` | rate-pressure fallback | Title + link button only. |
-| `digest_item` | `telegram.digest_batching = true` | Burst collapse: header + numbered items, one message per sync batch per chat. |
+| `StandardCard` | every dispatch today | One message per project: title (bold), source+category line, budget (BiDi-isolated), proposal count, `N`-sentence description excerpt, "Open project" inline button. |
+| `CompactAlert` | reserved fallback | Title + link button only (rendered when the standard card cannot fit even after truncation). |
+| `DigestItem` | reserved for `telegram.digest_batching` | Burst-collapse item; digest assembly is deferred — the flag is declared but has no consumer yet. |
 
 Localization: `ITelegramCopyPack` keyed by `LanguageTag` with BCP-47 fallback (`ar-EG → ar → en`);
-`BuiltInTelegramCopyPacks` ships `ar` + `en`. Arabic plurals via `LexicalNumericRule`
-(1 / 2 / 3–10 / 11+). `LexiconResolver` picks **native** marketplace terms on single-source cards
-and **neutral** terms in multi-source onboarding/digest headers.
+`BuiltInTelegramCopyPacks` ships `ar` + `en` and resolves the pack **per subscriber** inside
+`BotCommandService`/`DeliveryWorkerService`. `LexiconResolver`/`LanguageDictionaryService`
+integration and `LexicalNumericRule` plurals are **deferred** — copy packs currently own all
+user-visible strings.
 
 Wire safety: all user/source text passes `TelegramHtmlEscaper` (`& < >` + BiDi isolate
 `\u2068…\u2069`); `SentenceExcerptExtractor` is total over null/empty/HTML-dirty input, preserves
@@ -116,19 +130,17 @@ decimals (`$12.50`), splits on `.`, `؟`, `!`, newlines.
 | Telegram global | 30 msg/s | `DeliverySchedulerPolicy` token pacing |
 | Telegram per-chat | 1 msg/s | same |
 | `Retry-After` | integer seconds honored | `TG-002` → `failed_retryable`, `next_retry_at_utc = now + seconds` |
-| Platform API client retries | 10% budget of recent traffic | `PlatformApiHttpClient` halt amplification |
-| API `429`/`503`/`408`/`425` | always retriable | + `Jitter` non-additive backoff |
-| API `400`/`401`/`403`/`404`/`405`/`412` | never auto-retry | surfaced as `TG-005`/`TG-006` |
+| Platform API client retries | 429/503/408/425 retriable, 400/401/403/404/405/412 never | `PlatformApiHttpClient` + `Jitter` non-additive backoff; `Retry-After` honored |
 
 ## 7. Feature Flags (`/ff` — `lite` tier)
 
 | Key | Constant | Type | Default | Chokepoint | OFF behavior |
 |---|---|---|---|---|---|
 | `platform.api_v1` | `FeatureFlags.PlatformApiV1` | ops | `true` | API group filter (admin) | `404` RFC 9457 — OFF looks nonexistent; bot logs `TG-005`, cursor intact |
-| `telegram.bot_delivery` | `FeatureFlags.TelegramBotDelivery` | ops | `true` | `DispatchDeliveriesUseCase` | 0 sends; sync + ledger continue; backlog drains on re-enable |
-| `telegram.new_signups` | `FeatureFlags.TelegramNewSignups` | ops | `true` | `HandleTelegramUpdateUseCase` | unknown `/start` → `TG-008` paused notice; existing subscribers unaffected |
-| `telegram.digest_batching` | `FeatureFlags.TelegramDigestBatching` | release | `false` | `DispatchDeliveriesUseCase` | OFF: `standard_card` per project; ON: `digest_item` bursts |
-| `telegram.webhook_mode` | `FeatureFlags.TelegramWebhookMode` | release | `false` | `Program.cs` transport select | OFF: long polling; ON: signed webhook (Phase 6) |
+| `telegram.bot_delivery` | `FeatureFlags.TelegramBotDelivery` | ops | `true` | `DeliveryWorkerService.DispatchDueAsync` | 0 sends; sync + ledger continue; backlog drains on re-enable |
+| `telegram.new_signups` | `FeatureFlags.TelegramNewSignups` | ops | `true` | `BotCommandService.HandleUpdateAsync` | first contact → `SignupsPaused` notice, no row created; existing subscribers unaffected |
+| `telegram.digest_batching` | `FeatureFlags.TelegramDigestBatching` | release | `false` | **declared — consumer deferred** | digest burst assembly not yet implemented |
+| `telegram.webhook_mode` | `FeatureFlags.TelegramWebhookMode` | release | `false` | **declared — consumer deferred** | long polling only until webhook phase |
 
 Env overrides follow `MOSTAQLK_FF_<KEY>` convention; settings key `ff_<key>`.
 
@@ -147,37 +159,45 @@ Env overrides follow `MOSTAQLK_FF_<KEY>` convention; settings key `ff_<key>`.
 | `TG-009` | SQLite busy/write error | `DbWriteContext` retry then `Result` error |
 | `TG-010` | Unrecognized command | localized reply |
 
-Startup config/schema faults `Throw`; all expected transport/HTTP/validation/SQLite errors return
-`Result<T>`; loop-level aggregate faults ride `BatchResult<T>`; telemetry-only paths are tagged
-`[NeitherContract]`/`[ErrorOutcome]`. `OperationCanceledException` is never caught.
+Transport seams return bespoke records — `TelegramTransportResult<T>` (send/edit) and
+`PlatformApiResult<T>` (feed/sources/categories) — because `Result<T>` cannot carry
+`RetryAfterSeconds`; both wrap a `DomainError` built by `TelegramErrors` factories (never a
+thrown exception, never a stringly code). Loop-level faults ride `[ErrorOutcome]`/
+`[NeitherContract]` tags per the error-handling contract; `OperationCanceledException` is never
+caught.
 
 ## 9. Persistence (`telegram.sv{N}.db` — `TelegramBotSchemaModule`)
 
-`DbWriteContext` + `WritePolicies` (`WAL`, `foreign_keys=ON`, `busy_timeout=5000`,
-`synchronous=NORMAL`); UTC ISO-8601 `"O"` timestamps; zero `datetime('now')`.
+`telegram.sv{N}.db` is opened through the shared `SqliteConnectionFactory` +
+`TelegramBotSchemaModule` (`telegram.bot` schema module, `ISchemaModule` runner — same mechanism
+as admin). UTC ISO-8601 `"O"` timestamps; zero `datetime('now')`.
 
 Tables: `telegram_subscribers` (chat_id PK, display_name, language_tag, state
 `onboarding|active|paused|blocked`, onboarding_step, row_version, timestamps) ·
 `telegram_subscriber_sources` · `telegram_subscriber_categories` · `telegram_cached_projects` ·
 `telegram_cached_project_skills` · `telegram_delivery_ledger` (PK `(chat_id, source_id,
 site_project_id)`, status `pending|sent|failed_retryable|failed_permanent`) ·
-`telegram_feed_cursors`.
+`telegram_feed_cursors`. Enum↔TEXT mapping lives once in `SubscriberStateCodec`.
 
 ## 10. Configuration (`TelegramBotOptions` — fail-fast 3-bucket)
 
-| Variable | Purpose |
-|---|---|
-| `MOSTAQLK_TG_BOT_TOKEN` | Bot API token (secret; `.env.example` template only) |
-| `MOSTAQLK_TG_PLATFORM_API_URL` | e.g. `https://admin.example.com/api/v1` |
-| `MOSTAQLK_TG_API_KEY` | Consumer key (`projects:read`, `sources:read`) |
-| `MOSTAQLK_TG_DATA_ROOT` | `telegram.sv{N}.db` root |
-| `MOSTAQLK_TG_POLL_INTERVAL_SECONDS` | feed/dispatch cadence |
-| `MOSTAQLK_TG_CHANNEL` | `canary`/`stable` identity suffix |
-| `MOSTAQLK_FF_*` | flag overrides |
+| Variable | Bound to | Purpose |
+|---|---|---|
+| `MOSTAQLK_TG_BOT_TOKEN` | `TelegramOptions.BotToken` | Bot API token (secret; `.env.example` template only) |
+| `MOSTAQLK_TG_PLATFORM_API_URL` | `TelegramOptions.PlatformApiUrl` | Platform API v1 base, e.g. `http://localhost:5000` |
+| `MOSTAQLK_TG_API_KEY` | `TelegramOptions.ApiKey` | Consumer key (`projects:read`, `sources:read`) |
+| `MOSTAQLK_TG_DATA_ROOT` | `TelegramOptions.DataRoot` | `telegram.sv1.db` root |
+| `MOSTAQLK_TG_POLL_INTERVAL_SECONDS` | `TelegramOptions.PollIntervalSeconds` | GetUpdates long-poll timeout (default 30) |
+| `MOSTAQLK_FF_*` | `FeatureFlagEvaluator` env layer | flag overrides (`MOSTAQLK_FF_TELEGRAM_*`, `MOSTAQLK_FF_PLATFORM_API_V1`) |
+
+Fixed cadence/bounds (code constants, not env): feed sync 60 s, delivery drain 1 s,
+`MaxFeedPagesPerCycle=10`, `DeliveryBatchSize=50`. `TelegramOptions.FeedFilter` exists for an
+operator-supplied hermetic feed filter but is not yet env-bound.
 
 ## 11. Verification Surface
 
-Ring 1 pure-core unit tests · Ring 2 real-engine SQLite tests · `H1`–`H6` hostile suites against
-`WebApplicationFactory` + real temp `admin_live.db` · `TG-E2E-01`..`TG-E2E-16` headless bot suite
-(contract-verified `FakeTelegramTransport`, zero live Telegram calls). See
-`telegram-bot-plan.md` §7 for the full matrix.
+Shipped verification: Ring 1 pure-core unit tests, Ring 2 real-engine SQLite tests, and an
+application flow suite (fake transport + fake Platform API + real `telegram.sv1.db`) —
+**32 tests, all green**. Planned-but-not-yet-built: `H1`–`H6` hostile suites against
+`WebApplicationFactory` + real temp `admin_live.db`, and the full `TG-E2E-01`..`TG-E2E-16`
+matrix from `telegram-bot-plan.md` §7.

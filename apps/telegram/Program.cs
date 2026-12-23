@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Application;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
@@ -28,9 +29,14 @@ var options = new TelegramOptions
     DeliveryIntervalMilliseconds = 1000,
     MaxFeedPagesPerCycle = 10,
     DeliveryBatchSize = 50,
+    FeedFilter = Environment.GetEnvironmentVariable("MOSTAQLK_TG_FEED_FILTER"),
 };
 
 builder.Services.AddSingleton(options);
+
+// ---- /ff: lite-tier flags for the TelegramBot surface (env: MOSTAQLK_FF_*) ----
+builder.Services.AddSingleton<IFeatureFlagEvaluator>(
+    new FeatureFlagEvaluator(FeatureSurface.TelegramBot));
 
 // ---- persistence: telegram.sv1.db via the shared schema-module runner ----
 builder.Services.AddSingleton(_ => TelegramDatabase.CreateFactory(options.DataRoot));

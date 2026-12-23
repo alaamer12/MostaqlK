@@ -43,8 +43,11 @@ keeping 3NF (`api_consumers` → `api_consumer_scopes`; opaque HTTP replay snaps
 subscribers, preferences, cached project facts (3NF: `telegram_cached_projects` +
 `telegram_cached_project_skills`), a strictly relational `telegram_delivery_ledger` (no payload
 snapshots — retries join the cache tables), and `telegram_feed_cursors`. Zero cross-app SQLite
-sharing per `db-architecture.md` §2. Crash-safe idempotent delivery: feed sync + ledger enqueue +
-cursor save commit in one transaction; `INSERT OR IGNORE` dedup makes restarts replay-safe.
+sharing per `db-architecture.md` §2. Crash-safe idempotent delivery: feed sync upserts the
+project cache and enqueues ledger rows per page (`INSERT OR IGNORE` on the
+`(chat_id, source_id, site_project_id)` PK), then saves the page token as the cursor — a crash
+between enqueue and cursor save replays the page and dedups on the ledger PK, so restarts are
+replay-safe without a cross-page transaction.
 
 ### D4 — `apps/telegram` topology placement
 

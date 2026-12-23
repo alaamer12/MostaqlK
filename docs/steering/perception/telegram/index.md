@@ -5,4 +5,4 @@
 
 | Document | Scope |
 |---|---|
-| _(planned)_ `telegram-product.md` | Subscriber onboarding, per-project alerts, preferences lifecycle, and non-goals |
+| [`telegram-product.md`](telegram-product.md) | Subscriber onboarding, per-project alerts, preferences lifecycle, and non-goals |

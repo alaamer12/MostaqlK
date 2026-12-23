@@ -62,7 +62,7 @@ public static class OnboardingStateMachine
                     ? BeginOnboarding(s, copy, sources)
                     : (s, [Message(copy.Help(s.LanguageTag))]);
             case "lang":
-                return (s, [Message(copy.LanguagePicker(s.LanguageTag))]);
+                return (s, [Message(copy.LanguagePicker(s.LanguageTag), LanguageKeyboard(copy))]);
             case "pause":
                 return s.State == SubscriberState.Active
                     ? (s with { State = SubscriberState.Paused }, [Message(copy.Paused())])
@@ -167,8 +167,10 @@ public static class OnboardingStateMachine
         {
             State = SubscriberState.Onboarding,
             OnboardingStep = OnboardingStep.Sources,
-            Sources = new HashSet<SourceId>(),
-            Categories = new HashSet<string>(StringComparer.Ordinal),
+            // /prefs re-enters onboarding with existing selections pre-checked;
+            // /stop clears the sets before reaching here, so restart stays clean.
+            Sources = new HashSet<SourceId>(s.Sources),
+            Categories = new HashSet<string>(s.Categories, StringComparer.Ordinal),
         };
         return (next, SourcePickerActions(next, copy, sources));
     }
@@ -202,6 +204,13 @@ public static class OnboardingStateMachine
         keyboard.Add([(copy.NextStep(s.LanguageTag), Callback(Callbacks.Next))]);
         return [Message(copy.CategoryPickerPrompt(s.LanguageTag, categories.Count), keyboard)];
     }
+
+    private static IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>> LanguageKeyboard(
+        ITelegramCopyPack copy) =>
+    [
+        [(copy.LanguageName(LanguageTag.Arabic), Callback(Callbacks.LangPrefix + TelegramLanguages.WireValue(LanguageTag.Arabic)))],
+        [(copy.LanguageName(LanguageTag.English), Callback(Callbacks.LangPrefix + TelegramLanguages.WireValue(LanguageTag.English)))],
+    ];
 
     private static HashSet<T> Toggle<T>(IReadOnlySet<T> set, T value)
     {

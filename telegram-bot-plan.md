@@ -1,6 +1,6 @@
 # MostaqlK Platform API v1 & Telegram Bot (Consumer #1) — Comprehensive Architecture & Implementation Plan (`feat/telegram`)
 
-> **Status:** Ready for execution (agent handoff specification)
+> **Status:** ✅ Executed on `feat/telegram` (commits `5a0a30d`, `faf570d`, `1e40709`, `cff8a88`) — retained as the execution spec; where this plan and shipped code disagree, the code + `docs/features/telegram-bot.md` win.
 > **Base Branch:** `canary` -> create feature branch `feat/telegram`
 > **Target Scope:**
 > 1. **Platform API v1 foundation inside `apps/admin`** — OCP-extensible, resource-oriented, consumer-agnostic Web API built to serve **Telegram (`apps/telegram`) as Consumer #1** and future consumers (Discord bots, outbound webhooks, mobile/web clients, AI agents) without rewrites.

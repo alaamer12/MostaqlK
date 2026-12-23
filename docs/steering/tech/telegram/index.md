@@ -4,4 +4,4 @@
 
 | Document | Scope |
 |---|---|
-| _(planned)_ `telegram-stack.md` | `Telegram.Bot` import wall, long-polling/webhook transports, `PlatformApiHttpClient`, `telegram.sv{N}.db` schema modules, delivery ledger & pacing |
+| [`telegram-stack.md`](telegram-stack.md) | `Telegram.Bot` import wall, long-polling transport, `PlatformApiHttpClient`, `telegram.sv{N}.db` schema modules, delivery ledger & pacing |

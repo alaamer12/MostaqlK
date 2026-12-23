@@ -2,6 +2,23 @@
 
 All notable changes to the Telegram bot host. Format follows SemVer; history per release.
 
+## [Unreleased]
+
+### Changed
+
+- `/typing` remediation: branded ids throughout — `TelegramChatId`, `TelegramMessageId`,
+  `TelegramCallbackData` (64-byte cap), `SourceId`, `LanguageTag`, `CanonicalProjectUrl`.
+- `/bugfree` remediation: `SubscriberStateCodec` single-origin enum↔TEXT mapping,
+  `TelegramLanguages` single-origin language conventions, `TelegramProjectField` enum
+  replaces magic field keys, `TelegramErrors.Code*` constants replace literals.
+- `/fc` real wiring: `CapabilityFieldSupportResolver` maps card fields → `CapabilityCatalog`
+  ids and evaluates per-source `CapabilityManifest` (`sources/*` project refs added).
+- `/ff` real wiring: `IFeatureFlagEvaluator(FeatureSurface.TelegramBot)` gates
+  `telegram.new_signups` (first contact → paused notice, no row) and
+  `telegram.bot_delivery` (zero sends, backlog drains on re-enable).
+- `/prefs` now preserves existing source/category selections (pre-checked); `/lang` emits
+  a real ar/en inline keyboard; copy pack resolves per subscriber language.
+
 ## [0.1.0] — 2026-12-23
 
 ### Added

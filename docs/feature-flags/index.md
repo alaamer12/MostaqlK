@@ -14,8 +14,8 @@ All declared features are **UP (`true`) by default** across every surface (`Maui
 | `platform.api_v1` | `FeatureFlags.PlatformApiV1` | `true` | admin | ops | 2027-06-01 | Platform API v1 group kill switch — OFF returns `404` RFC 9457 (never `403`) |
 | `telegram.bot_delivery` | `FeatureFlags.TelegramBotDelivery` | `true` | telegram | ops | 2027-06-01 | Bot send chokepoint — OFF: sync + ledger continue, 0 messages sent |
 | `telegram.new_signups` | `FeatureFlags.TelegramNewSignups` | `true` | telegram | ops | 2027-06-01 | `/start` for unknown chats — OFF: `TG-008` paused notice; active subscribers unaffected |
-| `telegram.digest_batching` | `FeatureFlags.TelegramDigestBatching` | `false` | telegram | release | 2027-06-01 | OFF: `standard_card` per project; ON: `digest_item` burst collapsing |
-| `telegram.webhook_mode` | `FeatureFlags.TelegramWebhookMode` | `false` | telegram | release | 2027-06-01 | OFF: long polling; ON: signed webhook transport (Phase 6) |
+| `telegram.digest_batching` | `FeatureFlags.TelegramDigestBatching` | `false` | telegram | release | 2027-06-01 | Declared, consumer deferred — digest burst collapsing not yet implemented |
+| `telegram.webhook_mode` | `FeatureFlags.TelegramWebhookMode` | `false` | telegram | release | 2027-06-01 | Declared, consumer deferred — signed webhook transport lands in a later phase |
 
 ## Evaluation & Overrides
 

@@ -1,3 +1,4 @@
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
@@ -14,7 +15,8 @@ namespace MostaqlK.Telegram.Application;
 public sealed class BotCommandService(
     ISubscriberRepository subscribers,
     IPlatformApiClient platformApi,
-    ITelegramTransport transport)
+    ITelegramTransport transport,
+    IFeatureFlagEvaluator flags)
 {
     public async Task HandleUpdateAsync(TelegramUpdate update, CancellationToken cancellationToken)
     {
@@ -29,6 +31,15 @@ public sealed class BotCommandService(
         }
 
         var existing = await subscribers.GetAsync(chatId, cancellationToken);
+        if (existing is null && !flags.IsEnabled(FeatureFlags.TelegramNewSignups).Value)
+        {
+            // telegram.new_signups OFF: first contact gets the TG-008 notice and
+            // no subscriber row is created; existing subscribers are unaffected.
+            var notice = BuiltInTelegramCopyPacks.Resolve(TelegramLanguages.NewSubscriberDefault);
+            await transport.SendMessageAsync(chatId, notice.SignupsPaused(), keyboard: null, cancellationToken);
+            return;
+        }
+
         var snapshot = existing ?? NewSubscriber(chatId, update.DisplayName);
         var copy = BuiltInTelegramCopyPacks.Resolve(snapshot.LanguageTag);
         var available = await LoadCatalogAsync(cancellationToken);

@@ -61,6 +61,13 @@ public static class TelegramLanguages
     public static bool IsSupported(LanguageTag tag) =>
         tag == LanguageTag.Arabic || tag == LanguageTag.English;
 
+    /// <summary>Canonical wire form (callback data, stored tags) for <paramref name="tag"/>.</summary>
+    public static string WireValue(LanguageTag tag) => tag.ToString();
+
+    /// <summary>Native endonym shown on language-picker buttons — locale-invariant.</summary>
+    public static string DisplayName(LanguageTag tag) =>
+        tag == LanguageTag.Arabic ? "العربية" : "English";
+
     /// <summary>Parses a BCP-47-ish wire tag into a supported <see cref="LanguageTag"/>, else null.</summary>
     public static LanguageTag? ParseSupported(string? wireTag)
     {
