@@ -22,17 +22,16 @@ public sealed class SqliteConnectionFactory
     private bool _schemaVerified;
 
 #if DEBUG
-    private static readonly bool DebugLatencyEnabled =
-        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MOSTAQLK_DB_LATENCY"));
-
     /// <summary>
-    /// DEBUG-only: when <c>MOSTAQLK_DB_LATENCY</c> is set, randomly pause the calling
-    /// thread before every connection/command to expose accidental UI-thread DB coupling.
+    /// DEBUG-only: when <c>MOSTAQLK_DB_LATENCY</c> is set and the host mode
+    /// permits dev shortcuts, randomly pause the calling thread before every
+    /// connection/command to expose accidental UI-thread DB coupling.
     /// </summary>
     [System.Diagnostics.Conditional("DEBUG")]
     private static void ApplyDebugLatencyPoison()
     {
-        if (!DebugLatencyEnabled)
+        if (!MostaqlK.Core.Environment.ProcessEnvironment.IsSet(MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDbLatency)
+            || !MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts())
         {
             return;
         }

@@ -2,9 +2,10 @@ import { spawnSync } from "node:child_process";
 import { access, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { envOr } from "./env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dataDir = process.env.PB_DATA_DIR ?? path.join(root, "pocketbase", "data", "dev");
+const dataDir = envOr("PB_DATA_DIR", path.join(root, "pocketbase", "data", "dev"));
 const database = path.join(dataDir, "data.db");
 const output = path.join(root, "src", "lib", "pocketbase", "generated.ts");
 const temporaryOutput = `${output}.tmp`;

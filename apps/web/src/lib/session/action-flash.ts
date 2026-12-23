@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { getActionContext } from "astro:actions";
 import { z } from "zod";
-import { APP_ENV, SESSION_COOKIE_SECURE, SESSION_SECRET } from "../env/server";
+import { SESSION_COOKIE_SECURE, SESSION_SECRET } from "../env/server";
+import { isProductionBehavior } from "../env/mode";
 import { AppError } from "../errors";
 
 export type SerializedActionResult = ReturnType<ReturnType<typeof getActionContext>["serializeActionResult"]>;
@@ -17,7 +18,7 @@ const payloadSchema = z.strictObject({
 
 function secret(): Buffer {
   if (SESSION_SECRET) return Buffer.from(SESSION_SECRET, "utf8");
-  if (APP_ENV === "production") {
+  if (isProductionBehavior()) {
     throw new AppError("not_configured", "إعداد الجلسة الآمنة مفقود على الخادم.", { status: 503 });
   }
   return developmentSecret;

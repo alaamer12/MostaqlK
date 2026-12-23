@@ -2,11 +2,11 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { APIContext } from "astro";
 import {
-  APP_ENV,
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_SECURE,
   SESSION_SECRET,
 } from "../env/server";
+import { isProductionBehavior } from "../env/mode";
 import { Collections, type StaffResponse, type UsersResponse } from "../pocketbase/generated";
 import { createPocketBaseClient } from "../pocketbase/client";
 import type { TypedPocketBase } from "../pocketbase/generated";
@@ -50,7 +50,7 @@ function secret(): Buffer {
   if (SESSION_SECRET) {
     return Buffer.from(SESSION_SECRET, "utf8");
   }
-  if (APP_ENV === "production") {
+  if (isProductionBehavior()) {
     throw new AppError("not_configured", "إعداد الجلسة الآمنة مفقود على الخادم.", { status: 503 });
   }
   return developmentSecret;

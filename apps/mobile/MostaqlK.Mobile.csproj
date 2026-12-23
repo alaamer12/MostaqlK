@@ -28,12 +28,12 @@
 	</PropertyGroup>
 
 	<PropertyGroup Label="MobileVersion">
-		<ApplicationDisplayVersion>0.1.0.dev8</ApplicationDisplayVersion>
-		<ApplicationVersion>8</ApplicationVersion>
+		<ApplicationDisplayVersion>0.1.0.dev9</ApplicationDisplayVersion>
+		<ApplicationVersion>9</ApplicationVersion>
 		<Version>0.1.0</Version>
-		<InformationalVersion>0.1.0.dev8</InformationalVersion>
-		<FileVersion>0.1.0.8</FileVersion>
-		<AssemblyVersion>0.1.0.8</AssemblyVersion>
+		<InformationalVersion>0.1.0.dev9</InformationalVersion>
+		<FileVersion>0.1.0.9</FileVersion>
+		<AssemblyVersion>0.1.0.9</AssemblyVersion>
 	</PropertyGroup>
 
 	<ItemGroup>

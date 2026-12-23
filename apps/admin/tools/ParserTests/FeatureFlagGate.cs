@@ -122,7 +122,10 @@ internal static partial class FeatureFlagGate
                 string fileName = Path.GetFileName(file);
                 if (string.Equals(fileName, "FeatureFlags.cs", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(fileName, "FeatureFlagEvaluator.cs", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(fileName, "FeatureFlagsTests.cs", StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(fileName, "FeatureFlagsTests.cs", StringComparison.OrdinalIgnoreCase)
+                    // EnvironmentVariableNames is the env-name SSOT: declaring the
+                    // MOSTAQLK_FF_ prefix literal is its job, not a caller bypass.
+                    || string.Equals(fileName, "EnvironmentVariableNames.cs", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

@@ -309,7 +309,7 @@ public static class ToastAssets
 
         // Write-then-move, so a toast never renders from a half-written file and a crash mid-write
         // cannot leave a corrupt PNG that every later send would reuse.
-        var temp = path + "." + Environment.ProcessId + ".tmp";
+        var temp = path + "." + System.Environment.ProcessId + ".tmp";
         File.WriteAllBytes(temp, bytes);
         File.Move(temp, path, overwrite: true);
         return ToastBranding.ToFileUri(FilePathBrand.From(PlainString.From(path)));

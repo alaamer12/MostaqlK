@@ -226,6 +226,10 @@ $env:EVIDENCE_DIR = $EvidenceDirectory
 $env:Admin__DataRoot = $DataRoot
 $env:PORT = $Port.ToString()
 $env:ASPNETCORE_ENVIRONMENT = if ($ProductionLike) { "Production" } else { "Development" }
+# Canonical project mode: the Production-like profile rehearses staging semantics
+# (production behavior + local seeded data for the dashboard fixture); the
+# development profile maps to dev. MOSTAQLK_ENV wins over the toolchain name.
+$env:MOSTAQLK_ENV = if ($ProductionLike) { "staging" } else { "dev" }
 $env:MOSTAQLK_LIVE_INGESTION = if ($LiveIngestion) { "1" } else { "0" }
 $env:MOSTAQLK_E2E_CAPTURE_BASELINES = if ($CaptureVisualBaselines) { "1" } else { "0" }
 if ($LiveIngestion) {

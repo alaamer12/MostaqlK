@@ -44,11 +44,13 @@ public static class FeedTrace
     /// diagnostics leak into production.
     /// </para>
     /// </summary>
-    public static bool Enabled { get; } =
+    public static bool Enabled =>
 #if DEBUG
-        !string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED"), "0", StringComparison.Ordinal);
+        (!string.Equals(MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_TRACE_FEED"), "0", StringComparison.Ordinal)
+            && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts());
 #else
-        string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_TRACE_FEED"), "1", StringComparison.Ordinal);
+        (string.Equals(MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_TRACE_FEED"), "1", StringComparison.Ordinal)
+            && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts());
 #endif
 
     /// <summary>

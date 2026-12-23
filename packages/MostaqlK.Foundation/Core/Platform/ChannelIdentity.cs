@@ -86,7 +86,7 @@ public static partial class ChannelIdentity
 
     private static string? ResolveTestDataRoot()
     {
-        var raw = Environment.GetEnvironmentVariable(TestDataRootVariable);
+        var raw = MostaqlK.Core.Environment.ProcessEnvironment.Get(TestDataRootVariable);
         if (string.IsNullOrWhiteSpace(raw))
         {
             return null;
@@ -114,7 +114,7 @@ public static partial class ChannelIdentity
         // Pointing the isolation override AT the production root would be the exact silent surprise
         // the variable exists to prevent, so the one comparison that matters is made here.
         var defaultRoot = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+            System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), AppName);
         if (string.Equals(NormalizePath(expanded), NormalizePath(defaultRoot), StringComparison.OrdinalIgnoreCase))
         {
             return null;

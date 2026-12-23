@@ -60,8 +60,9 @@ public static class InteractionLogger
         Write("NET", "Http.Request", variant: null, new { source = source.Value, method = method.Value, url = url.Value, status = status?.Value }, exception: null);
     }
 
-    private static readonly bool NetDiagEnabled =
-        string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_NET"), "1", StringComparison.Ordinal);
+    private static bool NetDiagEnabled =>
+        string.Equals(MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_DIAG_NET"), "1", StringComparison.Ordinal)
+        && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts();
 
     /// <summary>Logs the successful completion of a traced command/handler invocation.</summary>
     public static void Exit(PlainString interactionName, object? result = null)

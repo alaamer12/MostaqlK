@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { envOr } from "./env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const binary = path.join(root, "pocketbase", "bin", process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
@@ -10,13 +11,13 @@ if (args.length === 0) {
   process.exit(1);
 }
 const defaults = [
-  `--dir=${process.env.PB_DATA_DIR ?? path.join(root, "pocketbase", "data", "dev")}`,
-  `--migrationsDir=${process.env.PB_MIGRATIONS_DIR ?? path.join(root, "pocketbase", "migrations")}`,
-  `--hooksDir=${process.env.PB_HOOKS_DIR ?? path.join(root, "pocketbase", "hooks")}`,
+  `--dir=${envOr("PB_DATA_DIR", path.join(root, "pocketbase", "data", "dev"))}`,
+  `--migrationsDir=${envOr("PB_MIGRATIONS_DIR", path.join(root, "pocketbase", "migrations"))}`,
+  `--hooksDir=${envOr("PB_HOOKS_DIR", path.join(root, "pocketbase", "hooks"))}`,
   "--automigrate=false",
 ];
 if (args[0] === "serve") {
-  defaults.push(`--http=${process.env.PB_HTTP ?? "127.0.0.1:8090"}`);
+  defaults.push(`--http=${envOr("PB_HTTP", "127.0.0.1:8090")}`);
 }
 const child = spawn(binary, [...args, ...defaults], { stdio: "inherit", windowsHide: true });
 child.on("error", (error) => {

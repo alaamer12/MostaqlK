@@ -16,7 +16,7 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
     public MemorySnapshot Read()
     {
         var overrideValue = limitOverrideBytes?.Value
-            ?? (long.TryParse(Environment.GetEnvironmentVariable("MOSTAQLK_MEMORY_LIMIT_BYTES"), System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null);
+            ?? (long.TryParse(MostaqlK.Core.Environment.ProcessEnvironment.Get(MostaqlK.Core.Environment.EnvironmentVariableNames.SharedMemoryLimitBytes), System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null);
 
         if (TryReadCgroupV2(out var limit, out var usage) || TryReadCgroupV1(out limit, out usage))
         {
@@ -36,7 +36,7 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
         var fallback = Math.Max(256L * 1024 * 1024, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         var hostWorkingSet = Environment.WorkingSet;
         return new MemorySnapshot(Bytes(fallback), Bytes(hostWorkingSet), Bytes(Math.Max(0, fallback - hostWorkingSet)),
-            PlainBool.From(string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.Ordinal)));
+            PlainBool.From(string.Equals(MostaqlK.Core.Environment.ProcessEnvironment.Get(MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetRunningInContainer), "true", StringComparison.Ordinal)));
     }
 
     private static NonNegativeLong Bytes(long value) => NonNegativeLong.From(PlainLong.From(value));

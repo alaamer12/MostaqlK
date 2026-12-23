@@ -2,7 +2,7 @@ import { defineMiddleware } from "astro:middleware";
 import type { APIContext } from "astro";
 import { getActionContext } from "astro:actions";
 import { randomBytes } from "node:crypto";
-import { APP_ENV } from "./lib/env/server";
+import { isDev } from "./lib/env/mode";
 import { resolveSession, safeReturnPath } from "./lib/session/session";
 import type { SessionFact } from "./lib/session/session";
 import {
@@ -24,7 +24,7 @@ function addHeaders(response: Response, fact?: SessionFact, nonce = ""): Respons
   response.headers.set("Cross-Origin-Resource-Policy", "same-origin");
   response.headers.set("X-Permitted-Cross-Domain-Policies", "none");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  const connect = APP_ENV === "development" ? "'self' ws: wss:" : "'self'";
+  const connect = isDev() ? "'self' ws: wss:" : "'self'";
   response.headers.set(
     "Content-Security-Policy",
     `default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}'; connect-src ${connect}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`,

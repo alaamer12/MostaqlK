@@ -1,3 +1,4 @@
+using MostaqlK.Core.Environment;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -75,10 +76,10 @@ public sealed class CookieJar : ICookieJar
     private readonly ISourceDescriptor _descriptor;
 
     /// <summary>Generic, source-derived inline env name, e.g. <c>MOSTAQLK_COOKIE_MOSTAQL</c>.</summary>
-    private string GenericInlineEnvVar => "MOSTAQLK_COOKIE_" + _descriptor.Id.ToString().ToUpperInvariant();
+    private string GenericInlineEnvVar => EnvironmentVariableNames.SharedCookieInline + _descriptor.Id.ToString().ToUpperInvariant();
 
     /// <summary>Generic, source-derived cookie-file env name, e.g. <c>MOSTAQLK_COOKIE_MOSTAQL_FILE</c>.</summary>
-    private string GenericFileEnvVar => GenericInlineEnvVar + "_FILE";
+    private string GenericFileEnvVar => GenericInlineEnvVar + EnvironmentVariableNames.SharedCookieFileSuffix;
 
     public CookieJar(ISourceDescriptor descriptor)
     {
@@ -127,15 +128,21 @@ public sealed class CookieJar : ICookieJar
         }
 
 #if DEBUG
-        // Development-only conveniences. A shipped build must never pick a session up off the
+        // Development-only conveniences, honored only when the host mode permits
+        // dev shortcuts. A shipped build must never pick a session up off the
         // filesystem or the environment: in Release the only accepted source is the encrypted
         // store above (populated from Settings), so a stray plaintext `cookies.txt` next to the
         // executable cannot silently authenticate a real user's app. The primary env names are
         // derived from the source id; the descriptor's legacy names stay honored for backward
         // compatibility with the old developer workflow.
+        if (!MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts())
+        {
+            return null;
+        }
+
         foreach (var name in new[] { GenericInlineEnvVar, _descriptor.LegacyCookieEnvInlineVar.Value })
         {
-            var inline = Environment.GetEnvironmentVariable(name);
+            var inline = MostaqlK.Core.Environment.ProcessEnvironment.Get(name);
             if (!string.IsNullOrWhiteSpace(inline))
             {
                 LastSource = NonEmptyString.From(PlainString.From(name + " (dev)"));
@@ -145,7 +152,7 @@ public sealed class CookieJar : ICookieJar
 
         foreach (var name in new[] { GenericFileEnvVar, _descriptor.LegacyCookieEnvFileVar.Value })
         {
-            var envPath = Environment.GetEnvironmentVariable(name);
+            var envPath = MostaqlK.Core.Environment.ProcessEnvironment.Get(name);
             if (!string.IsNullOrWhiteSpace(envPath) && File.Exists(envPath))
             {
                 LastSource = NonEmptyString.From(PlainString.From(envPath + " (dev)"));

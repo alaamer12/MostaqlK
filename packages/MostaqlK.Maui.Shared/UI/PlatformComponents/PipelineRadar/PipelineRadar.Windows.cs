@@ -66,8 +66,9 @@ public partial class PipelineRadar
     private const int MaxRotationStartFailuresPerProcess = 8;
 
 #if DEBUG
-    private static readonly bool TestRadarFaultEnabled =
-        string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_TEST_RADAR_FAULT"), "1", StringComparison.Ordinal);
+    private static bool TestRadarFaultEnabled =>
+        MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_TEST_RADAR_FAULT") == "1"
+        && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseTestMocks();
 
     private static int _testRadarFaultUsed;
 #endif

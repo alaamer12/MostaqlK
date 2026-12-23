@@ -26,7 +26,7 @@ public sealed class FeatureFlagEvaluator : IFeatureFlagEvaluator
         Surface = surface;
         _settings = settings;
         _runtimeOverrides = runtimeOverrides;
-        _readEnv = readEnv ?? (static envName => PlainString.From(Environment.GetEnvironmentVariable(envName.Value)));
+        _readEnv = readEnv ?? (static envName => PlainString.From(MostaqlK.Core.Environment.ProcessEnvironment.Get(envName.Value)));
     }
 
     /// <inheritdoc />

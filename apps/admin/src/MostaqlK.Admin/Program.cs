@@ -54,6 +54,9 @@ public sealed class Program
         CurrentPlatform.Initialize(AppPlatform.Headless);
         DotEnvLoader.LoadIfPresent(PlainString.From(Directory.GetCurrentDirectory()));
         var builder = WebApplication.CreateBuilder(args);
+        // Canonical mode resolution + strict env validation before any service
+        // reads capabilities (MOSTAQLK_ENV wins; ASPNETCORE_ENVIRONMENT maps).
+        AdminEnvironment.Initialize(builder.Configuration, builder.Environment);
         // Published output carries its own wwwroot; the manifest-backed asset pipeline is a
         // development-time facility and its runtime manifest is deliberately not published.
         if (builder.Environment.IsDevelopment())
@@ -201,14 +204,17 @@ public sealed class Program
         var e2eDashboardFixture = builder.Configuration["MOSTAQLK_E2E_FIXTURE_PATH"];
         if (!string.IsNullOrWhiteSpace(e2eDashboardFixture))
         {
-            if (builder.Environment.IsProduction()
-                && !string.Equals(builder.Configuration["MOSTAQLK_E2E_ALLOW_FIXTURE"], "1", StringComparison.Ordinal))
+            // Fixture payloads are seeded data: allowed only where the mode
+            // matrix permits local seeded data (dev/test/local staging), and in
+            // production-behavior modes they additionally require the explicit
+            // MOSTAQLK_E2E_ALLOW_FIXTURE=1 opt-in. Production refuses outright.
+            var fixtureAllowed = MostaqlK.Core.Environment.EnvironmentShorthands.CanUseLocalSeededData()
+                && (!MostaqlK.Core.Environment.EnvironmentShorthands.IsProductionBehavior()
+                    || string.Equals(builder.Configuration["MOSTAQLK_E2E_ALLOW_FIXTURE"], "1", StringComparison.Ordinal));
+            if (!fixtureAllowed)
             {
-                // Serving fixture payloads from a production deployment would make the dashboard
-                // describe data that was never ingested. The Production-like browser harness opts in
-                // explicitly; a real deployment that sets the path by accident refuses to start.
                 throw new InvalidOperationException(
-                    "MOSTAQLK_E2E_FIXTURE_PATH is an offline test seam. It requires MOSTAQLK_E2E_ALLOW_FIXTURE=1 and cannot be used in a real Production deployment.");
+                    "MOSTAQLK_E2E_FIXTURE_PATH is an offline seeded-data seam. It requires a mode that permits local seeded data (dev/test/staging) and, under production-behavior modes, MOSTAQLK_E2E_ALLOW_FIXTURE=1. It cannot be used in Production.");
             }
 
             builder.Services.AddSingleton<IDashboardQueryService>(_ => new E2EFixtureDashboardQueryService(FilePathBrand.From(PlainString.From(e2eDashboardFixture))));

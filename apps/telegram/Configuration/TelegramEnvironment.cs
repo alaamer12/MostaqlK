@@ -1,3 +1,4 @@
+using MostaqlK.Core.Environment;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Configuration;
@@ -39,10 +40,14 @@ public static class TelegramEnvironment
             return !string.IsNullOrEmpty(fromProcess) ? fromProcess : fileValues.GetValueOrDefault(name);
         }
 
+        var platformApiUrl = Get(Prefix + "PLATFORM_API_URL") ?? "http://localhost:5000";
+        var mode = ResolveMode(Get(EnvironmentVariableNames.Mode), platformApiUrl);
+
         var options = new TelegramOptions
         {
+            Mode = mode,
             BotToken = Get(Prefix + "BOT_TOKEN"),
-            PlatformApiUrl = Get(Prefix + "PLATFORM_API_URL") ?? "http://localhost:5000",
+            PlatformApiUrl = platformApiUrl,
             ApiKey = Get(Prefix + "API_KEY") ?? string.Empty,
             DataRoot = Get(Prefix + "DATA_ROOT")
                 ?? Path.Combine(contentRoot.Value, "data"),
@@ -80,7 +85,46 @@ public static class TelegramEnvironment
                 + ". Set them in the process environment or apps/telegram/.env (see .env.example).");
         }
 
+        // Strict registry validation for the telegram surface: required-in-mode
+        // variables and forbidden loopback upstreams fail boot with names only.
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var descriptor in EnvironmentRegistry.All)
+        {
+            if (!descriptor.Key.EndsWith('*'))
+            {
+                values[descriptor.Key] = Get(descriptor.Key);
+            }
+        }
+
+        EnvironmentValidator.ThrowIfInvalid(values, mode, "telegram");
+        EnvironmentContext.Use(mode);
+
         return options;
+    }
+
+    /// <summary>
+    /// Resolves the canonical mode: explicit <c>MOSTAQLK_ENV</c> wins; an
+    /// unrecognized value fails boot; unset infers from the API upstream —
+    /// loopback means a local development bot, a remote URL means a deployed
+    /// one (production is the safe default for ambiguous remote configs).
+    /// </summary>
+    private static EnvironmentMode ResolveMode(string? rawMode, string platformApiUrl)
+    {
+        if (EnvironmentModeParser.TryParse(rawMode, out var mode))
+        {
+            return mode;
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawMode))
+        {
+            throw EnvironmentConfigException.Create(
+                EnvironmentViolationCodes.InvalidMode,
+                $"{EnvironmentVariableNames.Mode}='{rawMode}' is not a recognized mode. Accepted: dev|test|staging|production (+aliases).");
+        }
+
+        return EnvironmentLoopback.IsLoopbackUrl(platformApiUrl)
+            ? EnvironmentMode.Development
+            : EnvironmentMode.Production;
     }
 
     /// <summary>

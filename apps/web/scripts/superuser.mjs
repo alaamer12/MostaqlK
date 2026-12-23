@@ -1,13 +1,14 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { env, envOr } from "./env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const binary = path.join(root, "pocketbase", "bin", process.platform === "win32" ? "pocketbase.exe" : "pocketbase");
 
 const [argEmail, argPassword] = process.argv.slice(2);
-const email = argEmail ?? process.env.PB_SUPERUSER_EMAIL?.trim();
-const password = argPassword ?? process.env.PB_SUPERUSER_PASSWORD?.trim();
+const email = argEmail ?? env("PB_SUPERUSER_EMAIL")?.trim();
+const password = argPassword ?? env("PB_SUPERUSER_PASSWORD")?.trim();
 
 if (!email || !password) {
   console.error(
@@ -17,9 +18,9 @@ if (!email || !password) {
 }
 
 const defaults = [
-  `--dir=${process.env.PB_DATA_DIR ?? path.join(root, "pocketbase", "data", "dev")}`,
-  `--migrationsDir=${process.env.PB_MIGRATIONS_DIR ?? path.join(root, "pocketbase", "migrations")}`,
-  `--hooksDir=${process.env.PB_HOOKS_DIR ?? path.join(root, "pocketbase", "hooks")}`,
+  `--dir=${envOr("PB_DATA_DIR", path.join(root, "pocketbase", "data", "dev"))}`,
+  `--migrationsDir=${envOr("PB_MIGRATIONS_DIR", path.join(root, "pocketbase", "migrations"))}`,
+  `--hooksDir=${envOr("PB_HOOKS_DIR", path.join(root, "pocketbase", "hooks"))}`,
   "--automigrate=false",
 ];
 

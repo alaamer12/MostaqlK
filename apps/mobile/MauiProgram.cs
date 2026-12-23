@@ -74,6 +74,14 @@ public static class MauiProgram
 #else
         CurrentPlatform.Initialize(AppPlatform.Headless);
 #endif
+        // Canonical mode: MOSTAQLK_ENV wins where the shell can read it; Debug
+        // builds default to dev, shipped builds to production (mobile shells
+        // cannot read process env, so the compile-time fallback is the contract).
+#if DEBUG
+        MostaqlK.Core.Environment.EnvironmentHostMode.Initialize(isDebugBuild: true);
+#else
+        MostaqlK.Core.Environment.EnvironmentHostMode.Initialize(isDebugBuild: false);
+#endif
 #if ANDROID && DEBUG
         if (Microsoft.Maui.ApplicationModel.Platform.CurrentActivity is { Intent: { } currentIntent })
         {

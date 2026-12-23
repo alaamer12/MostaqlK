@@ -68,7 +68,7 @@ internal static class AppWatchdog
             log(PlainString.From($"[Watchdog] clean-exit event setup failed: {ex.Message}"));
         }
 
-        var disable = Environment.GetEnvironmentVariable(WatchdogPolicy.DisableEnvVar.Value);
+        var disable = MostaqlK.Core.Environment.ProcessEnvironment.Get(WatchdogPolicy.DisableEnvVar.Value);
         var disablePlain = disable is null ? (PlainString?)null : PlainString.From(disable);
         if (!WatchdogPolicy.ShouldSpawnWatchdog(plainArgs, PlainBool.From(Debugger.IsAttached), disablePlain).Value)
         {

@@ -73,7 +73,8 @@ public static class FeatureFlags
         }
 
         return NonEmptyString.From(PlainString.From(
-            "MOSTAQLK_FF_" + flagKey.ToString().ToUpperInvariant().Replace('.', '_').Replace('-', '_')));
+            Core.Environment.EnvironmentVariableNames.FeatureFlagPrefix
+            + flagKey.ToString().ToUpperInvariant().Replace('.', '_').Replace('-', '_')));
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ public static partial class AppPaths
 
     private static partial string ResolvePlatformAppDirectory()
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
         return Path.Combine(home, "Library", "Application Support", AppName);
     }
 
@@ -29,7 +29,7 @@ public static partial class AppPaths
 
     private static partial string ResolvePlatformCacheDirectory()
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
         return Path.Combine(home, "Library", "Caches", AppName);
     }
 }

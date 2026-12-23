@@ -3,60 +3,52 @@ namespace ParserTests;
 /// <summary>
 /// Environment SSOT wall (repo-wide): raw environment access
 /// (<c>Environment.GetEnvironmentVariable</c>, <c>SetEnvironmentVariable</c>,
-/// <c>AddEnvironmentVariables</c>) may appear ONLY in sanctioned seam/boundary
-/// files. Everything else must route through the surface's env seam
-/// (admin: <c>DotEnvLoader</c>+<c>IConfiguration</c>, telegram:
-/// <c>TelegramEnvironment</c>, flags: <c>FeatureFlagEvaluator</c>).
-///
-/// Two allowlist classes:
+/// <c>GetEnvironmentVariables</c>, <c>AddEnvironmentVariables</c>) may appear
+/// ONLY in sanctioned seam/boundary files. Everything else routes through the
+/// surface's env seam:
 /// <list type="bullet">
-/// <item><b>Seams</b> — the designated single point of env access per surface.</item>
-/// <item><b>Ratchet debt</b> — pre-existing scattered reads frozen at today's file
-/// set so the count can only shrink, never grow. Each entry is burn-down
-/// candidates for a future capability/mode migration (test hooks and diag flags
-/// compiled into shipping binaries).</item>
+/// <item>shared .NET tier (packages/, runtime/, capabilities/, sources/):
+/// <c>ProcessEnvironment</c> — the single raw-read seam in
+/// <c>packages/MostaqlK.Foundation/Core/Environment/</c>.</item>
+/// <item>admin host: <c>DotEnvLoader</c> + <c>IConfiguration</c> +
+/// <c>AdminEnvironment</c>.</item>
+/// <item>telegram host: <c>TelegramEnvironment</c>.</item>
+/// <item>flags: <c>FeatureFlagEvaluator</c> (reads via ProcessEnvironment).</item>
+/// <item>OS/platform boundaries (WebView2, bundle extraction, PATH) stay
+/// seams by nature — they manage process-level plumbing, not app config.</item>
 /// </list>
 /// Tests and dev tools are exempt (they legitimately toggle env for coverage).
+/// The ratchet-debt list is empty: every pre-existing scattered read has been
+/// migrated to <c>ProcessEnvironment</c> + capability gates. The staleness
+/// check remains so a re-added debt file is caught immediately.
 /// </summary>
 internal static partial class EnvironmentSeamGate
 {
     /// <summary>Designated env seams and OS/platform boundaries — may read env freely.</summary>
     private static readonly HashSet<string> AllowedSeams = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Admin surface: .env loader + design-time EF factory.
+        // Shared-tier seam: THE raw env reader for packages/runtime/capabilities/sources.
+        "packages/MostaqlK.Foundation/Core/Environment/ProcessEnvironment.cs",
+        // Admin surface: .env loader + design-time EF factory + mode seam.
         "apps/admin/src/MostaqlK.Admin/Configuration/DotEnvLoader.cs",
+        "apps/admin/src/MostaqlK.Admin/Configuration/AdminEnvironment.cs",
         "apps/admin/src/MostaqlK.Admin/Persistence/AdminIdentityDbContextFactory.cs",
         // Telegram surface: THE env seam.
         "apps/telegram/Configuration/TelegramEnvironment.cs",
-        // Shared flag evaluator owns MOSTAQLK_FF_* for every surface.
-        "packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlagEvaluator.cs",
-        // Channel-identity boundary (test data-root override).
-        "packages/MostaqlK.Foundation/Core/Platform/ChannelIdentity.cs",
-        // Container boundary (cgroup detection is OS-owned).
-        "apps/admin/src/MostaqlK.Admin/Infrastructure/Memory/CgroupMemoryReader.cs",
-        // Desktop Windows platform partials — OS boundary (PATH, WEBVIEW2_*, watchdog).
+        // Desktop Windows platform boundaries — OS plumbing (PATH, WEBVIEW2_*,
+        // bundle extraction, watchdog disable), not application configuration.
         "apps/desktop/Platforms/Windows/AppWatchdog.cs",
         "apps/desktop/Platforms/Windows/Program.cs",
         "apps/desktop/Platforms/Windows/WebView2TokenMint.cs",
     };
 
     /// <summary>
-    /// Ratchet debt — env reads that predate the seam discipline. Frozen: these
-    /// files may keep their current reads but NO new file may join this list, and
-    /// migrating a read out of one is always welcome. Burn-down order: test/diag
-    /// hooks first (MOSTAQLK_TEST_*, MOSTAQLK_DIAG_*, MOSTAQLK_NO_SETTLE,
-    /// MOSTAQLK_DB_LATENCY, MOSTAQLK_COOKIE_*), then container/diag toggles.
+    /// Ratchet debt — env reads that predate the seam discipline. Currently
+    /// EMPTY: all seven original debt files now read through
+    /// <c>ProcessEnvironment</c> and are capability-gated. The mechanism stays
+    /// so any future debt is frozen, never grown.
     /// </summary>
-    private static readonly HashSet<string> RatchetDebt = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "runtime/MostaqlK.Runtime/Infrastructure/Database/SqliteConnectionFactory.cs",   // MOSTAQLK_DB_LATENCY debug poison
-        "runtime/MostaqlK.Runtime/Infrastructure/Http/CookieJar.cs",                    // MOSTAQLK_COOKIE_* injection
-        "runtime/MostaqlK.Runtime/Services/Diagnostics/FeedTrace.cs",                   // MOSTAQLK_TRACE_FEED
-        "runtime/MostaqlK.Runtime/Services/Diagnostics/InteractionLogger.cs",           // MOSTAQLK_DIAG_NET
-        "packages/MostaqlK.Maui.Shared/Services/Diagnostics/CrashReporter.cs",          // MOSTAQLK_DIAG_COM
-        "packages/MostaqlK.Maui.Shared/UI/PlatformComponents/ContentSettle/ContentSettle.cs", // MOSTAQLK_NO_SETTLE test hook
-        "packages/MostaqlK.Maui.Shared/UI/PlatformComponents/PipelineRadar/PipelineRadar.Windows.cs", // MOSTAQLK_TEST_RADAR_FAULT test hook
-    };
+    private static readonly HashSet<string> RatchetDebt = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] ScanRoots =
     [
@@ -65,6 +57,9 @@ internal static partial class EnvironmentSeamGate
 
     [System.Text.RegularExpressions.GeneratedRegex(@"Environment\.(Get|Set)EnvironmentVariable", System.Text.RegularExpressions.RegexOptions.CultureInvariant, 1000)]
     private static partial System.Text.RegularExpressions.Regex EnvAccessPattern();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"GetEnvironmentVariables\s*\(", System.Text.RegularExpressions.RegexOptions.CultureInvariant, 1000)]
+    private static partial System.Text.RegularExpressions.Regex EnvVariablesPattern();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"AddEnvironmentVariables\s*\(", System.Text.RegularExpressions.RegexOptions.CultureInvariant, 1000)]
     private static partial System.Text.RegularExpressions.Regex EnvConfigPattern();
@@ -98,7 +93,7 @@ internal static partial class EnvironmentSeamGate
                 scanned++;
 
                 bool hasAccess = File.ReadLines(file).Any(line =>
-                    EnvAccessPattern().IsMatch(line) || EnvConfigPattern().IsMatch(line));
+                    EnvAccessPattern().IsMatch(line) || EnvVariablesPattern().IsMatch(line) || EnvConfigPattern().IsMatch(line));
                 if (!hasAccess)
                 {
                     continue;

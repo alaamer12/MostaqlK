@@ -105,7 +105,7 @@ public static partial class CrashReporter
             }
         };
 
-        InteractionLogger.Mark(PlainString.From("Diagnostics.HandlersRegistered"), PlainString.From("A"), new { firstChanceDiag = string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM"), "1", StringComparison.Ordinal) });
+        InteractionLogger.Mark(PlainString.From("Diagnostics.HandlersRegistered"), PlainString.From("A"), new { firstChanceDiag = MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_DIAG_COM") == "1" && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts() });
 
         // Opt-in first-chance probe (MOSTAQLK_DIAG_COM=1).
         //
@@ -118,7 +118,8 @@ public static partial class CrashReporter
         //
         // Gated by an environment variable and hard-capped, because a chatty app throws plenty of
         // handled exceptions; a normal launch never sets it.
-        if (string.Equals(Environment.GetEnvironmentVariable("MOSTAQLK_DIAG_COM"), "1", StringComparison.Ordinal))
+        if (MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_DIAG_COM") == "1"
+            && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts())
         {
             AppDomain.CurrentDomain.FirstChanceException += (sender, args) =>
             {

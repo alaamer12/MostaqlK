@@ -13,6 +13,12 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   is now env-bound. New `TelegramEnvSeamGate` ParserTests rule confines raw env access
   to the seam; `TelegramEnvironmentTests` (7 tests) cover parsing, precedence, and
   validation.
+- Canonical mode: `MOSTAQLK_ENV` resolves the deployment mode (explicit value wins;
+  unset infers dev from a loopback `PLATFORM_API_URL`, production otherwise; invalid
+  values fail boot with ENV-003). The mode establishes the ambient `EnvironmentContext`
+  capability matrix and runs strict `EnvironmentValidator` checks for the telegram
+  surface — loopback upstreams are forbidden in production. ADR:
+  `docs/decisions/environment-ssot.md`.
 
 ### Changed
 

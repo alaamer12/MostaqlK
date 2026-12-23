@@ -148,7 +148,7 @@ public sealed class FilePreferences : IPreferences
             File.AppendAllText(AppPaths.CrashLogFilePath,
                 $"{DateTime.UtcNow:O} preferences-backend-fallback: Preferences.Default resolved to {actualTypeName} " +
                 $"instead of FilePreferences ({AppPaths.PreferencesFilePath}); the fallback store is not channel-isolated." +
-                Environment.NewLine);
+                System.Environment.NewLine);
         }
         catch
         {

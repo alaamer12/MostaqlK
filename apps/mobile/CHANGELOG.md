@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev8`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev9`)
+
+### Added (mobile-dev9)
+
+- Environment SSOT: `MauiProgram` establishes the canonical `MOSTAQLK_ENV` mode at boot via `EnvironmentHostMode.Initialize` (Debug ⇒ dev, Release ⇒ production), gating all dev/test env hooks behind the capability matrix. ADR: `docs/decisions/environment-ssot.md`.
 
 ### Added (mobile-dev8)
 

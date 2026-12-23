@@ -1,4 +1,5 @@
 using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.Environment;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
@@ -210,9 +211,11 @@ public sealed class NafezlySource : ISourceDescriptor
 
     // No legacy developer alias either: the primary env names are derived generically from the
     // source id (MOSTAQLK_COOKIE_NAFEZLY / _FILE), and those are the names the module uses.
-    public NonEmptyString LegacyCookieEnvInlineVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQLK_COOKIE_NAFEZLY"));
+    public NonEmptyString LegacyCookieEnvInlineVar { get; } = NonEmptyString.From(PlainString.From(
+        EnvironmentVariableNames.SharedCookieInline + "NAFEZLY"));
 
-    public NonEmptyString LegacyCookieEnvFileVar { get; } = NonEmptyString.From(PlainString.From("MOSTAQLK_COOKIE_NAFEZLY_FILE"));
+    public NonEmptyString LegacyCookieEnvFileVar { get; } = NonEmptyString.From(PlainString.From(
+        EnvironmentVariableNames.SharedCookieInline + "NAFEZLY" + EnvironmentVariableNames.SharedCookieFileSuffix));
 
     public NonEmptyString SettingsContainerId { get; } = NonEmptyString.From(PlainString.From("nafezly"));
 

@@ -12,10 +12,10 @@ public static partial class AppPaths
 
     private static partial string ResolvePlatformAppDirectory()
     {
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var localAppData = System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrWhiteSpace(localAppData))
         {
-            localAppData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "Local");
+            localAppData = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), "AppData", "Local");
         }
 
         return Path.Combine(localAppData, AppName);
@@ -35,7 +35,7 @@ public static partial class AppPaths
         // never delete anything outside its own root.
         if (ChannelIdentity.IsCanary) return;
 
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var localAppData = System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrWhiteSpace(localAppData)) return;
 
         string[] legacyFoldersToDelete =

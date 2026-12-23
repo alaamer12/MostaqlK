@@ -84,6 +84,14 @@ public static class MauiProgram
 #else
         CurrentPlatform.Initialize(AppPlatform.Headless);
 #endif
+        // Canonical mode first: MOSTAQLK_ENV wins, Debug builds default to dev,
+        // shipped builds to production — every capability check downstream
+        // (dev shortcuts, test hooks, diag toggles) reads this ambient context.
+#if DEBUG
+        MostaqlK.Core.Environment.EnvironmentHostMode.Initialize(isDebugBuild: true);
+#else
+        MostaqlK.Core.Environment.EnvironmentHostMode.Initialize(isDebugBuild: false);
+#endif
         // OS identity is pinned from this executable's own build stamp before anything reads it:
         // the linked Engine assembly must not be the one deciding which channel this process is.
         ChannelIdentity.SetHostChannel(HostChannelSuffix());

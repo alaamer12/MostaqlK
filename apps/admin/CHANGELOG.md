@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — shared Engine and Blazor Admin
 
+### Added
+
+- Environment SSOT (repo-wide, `docs/decisions/environment-ssot.md`): new pure core module
+  `packages/MostaqlK.Foundation/Core/Environment/` — canonical `MOSTAQLK_ENV` mode
+  (`dev|test|staging|production`), the capability matrix (`EnvironmentCapabilities`), the
+  variable registry (`EnvironmentRegistry` + `EnvironmentVariableNames`), strict boot
+  validation (`ENV-001`…`ENV-006`, names never values), loopback rules, and ambient
+  `EnvironmentContext`. Admin resolves mode in `AdminEnvironment.Initialize` at boot
+  (`MOSTAQLK_ENV` wins, `ASPNETCORE_ENVIRONMENT` maps, unknown ⇒ production) and validates
+  eagerly; the E2E fixture seam now requires `CanUseLocalSeededData` plus the explicit
+  `MOSTAQLK_E2E_ALLOW_FIXTURE=1` opt-in under production-behavior modes. All scattered
+  `MOSTAQLK_*` diagnostic/test hooks in runtime, sources, and MAUI shared are routed through
+  `ProcessEnvironment` and dead unless the mode capability permits them. Enforcement:
+  `EnvironmentSeamGate` + `EnvironmentHygieneGate` (loopback literals, unguarded hooks,
+  `.env.example`/astro-schema ↔ registry drift) in ParserTests; mode-matrix and validator
+  coverage in `EnvironmentModuleTests`.
+
 ### Fixed
 
 - Platform API v1 hostile-suite remediation: RFC 9457 problem responses now actually

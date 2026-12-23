@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Environment SSOT: `src/lib/env/mode.ts` exposes the shared mode/capability helpers
+  (`APP_ENV` maps onto the canonical `dev|test|staging|production` semantics);
+  `scripts/env.mjs` is the single raw-env seam for all build/dev/test scripts and
+  `playwright.config.ts` (no scattered `process.env` reads outside it). Every
+  `.env.example` key and `astro:env` schema field is registry-declared and drift-checked
+  by the `env-hygiene` ParserTests gate. ADR: `docs/decisions/environment-ssot.md`.
+
 ## [1.0.0]
 
 ### Added

@@ -36,7 +36,7 @@ public static partial class AppPaths
             // Fall back to LocalApplicationData when MAUI FileSystem is unavailable.
         }
 
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
+        return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), AppName);
     }
 
     private static partial void ResolvePlatformDataDirectory(string appDirectory, ref string dataDirectory)

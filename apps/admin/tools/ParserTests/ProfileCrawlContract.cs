@@ -190,7 +190,7 @@ internal static class ProfileCrawlContract
 
                 var text = File.ReadAllText(file);
                 declarations += CountOccurrences(text, "const string TestDataRootVariable = \"MOSTAQLK_TEST_DATA_ROOT\"");
-                envReads += CountOccurrences(text, "GetEnvironmentVariable(TestDataRootVariable)");
+                envReads += CountOccurrences(text, "ProcessEnvironment.Get(TestDataRootVariable)");
             }
         }
 

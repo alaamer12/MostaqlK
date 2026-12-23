@@ -187,8 +187,9 @@ created it is registered in section 2 and routed here). **Read this section befo
 
 ### Environment & configuration
 
-- **`apps/web` and `apps/admin` carry `.env` configuration templates** (`apps/web/.env.example`: `SITE_URL`, `PB_URL`,
-  `SESSION_SECRET`, `SMTP_*`; `apps/admin/.env.example`, loaded by `DotEnvLoader`). `apps/desktop` and `apps/mobile` have no `.env` files — never create them there. Never read or commit live `.env` values.
+- **Environment SSOT:** [`docs/decisions/environment-ssot.md`](docs/decisions/environment-ssot.md). One canonical mode variable `MOSTAQLK_ENV` (`dev|test|staging|production`, aliases at the parse boundary only; `apps/web` maps `APP_ENV` onto the same semantics; toolchain vars `NODE_ENV`/`ASPNETCORE_ENVIRONMENT` are never repurposed). Call sites ask **capabilities** (`EnvironmentShorthands.CanUseDevShortcuts()` etc.), never `mode == "dev"`. Raw env reads are confined to one seam per surface (`AdminEnvironment`, `TelegramEnvironment`, `apps/web/scripts/env.mjs` + `astro:env`, `EnvironmentHostMode` in MAUI `MauiProgram`s, `ProcessEnvironment` in shared tiers) — enforced by `EnvironmentSeamGate` + `EnvironmentHygieneGate` (ParserTests). Every variable is declared in `EnvironmentRegistry`; `.env.example` templates must match it (`env-drift` gate).
+- **`apps/web`, `apps/admin`, and `apps/telegram` carry `.env` configuration templates** (`apps/web/.env.example`: `SITE_URL`, `PB_URL`,
+  `SESSION_SECRET`, `SMTP_*`; `apps/admin/.env.example`, loaded by `DotEnvLoader`; `apps/telegram/.env.example`, auto-loaded by `TelegramEnvironment`). `apps/desktop` and `apps/mobile` have no `.env` files — never create them there. Never read or commit live `.env` values.
 
 | Surface | Where it lives | Owner in code |
 |---|---|---|
@@ -199,7 +200,9 @@ created it is registered in section 2 and routed here). **Read this section befo
 | Start-with-system | HKCU `…\CurrentVersion\Run`, channel-isolated value name | `packages/MostaqlK.Maui.Shared/Services/StartupService.cs` + `apps/desktop/Platforms/Windows/StartupService.Windows.cs` |
 | Channel identity | Compiled via `-p:Channel=canary\|stable`; all persistent OS identity derives from one file | `packages/MostaqlK.Foundation/Core/Platform/ChannelIdentity.cs` — never hand-write a `.Canary` suffix, mutex name, AUMID or CLSID |
 
-- **Opt-in diagnostic env vars** (all off in normal launches): `MOSTAQLK_DIAG_COM=1` (first-chance
+- **Opt-in diagnostic env vars** (all off in normal launches, and dead unless the mode capability permits them —
+  dev/test hooks require `CanUseDevShortcuts`/`CanUseTestMocks`, seeded-data hooks require `CanUseLocalSeededData`):
+  `MOSTAQLK_DIAG_COM=1` (first-chance
   exceptions with live stack), `MOSTAQLK_DIAG_NET=1` (every outbound site request),
   `MOSTAQLK_NO_WATCHDOG=1`, `MOSTAQLK_TEST_RADAR_FAULT=1` (DEBUG only), `MOSTAQLK_TRACE_FEED=1`
   (feed lifecycle trace; Debug defaults on, `=0` silences), `MOSTAQLK_TEST_DATA_ROOT=<abs path>`

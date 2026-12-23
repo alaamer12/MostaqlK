@@ -462,13 +462,15 @@ internal static partial class TypingTiersGate
         }
 
         // Core/Platform (OS identity strings), Core/Diagnostics (native crash/watchdog
-        // policy state), and Core/Primitives (CanonicalTimestamp/CanonicalEnum wire-edge
-        // Try*/Format helpers) are the remaining raw-CLR boundaries in Foundation.
-        // Languages/, Shorthands/, Utilities/, Conventions/, and Infrastructure/ are fully
-        // typed and are scanned like any other domain code.
+        // policy state), Core/Primitives (CanonicalTimestamp/CanonicalEnum wire-edge
+        // Try*/Format helpers), and Core/Environment (env vars are strings by nature —
+        // the module IS the configuration boundary) are the remaining raw-CLR
+        // boundaries in Foundation. Languages/, Shorthands/, Utilities/, Conventions/,
+        // and Infrastructure/ are fully typed and are scanned like any other domain code.
         if (rel.StartsWith("packages/MostaqlK.Foundation/Core/Platform/", O)
             || rel.StartsWith("packages/MostaqlK.Foundation/Core/Diagnostics/", O)
-            || rel.StartsWith("packages/MostaqlK.Foundation/Core/Primitives/", O))
+            || rel.StartsWith("packages/MostaqlK.Foundation/Core/Primitives/", O)
+            || rel.StartsWith("packages/MostaqlK.Foundation/Core/Environment/", O))
         {
             return true;
         }

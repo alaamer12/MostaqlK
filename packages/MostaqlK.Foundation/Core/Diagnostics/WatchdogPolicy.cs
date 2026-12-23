@@ -1,3 +1,4 @@
+using MostaqlK.Core.Environment;
 using MostaqlK.Core.Platform;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -25,7 +26,7 @@ public static class WatchdogPolicy
     public static readonly NonEmptyString SupervisedArg = NonEmptyString.From(PlainString.From("--supervised"));
 
     /// <summary>Set to <c>1</c> to disable the supervisor entirely (developer/debug escape hatch).</summary>
-    public static readonly NonEmptyString DisableEnvVar = NonEmptyString.From(PlainString.From("MOSTAQLK_NO_WATCHDOG"));
+    public static readonly NonEmptyString DisableEnvVar = NonEmptyString.From(PlainString.From(EnvironmentVariableNames.SharedNoWatchdog));
 
     /// <summary>Restarts allowed inside <see cref="RestartWindow"/> before the supervisor gives up (crash loop guard).</summary>
     public static readonly PositiveInt MaxRestartsInWindow = PositiveInt.From(PlainInt.From(5));

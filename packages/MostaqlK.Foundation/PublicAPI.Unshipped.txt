@@ -722,3 +722,188 @@ static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramBotDelivery.get -> Mostaq
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramDigestBatching.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramNewSignups.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramWebhookMode.get -> MostaqlK.Types.Brands.FeatureFlagKey
+MostaqlK.Core.Environment.EnvironmentBusiness
+MostaqlK.Core.Environment.EnvironmentCapabilities
+MostaqlK.Core.Environment.EnvironmentCapabilities.AllowLoopbackOrigins.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.AllowLoopbackWildcardCors.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.CanUseDevShortcuts.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.CanUseLocalSeededData.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.CanUseTestMocks.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.EnvironmentCapabilities() -> void
+MostaqlK.Core.Environment.EnvironmentCapabilities.Equals(MostaqlK.Core.Environment.EnvironmentCapabilities other) -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.IsProductionBehavior.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.ShouldExposeErrorDebug.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.ShouldRateLimitAuth.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.UseSecureCookies.get -> bool
+MostaqlK.Core.Environment.EnvironmentConfigException
+MostaqlK.Core.Environment.EnvironmentConfigException.Code.get -> string!
+MostaqlK.Core.Environment.EnvironmentConfigException.Create(string! code, string! message) -> MostaqlK.Core.Environment.EnvironmentConfigException!
+MostaqlK.Core.Environment.EnvironmentConfigException.EnvironmentConfigException(string! code, string! message) -> void
+MostaqlK.Core.Environment.EnvironmentContext
+MostaqlK.Core.Environment.EnvironmentExposure
+MostaqlK.Core.Environment.EnvironmentExposure.BuildOnly = 3 -> MostaqlK.Core.Environment.EnvironmentExposure
+MostaqlK.Core.Environment.EnvironmentExposure.ClientPublic = 2 -> MostaqlK.Core.Environment.EnvironmentExposure
+MostaqlK.Core.Environment.EnvironmentExposure.ServerConfig = 1 -> MostaqlK.Core.Environment.EnvironmentExposure
+MostaqlK.Core.Environment.EnvironmentExposure.ServerSecret = 0 -> MostaqlK.Core.Environment.EnvironmentExposure
+MostaqlK.Core.Environment.EnvironmentExposure.SystemReadOnly = 4 -> MostaqlK.Core.Environment.EnvironmentExposure
+MostaqlK.Core.Environment.EnvironmentHostMode
+MostaqlK.Core.Environment.EnvironmentLoadingPhase
+MostaqlK.Core.Environment.EnvironmentLoadingPhase.BuildTimeStatic = 2 -> MostaqlK.Core.Environment.EnvironmentLoadingPhase
+MostaqlK.Core.Environment.EnvironmentLoadingPhase.EdgePerRequest = 3 -> MostaqlK.Core.Environment.EnvironmentLoadingPhase
+MostaqlK.Core.Environment.EnvironmentLoadingPhase.RuntimeServer = 0 -> MostaqlK.Core.Environment.EnvironmentLoadingPhase
+MostaqlK.Core.Environment.EnvironmentLoadingPhase.SsrHydrated = 1 -> MostaqlK.Core.Environment.EnvironmentLoadingPhase
+MostaqlK.Core.Environment.EnvironmentLoopback
+MostaqlK.Core.Environment.EnvironmentMode
+MostaqlK.Core.Environment.EnvironmentMode.Development = 0 -> MostaqlK.Core.Environment.EnvironmentMode
+MostaqlK.Core.Environment.EnvironmentMode.Production = 3 -> MostaqlK.Core.Environment.EnvironmentMode
+MostaqlK.Core.Environment.EnvironmentMode.Staging = 2 -> MostaqlK.Core.Environment.EnvironmentMode
+MostaqlK.Core.Environment.EnvironmentMode.Test = 1 -> MostaqlK.Core.Environment.EnvironmentMode
+MostaqlK.Core.Environment.EnvironmentModeParser
+MostaqlK.Core.Environment.EnvironmentRegistry
+MostaqlK.Core.Environment.EnvironmentShorthands
+MostaqlK.Core.Environment.EnvironmentValidator
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.<Clone>$() -> MostaqlK.Core.Environment.EnvironmentVariableDescriptor!
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.AcceptedExamples.get -> string?
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.AcceptedExamples.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Deconstruct(out string! Key, out MostaqlK.Core.Environment.EnvironmentExposure Exposure, out MostaqlK.Core.Environment.EnvironmentLoadingPhase Phase, out string! OwnerSurfaces, out string! Description, out string! ValueType, out System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Environment.EnvironmentMode>! RequiredIn, out bool Secret, out string? Default, out string? AcceptedExamples, out string? RejectedExamples) -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Default.get -> string?
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Default.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Description.get -> string!
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Description.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.EnvironmentVariableDescriptor(string! Key, MostaqlK.Core.Environment.EnvironmentExposure Exposure, MostaqlK.Core.Environment.EnvironmentLoadingPhase Phase, string! OwnerSurfaces, string! Description, string! ValueType, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Environment.EnvironmentMode>! RequiredIn, bool Secret, string? Default = null, string? AcceptedExamples = null, string? RejectedExamples = null) -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Equals(MostaqlK.Core.Environment.EnvironmentVariableDescriptor? other) -> bool
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Exposure.get -> MostaqlK.Core.Environment.EnvironmentExposure
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Exposure.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.IsRequiredIn(MostaqlK.Core.Environment.EnvironmentMode mode) -> bool
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Key.get -> string!
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Key.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.OwnerSurfaces.get -> string!
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.OwnerSurfaces.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Phase.get -> MostaqlK.Core.Environment.EnvironmentLoadingPhase
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Phase.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.RejectedExamples.get -> string?
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.RejectedExamples.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.RequiredIn.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Environment.EnvironmentMode>!
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.RequiredIn.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Secret.get -> bool
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Secret.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.ValueType.get -> string!
+MostaqlK.Core.Environment.EnvironmentVariableDescriptor.ValueType.init -> void
+MostaqlK.Core.Environment.EnvironmentVariableNames
+MostaqlK.Core.Environment.EnvironmentViolationCodes
+MostaqlK.Core.Environment.ProcessEnvironment
+const MostaqlK.Core.Environment.EnvironmentBusiness.MailFromDisplayName = "MostaqlK" -> string!
+const MostaqlK.Core.Environment.EnvironmentBusiness.ProductName = "MostaqlK" -> string!
+const MostaqlK.Core.Environment.EnvironmentBusiness.RootDomain = "" -> string!
+const MostaqlK.Core.Environment.EnvironmentModeParser.CanonicalVariableName = "MOSTAQLK_ENV" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminAspNetCoreEnvironment = "ASPNETCORE_ENVIRONMENT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminDataRoot = "Admin__DataRoot" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminDataRootAlias = "ADMIN_DATA_ROOT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminEmail = "ADMIN_EMAIL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminPassword = "ADMIN_PASSWORD" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.Ci = "CI" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetBundleExtractBaseDir = "DOTNET_BUNDLE_EXTRACT_BASE_DIR" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetRunningInContainer = "DOTNET_RUNNING_IN_CONTAINER" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminAssemblyDir = "ADMIN_E2E_ASSEMBLY_DIR" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminDataRoot = "ADMIN_E2E_DATA_ROOT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminEmail = "ADMIN_E2E_EMAIL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminPassword = "ADMIN_E2E_PASSWORD" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminUrl = "ADMIN_E2E_URL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eEvidenceDir = "EVIDENCE_DIR" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.FeatureFlagPrefix = "MOSTAQLK_FF_" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.Mode = "MOSTAQLK_ENV" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.Path = "PATH" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.Port = "PORT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.RailwayVolumeMountPath = "RAILWAY_VOLUME_MOUNT_PATH" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedCookieFileSuffix = "_FILE" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedCookieInline = "MOSTAQLK_COOKIE_" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDbLatency = "MOSTAQLK_DB_LATENCY" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDiagCom = "MOSTAQLK_DIAG_COM" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDiagNet = "MOSTAQLK_DIAG_NET" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eAllowFixture = "MOSTAQLK_E2E_ALLOW_FIXTURE" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eCaptureBaselines = "MOSTAQLK_E2E_CAPTURE_BASELINES" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eFixturePath = "MOSTAQLK_E2E_FIXTURE_PATH" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedLive = "MOSTAQLK_LIVE" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedLiveIngestion = "MOSTAQLK_LIVE_INGESTION" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedMemoryLimitBytes = "MOSTAQLK_MEMORY_LIMIT_BYTES" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedNoSettle = "MOSTAQLK_NO_SETTLE" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedNoWatchdog = "MOSTAQLK_NO_WATCHDOG" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTestDataRoot = "MOSTAQLK_TEST_DATA_ROOT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTestRadarFault = "MOSTAQLK_TEST_RADAR_FAULT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTraceFeed = "MOSTAQLK_TRACE_FEED" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramApiKey = "MOSTAQLK_TG_API_KEY" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramBotToken = "MOSTAQLK_TG_BOT_TOKEN" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramDataRoot = "MOSTAQLK_TG_DATA_ROOT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramFeedFilter = "MOSTAQLK_TG_FEED_FILTER" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramPlatformApiUrl = "MOSTAQLK_TG_PLATFORM_API_URL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramPollIntervalSeconds = "MOSTAQLK_TG_POLL_INTERVAL_SECONDS" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebAppEnv = "APP_ENV" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebContactRecipient = "CONTACT_RECIPIENT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebE2eBaseUrl = "E2E_BASE_URL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebLogLevel = "LOG_LEVEL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebNodeEnv = "NODE_ENV" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbDataDir = "PB_DATA_DIR" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbHooksDir = "PB_HOOKS_DIR" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbHttp = "PB_HTTP" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbMigrationsDir = "PB_MIGRATIONS_DIR" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbSuperuserEmail = "PB_SUPERUSER_EMAIL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbSuperuserPassword = "PB_SUPERUSER_PASSWORD" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbUrl = "PB_URL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSessionCookieName = "SESSION_COOKIE_NAME" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSessionCookieSecure = "SESSION_COOKIE_SECURE" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSessionSecret = "SESSION_SECRET" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSiteUrl = "SITE_URL" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpFrom = "SMTP_FROM" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpHost = "SMTP_HOST" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpPassword = "SMTP_PASSWORD" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpPort = "SMTP_PORT" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpSecure = "SMTP_SECURE" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpUser = "SMTP_USER" -> string!
+const MostaqlK.Core.Environment.EnvironmentViolationCodes.ForbiddenInMode = "ENV-004" -> string!
+const MostaqlK.Core.Environment.EnvironmentViolationCodes.InvalidMode = "ENV-003" -> string!
+const MostaqlK.Core.Environment.EnvironmentViolationCodes.MalformedValue = "ENV-002" -> string!
+const MostaqlK.Core.Environment.EnvironmentViolationCodes.MissingVariable = "ENV-001" -> string!
+const MostaqlK.Core.Environment.EnvironmentViolationCodes.WeakSecret = "ENV-006" -> string!
+const MostaqlK.Core.Environment.EnvironmentViolationCodes.WrongExposure = "ENV-005" -> string!
+override MostaqlK.Core.Environment.EnvironmentCapabilities.Equals(object obj) -> bool
+override MostaqlK.Core.Environment.EnvironmentCapabilities.GetHashCode() -> int
+override MostaqlK.Core.Environment.EnvironmentCapabilities.ToString() -> string
+override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Equals(object? obj) -> bool
+override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.GetHashCode() -> int
+override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.ToString() -> string!
+static MostaqlK.Core.Environment.EnvironmentCapabilities.For(MostaqlK.Core.Environment.EnvironmentMode mode) -> MostaqlK.Core.Environment.EnvironmentCapabilities
+static MostaqlK.Core.Environment.EnvironmentCapabilities.operator !=(MostaqlK.Core.Environment.EnvironmentCapabilities left, MostaqlK.Core.Environment.EnvironmentCapabilities right) -> bool
+static MostaqlK.Core.Environment.EnvironmentCapabilities.operator ==(MostaqlK.Core.Environment.EnvironmentCapabilities left, MostaqlK.Core.Environment.EnvironmentCapabilities right) -> bool
+static MostaqlK.Core.Environment.EnvironmentContext.Capabilities.get -> MostaqlK.Core.Environment.EnvironmentCapabilities
+static MostaqlK.Core.Environment.EnvironmentContext.Mode.get -> MostaqlK.Core.Environment.EnvironmentMode
+static MostaqlK.Core.Environment.EnvironmentContext.ResetForTests() -> void
+static MostaqlK.Core.Environment.EnvironmentContext.Use(MostaqlK.Core.Environment.EnvironmentMode mode) -> void
+static MostaqlK.Core.Environment.EnvironmentHostMode.Initialize(bool isDebugBuild, System.Func<string!, string?>? readEnv = null) -> MostaqlK.Core.Environment.EnvironmentMode
+static MostaqlK.Core.Environment.EnvironmentLoopback.AlignLoopback(string! url, string! prefer = "localhost") -> string!
+static MostaqlK.Core.Environment.EnvironmentLoopback.IsLoopbackHost(string? host) -> bool
+static MostaqlK.Core.Environment.EnvironmentLoopback.IsLoopbackUrl(string? url) -> bool
+static MostaqlK.Core.Environment.EnvironmentModeParser.ToCanonicalName(MostaqlK.Core.Environment.EnvironmentMode mode) -> string!
+static MostaqlK.Core.Environment.EnvironmentModeParser.ToDotNetEnvironmentName(MostaqlK.Core.Environment.EnvironmentMode mode) -> string!
+static MostaqlK.Core.Environment.EnvironmentModeParser.ToNodeEnvironmentName(MostaqlK.Core.Environment.EnvironmentMode mode) -> string!
+static MostaqlK.Core.Environment.EnvironmentModeParser.TryParse(string? raw, out MostaqlK.Core.Environment.EnvironmentMode mode) -> bool
+static MostaqlK.Core.Environment.EnvironmentRegistry.All.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Environment.EnvironmentVariableDescriptor!>!
+static MostaqlK.Core.Environment.EnvironmentRegistry.Find(string! key) -> MostaqlK.Core.Environment.EnvironmentVariableDescriptor?
+static MostaqlK.Core.Environment.EnvironmentShorthands.AllowLoopbackOrigins() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.AllowLoopbackWildcardCors() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.CanUseLocalSeededData() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.CanUseTestMocks() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.IsMode(MostaqlK.Core.Environment.EnvironmentMode mode) -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.IsProductionBehavior() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.ShouldExposeErrorDebug() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.ShouldRateLimitAuth() -> bool
+static MostaqlK.Core.Environment.EnvironmentShorthands.UseSecureCookies() -> bool
+static MostaqlK.Core.Environment.EnvironmentValidator.ThrowIfInvalid(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, MostaqlK.Core.Environment.EnvironmentMode mode, params string![]! surfaces) -> void
+static MostaqlK.Core.Environment.EnvironmentValidator.Validate(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, MostaqlK.Core.Environment.EnvironmentMode mode, params string![]! surfaces) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Environment.EnvironmentConfigException!>!
+static MostaqlK.Core.Environment.EnvironmentVariableDescriptor.operator !=(MostaqlK.Core.Environment.EnvironmentVariableDescriptor? left, MostaqlK.Core.Environment.EnvironmentVariableDescriptor? right) -> bool
+static MostaqlK.Core.Environment.EnvironmentVariableDescriptor.operator ==(MostaqlK.Core.Environment.EnvironmentVariableDescriptor? left, MostaqlK.Core.Environment.EnvironmentVariableDescriptor? right) -> bool
+static MostaqlK.Core.Environment.ProcessEnvironment.Get(string! name) -> string?
+static MostaqlK.Core.Environment.ProcessEnvironment.GetOrDefault(string! name, string! fallback) -> string!
+static MostaqlK.Core.Environment.ProcessEnvironment.IsSet(string! name) -> bool
+static MostaqlK.Core.Environment.ProcessEnvironment.OverrideReaderForTests(System.Func<string!, string?>? reader) -> void

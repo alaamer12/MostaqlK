@@ -25,7 +25,7 @@ export default defineConfig({
       APP_ENV: envField.enum({
         context: "server",
         access: "secret",
-        values: ["development", "test", "production"],
+        values: ["development", "test", "staging", "production"],
         default: "development",
       }),
       SITE_URL: envField.string({

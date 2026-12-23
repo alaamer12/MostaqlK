@@ -1,5 +1,6 @@
 import DOMPurify from "isomorphic-dompurify";
 import { marked } from "marked";
+import { envOr } from "./env.mjs";
 
 const warmup = await marked.parse("# MostaqlK\n\nServer-side Markdown sanitizer warmup.", {
   async: false,
@@ -7,7 +8,7 @@ const warmup = await marked.parse("# MostaqlK\n\nServer-side Markdown sanitizer 
 });
 DOMPurify.sanitize(warmup);
 
-const pbUrl = process.env.PB_URL ?? "http://127.0.0.1:8090";
+const pbUrl = envOr("PB_URL", "http://127.0.0.1:8090");
 const publicReadPaths = [
   "/api/health",
   "/api/collections/platforms/records?perPage=1",

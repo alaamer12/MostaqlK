@@ -56,6 +56,7 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/DebouncerTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/EngineCrashReporterSinkTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/EnrichmentNullPreservationTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/EnvironmentModuleTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/FeatureAndCapabilityShorthandsTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/FeatureFlagsTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/FieldDriftLoggerTests.cs": "R1",
@@ -101,6 +102,7 @@
     "apps/admin/tests/MostaqlK.TestSupport/Generators/AccountGenerator.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Generators/EnrichmentDetailsGenerator.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Generators/InertUrlGenerator.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Generators/LoopbackUrlGenerator.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Generators/ProjectGenerator.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Generators/UrlFixtureGenerator.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Generators/WorkItemGenerator.cs": "SUPPORT",
@@ -175,7 +177,8 @@
     "apps/telegram/tests/MostaqlK.Telegram.Tests/CorePolicyTests.cs": "R1",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/FaultInjectionTests.cs": "R3",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/PersistenceTests.cs": "R3",
-    "apps/telegram/tests/MostaqlK.Telegram.Tests/TelegramEnvironmentTests.cs": "R3"
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/TelegramEnvironmentTests.cs": "R3",
+    "apps/admin/tools/ParserTests/EnvironmentHygieneGate.cs": "GATES"
   },
   "bands": {
     "apps/admin/tests/MostaqlK.Admin.Tests": {
@@ -200,8 +203,8 @@
     },
     "apps/admin/tests/MostaqlK.Engine.Tests": {
       "R1": [
-        12,
-        22
+        17,
+        30
       ],
       "R2": [
         9,

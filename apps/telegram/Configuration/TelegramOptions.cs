@@ -1,3 +1,5 @@
+using MostaqlK.Core.Environment;
+
 namespace MostaqlK.Telegram.Configuration;
 
 /// <summary>Bot runtime options bound from MOSTAQLK_TG_* environment variables.</summary>
@@ -5,11 +7,22 @@ public sealed class TelegramOptions
 {
     public const string SectionName = "Telegram";
 
+    /// <summary>
+    /// Canonical deployment mode resolved from <c>MOSTAQLK_ENV</c> (or
+    /// inferred: loopback API URL → dev, remote → production). Drives the
+    /// ambient <see cref="EnvironmentContext"/> capability matrix.
+    /// </summary>
+    public EnvironmentMode Mode { get; set; } = EnvironmentMode.Development;
+
     /// <summary>Bot token from BotFather — required unless a fake transport is injected.</summary>
     public string? BotToken { get; set; }
 
-    /// <summary>Platform API v1 base URL (admin host).</summary>
-    public string PlatformApiUrl { get; set; } = "http://localhost:5000";
+    /// <summary>
+    /// Platform API v1 base URL (admin host). Empty until the env seam binds
+    /// it — the seam owns the dev default so this options type never carries
+    /// a loopback literal (env-hygiene gate).
+    /// </summary>
+    public string PlatformApiUrl { get; set; } = string.Empty;
 
     /// <summary>Consumer API key (mk_...) provisioned via admin CLI.</summary>
     public string ApiKey { get; set; } = string.Empty;
