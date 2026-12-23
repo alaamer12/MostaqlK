@@ -42,7 +42,11 @@ public static class PlatformApiProblemMapper
             traceId,
             problem.Errors?.Select(e => new ErrorPayload(e.Field, e.Offset, e.Token, e.Reason, e.Suggestion, e.Detail)).ToArray());
 
-        await context.Response.WriteAsJsonAsync(payload, JsonOptions, context.RequestAborted).ConfigureAwait(false);
+        // WriteAsJsonAsync would overwrite ContentType with application/json — serialize
+        // manually so RFC 9457 responses keep application/problem+json.
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
+        context.Response.ContentLength = bytes.Length;
+        await context.Response.Body.WriteAsync(bytes, context.RequestAborted).ConfigureAwait(false);
     }
 
     /// <summary>Maps an unhandled exception to API-015 — detail is never echoed.</summary>

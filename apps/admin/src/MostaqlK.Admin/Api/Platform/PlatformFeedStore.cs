@@ -59,7 +59,7 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
         var bound = string.IsNullOrEmpty(whereSql)
             ? "WHERE f.seq > $afterSeq"
             : $"{whereSql} AND f.seq > $afterSeq";
-        var sql = """
+        var sql = $$"""
             SELECT f.seq, p.project_id, p.source_id, p.site_project_id, p.title, p.url,
                    p.description, p.client_name, p.project_status, p.project_type,
                    p.renewal_period, p.delivery_days, p.executor_name,
@@ -68,7 +68,7 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
                    f.budget_min, f.budget_max
             FROM api_enriched_feed f
             JOIN projects p ON p.project_id = f.project_id
-            """ + bound + """
+            {{bound}}
             ORDER BY f.seq ASC
             LIMIT $limit;
             """;

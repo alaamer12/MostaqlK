@@ -24,6 +24,7 @@
     "apps/admin/tests/MostaqlK.Admin.Tests/MultiSourceLineageTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/OcpContractFreezeTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Admin.Tests/PageRouteAuthorizationTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/PlatformApiHostileTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/PopulatedDashboardComponentTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/ResourceBoundTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Admin.Tests/RuntimeRecoveryTests.cs": "R3",

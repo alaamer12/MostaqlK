@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Platform API v1 hostile-suite remediation: RFC 9457 problem responses now actually
+  carry `application/problem+json` (`PlatformApiProblemMapper` serialized via
+  `WriteAsJsonAsync`, which overwrote the content type with `application/json`);
+  `PlatformFeedStore.QueryFeedAsync` emitted `...$afterSeqORDER BY...` — a missing
+  newline between the keyset bound and the ORDER BY clause made every `/projects`
+  page a SQL syntax error surfaced as API-014. Both defects were invisible until
+  exercised over real HTTP.
 - Platform API v1 audit remediation: `publishedAtUtc` filter predicates now evaluate
   `COALESCE(projects.enriched_at, projects.discovered_at)`, matching the wire projection
   (`enriched_at ?? discovered_at`) so discovered-but-not-yet-enriched projects are filterable;
