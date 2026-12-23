@@ -63,8 +63,8 @@ native shell, and test hosts. It is classified a *system boundary* in `docs/TYPE
 
 | Surface | Seam | Mode resolution | Boot validation |
 |---|---|---|---|
-| admin | `Configuration/AdminEnvironment.cs` + `DotEnvLoader` (`.env` → process env wins) | `MOSTAQLK_ENV` → `ASPNETCORE_ENVIRONMENT` map (unknown host names → production) | `EnvironmentValidator.ThrowIfInvalid` over the process env, surfaces `admin`,`runtime` |
-| telegram | `Configuration/TelegramEnvironment.cs` (`.env` auto-load, process env wins) | `MOSTAQLK_ENV` → inferred (loopback API URL ⇒ dev, remote ⇒ production) | strict validation, surfaces `telegram` |
+| admin | `Configuration/AdminEnvironment.cs` + `DotEnvLoader` (`.env` → process env wins; DotNetEnv `NoClobber`) | `MOSTAQLK_ENV` → `ASPNETCORE_ENVIRONMENT` map (unknown host names → production) | `EnvironmentValidator.ThrowIfInvalid` over the process env, surfaces `admin`,`runtime` |
+| telegram | `Configuration/TelegramEnvironment.cs` (`.env` auto-load via DotNetEnv `NoEnvVars` dictionary — process env never mutated, process env wins) | `MOSTAQLK_ENV` → inferred (loopback API URL ⇒ dev, remote ⇒ production) | strict validation, surfaces `telegram` |
 | web | `src/lib/env/mode.ts` + `scripts/env.mjs` (build/test scripts) + `astro:env` schema | `APP_ENV` (mapped to the same semantics) | astro schema validation at build/boot |
 | desktop/mobile | `EnvironmentHostMode.Initialize(isDebugBuild:)` in `MauiProgram` | `MOSTAQLK_ENV` where readable; DEBUG ⇒ dev, Release ⇒ production (shells cannot read process env) | capability context established before any hook can fire |
 | shared tiers | `ProcessEnvironment` (the only raw env read in `packages/`, `runtime/`, `sources/`, `capabilities/`) | ambient `EnvironmentContext` set by the host | n/a — hosts own boot |

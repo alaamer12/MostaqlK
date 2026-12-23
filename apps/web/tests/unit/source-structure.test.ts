@@ -68,7 +68,7 @@ describe("source architecture guards", () => {
   });
 
   it("registers the introduced web units", async () => {
-    const units = await readFile(path.join(root, "..", "..", "docs", "UNITS.md"), "utf8");
+    const units = await readFile(path.join(root, "..", "..", "docs", "units", "web.md"), "utf8");
     expect(units).toContain("## Web UI");
     expect(units).toContain("`AppButton`");
     expect(units).toContain("`LessonCard`");

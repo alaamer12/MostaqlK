@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="DotNetEnv" />
     <PackageReference Include="Telegram.Bot" />
   </ItemGroup>
 

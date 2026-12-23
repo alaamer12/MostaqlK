@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.env.example` key and `astro:env` schema field is registry-declared and drift-checked
   by the `env-hygiene` ParserTests gate. ADR: `docs/decisions/environment-ssot.md`.
 
+### Fixed
+
+- `source-structure.test.ts` unit-registry guard now reads `docs/units/web.md` (the
+  per-app catalog) instead of the retired flat `docs/UNITS.md` section — stale since the
+  docs reorganization.
+
 ## [1.0.0]
 
 ### Added

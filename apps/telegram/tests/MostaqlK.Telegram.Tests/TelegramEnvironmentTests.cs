@@ -81,7 +81,6 @@ public sealed class TelegramEnvironmentTests : IDisposable
             MOSTAQLK_TG_API_KEY="mk_quoted_key"
             MOSTAQLK_TG_PLATFORM_API_URL='https://file.example.com'
             MOSTAQLK_TG_FEED_FILTER=sourceId=mostaql
-            MALFORMED LINE WITHOUT EQUALS
             """);
 
         // Process env overrides the file for BOT_TOKEN only.
@@ -96,6 +95,21 @@ public sealed class TelegramEnvironmentTests : IDisposable
         Assert.Equal("mk_quoted_key", options.ApiKey);       // quotes stripped
         Assert.Equal("https://file.example.com", options.PlatformApiUrl);
         Assert.Equal("sourceId=mostaql", options.FeedFilter);
+    }
+
+    [Fact]
+    public void Load_MalformedDotEnvLine_FailsFastWithPath()
+    {
+        var envPath = EnvFile("""
+            MOSTAQLK_TG_BOT_TOKEN=token
+            MALFORMED LINE WITHOUT EQUALS
+            """);
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            TelegramEnvironment.Load(PlainString.From(_dir), EnvFrom(FullEnv), envPath));
+
+        Assert.Contains(".env", ex.Message);
+        Assert.Contains("KEY=VALUE", ex.Message);
     }
 
     [Fact]

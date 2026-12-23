@@ -31,6 +31,7 @@ public static class EnvironmentViolationCodes
 /// and names the offending variable — never its value when the variable is
 /// a secret.
 /// </summary>
+#pragma warning disable RCS1194 // sealed violation exception: a code is mandatory, standard message-only ctors would weaken the contract
 public sealed class EnvironmentConfigException : InvalidOperationException
 {
     /// <summary>Creates the exception for a violation.</summary>
@@ -49,3 +50,4 @@ public sealed class EnvironmentConfigException : InvalidOperationException
     /// </summary>
     public static EnvironmentConfigException Create(string code, string message) => new(code, message);
 }
+#pragma warning restore RCS1194

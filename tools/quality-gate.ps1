@@ -166,6 +166,11 @@ Invoke-Step "ErrorHandlingAudit" {
 
 if ($WebTests -or (Test-Path "apps/web/src/lib/pocketbase/generated.ts")) {
     Invoke-Step "Web unit tests (Vitest)" {
+        # Windows PowerShell 5.1 turns native stderr lines into ErrorRecords, and
+        # Invoke-Step runs with EAP=Stop — bun's benign stderr echo would throw
+        # before the exit code is inspected. Continue keeps stderr in the log;
+        # Invoke-Step still fails the step on a nonzero LASTEXITCODE.
+        $ErrorActionPreference = "Continue"
         Push-Location apps/web
         try {
             bun run test

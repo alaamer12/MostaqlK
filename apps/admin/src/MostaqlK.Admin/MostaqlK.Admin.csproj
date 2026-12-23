@@ -22,6 +22,7 @@
     <PackageReference Include="Blazor-ApexCharts" />
     <PackageReference Include="Blazicons.Lucide" />
     <PackageReference Include="CsvHelper" />
+    <PackageReference Include="DotNetEnv" />
     <PackageReference Include="DuckDB.NET.Data.Full" />
     <PackageReference Include="Hangfire.AspNetCore" />
     <PackageReference Include="Hangfire.Storage.SQLite" />

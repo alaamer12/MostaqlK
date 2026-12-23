@@ -737,7 +737,7 @@ MostaqlK.Core.Environment.EnvironmentCapabilities.ShouldRateLimitAuth.get -> boo
 MostaqlK.Core.Environment.EnvironmentCapabilities.UseSecureCookies.get -> bool
 MostaqlK.Core.Environment.EnvironmentConfigException
 MostaqlK.Core.Environment.EnvironmentConfigException.Code.get -> string!
-MostaqlK.Core.Environment.EnvironmentConfigException.Create(string! code, string! message) -> MostaqlK.Core.Environment.EnvironmentConfigException!
+static MostaqlK.Core.Environment.EnvironmentConfigException.Create(string! code, string! message) -> MostaqlK.Core.Environment.EnvironmentConfigException!
 MostaqlK.Core.Environment.EnvironmentConfigException.EnvironmentConfigException(string! code, string! message) -> void
 MostaqlK.Core.Environment.EnvironmentContext
 MostaqlK.Core.Environment.EnvironmentExposure
@@ -866,9 +866,9 @@ const MostaqlK.Core.Environment.EnvironmentViolationCodes.MalformedValue = "ENV-
 const MostaqlK.Core.Environment.EnvironmentViolationCodes.MissingVariable = "ENV-001" -> string!
 const MostaqlK.Core.Environment.EnvironmentViolationCodes.WeakSecret = "ENV-006" -> string!
 const MostaqlK.Core.Environment.EnvironmentViolationCodes.WrongExposure = "ENV-005" -> string!
-override MostaqlK.Core.Environment.EnvironmentCapabilities.Equals(object? obj) -> bool
+~override MostaqlK.Core.Environment.EnvironmentCapabilities.Equals(object obj) -> bool
 override MostaqlK.Core.Environment.EnvironmentCapabilities.GetHashCode() -> int
-override MostaqlK.Core.Environment.EnvironmentCapabilities.ToString() -> string!
+~override MostaqlK.Core.Environment.EnvironmentCapabilities.ToString() -> string
 override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Equals(object? obj) -> bool
 override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.GetHashCode() -> int
 override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.ToString() -> string!

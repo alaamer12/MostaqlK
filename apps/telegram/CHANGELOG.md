@@ -22,6 +22,10 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 
 ### Changed
 
+- `.env` parsing now runs through DotNetEnv (`NoEnvVars` dictionary load — the process
+  environment is never mutated by the file): gains `export` prefixes, escapes, multiline
+  and `${VAR}` interpolation, and strict fail-fast parsing with the file path in the
+  error. The hand-rolled parser is gone.
 - `/typing` remediation: branded ids throughout — `TelegramChatId`, `TelegramMessageId`,
   `TelegramCallbackData` (64-byte cap), `SourceId`, `LanguageTag`, `CanonicalProjectUrl`.
 - `/bugfree` remediation: `SubscriberStateCodec` single-origin enum↔TEXT mapping,

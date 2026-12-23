@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `EnvironmentSeamGate` + `EnvironmentHygieneGate` (loopback literals, unguarded hooks,
   `.env.example`/astro-schema ↔ registry drift) in ParserTests; mode-matrix and validator
   coverage in `EnvironmentModuleTests`.
+- `.env` loading now runs through DotNetEnv (`NoClobber` — process environment always
+  wins): gains `export` prefixes, escapes, multiline values and `${VAR}` interpolation,
+  and strict fail-fast parsing with the file path in the error. Note: an env var set to
+  an empty string now counts as "set" (previously the file value filled it).
 
 ### Fixed
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using DotNetEnv.Extensions;
 using MostaqlK.Core.Environment;
 using MostaqlK.Types.Primitives;
 
@@ -127,52 +128,29 @@ public static class TelegramEnvironment
     }
 
     /// <summary>
-    /// Parses a minimal <c>.env</c> file: <c>KEY=VALUE</c> lines, <c>#</c> comments,
-    /// optional surrounding quotes, blank lines skipped. Later duplicate keys win
-    /// within the file; process environment always overrides file values.
+    /// Parses a <c>.env</c> file via DotNetEnv without touching the process
+    /// environment: <c>KEY=VALUE</c> lines, <c>#</c> comments, optional
+    /// surrounding quotes, <c>export</c> prefixes and <c>${VAR}</c>
+    /// interpolation. Later duplicate keys win within the file; process
+    /// environment always overrides file values. A missing file yields an
+    /// empty map.
     /// </summary>
     internal static IReadOnlyDictionary<string, string> ReadDotEnv(string path)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (!File.Exists(path))
+        // NoEnvVars loads still accumulate into the library's static
+        // FakeEnvVars (used for ${} interpolation lookups); clear it so each
+        // Load is deterministic and test runs cannot leak values across files.
+        DotNetEnv.Env.FakeEnvVars.Clear();
+        try
         {
-            return values;
+            return DotNetEnv.Env.NoEnvVars().Load(path).ToDotEnvDictionary();
         }
-
-        foreach (var rawLine in File.ReadLines(path))
+        catch (Exception ex)
         {
-            var line = rawLine.Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
-            {
-                continue;
-            }
-
-            if (line.StartsWith("export ", StringComparison.Ordinal))
-            {
-                line = line[7..].TrimStart();
-            }
-
-            var separator = line.IndexOf('=');
-            if (separator <= 0)
-            {
-                continue;
-            }
-
-            var key = line[..separator].Trim();
-            var value = line[(separator + 1)..].Trim();
-            if (value.Length >= 2
-                && ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
-            {
-                value = value[1..^1];
-            }
-
-            if (key.Length > 0)
-            {
-                values[key] = value;
-            }
+            throw new InvalidOperationException(
+                $"Failed to parse .env file '{path}'. Every non-empty line must be a KEY=VALUE assignment, a comment, or blank.",
+                ex);
         }
-
-        return values;
     }
 
     private static int ParseInt(string? raw, int fallback) =>

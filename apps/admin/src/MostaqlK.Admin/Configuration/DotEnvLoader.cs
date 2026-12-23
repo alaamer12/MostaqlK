@@ -23,31 +23,20 @@ public static class DotEnvLoader
             return;
         }
 
-        foreach (var rawLine in File.ReadAllLines(envFile))
+        // DotNetEnv NoClobber: process environment always wins; file values only
+        // fill variables that are unset (an empty-string variable counts as set).
+        // Unlike the previous hand-rolled parser this also supports `export`
+        // prefixes, escaped chars and ${VAR} interpolation, and it is strict —
+        // a malformed line fails fast with the file path instead of being skipped.
+        try
         {
-            var line = rawLine.Trim();
-            if (line.Length == 0 || line.StartsWith('#'))
-            {
-                continue;
-            }
-
-            var separator = line.IndexOf('=');
-            if (separator <= 0)
-            {
-                continue;
-            }
-
-            var key = line[..separator].Trim();
-            var value = line[(separator + 1)..].Trim();
-            if (value.Length >= 2 && ((value.StartsWith('"') && value.EndsWith('"')) || (value.StartsWith('\'') && value.EndsWith('\''))))
-            {
-                value = value[1..^1];
-            }
-
-            if (key.Length > 0 && string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
-            {
-                Environment.SetEnvironmentVariable(key, value);
-            }
+            DotNetEnv.Env.NoClobber().Load(envFile);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(
+                $"Failed to parse .env file '{envFile}'. Every non-empty line must be a KEY=VALUE assignment, a comment, or blank.",
+                ex);
         }
     }
 
