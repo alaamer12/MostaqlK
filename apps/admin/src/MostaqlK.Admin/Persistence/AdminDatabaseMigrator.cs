@@ -7,7 +7,7 @@ namespace MostaqlK.Admin.Persistence;
 
 /// <summary>
 /// Entry point for installing and upgrading the Admin SQLite schema modules
-/// (<c>core</c>, <c>admin.ingestion</c>, and <c>admin.analytics</c>).
+/// (<c>core</c>, <c>admin.ingestion</c>, <c>admin.analytics</c>, and <c>admin.platform_api</c>).
 /// </summary>
 public static class AdminDatabaseMigrator
 {
@@ -16,6 +16,7 @@ public static class AdminDatabaseMigrator
         new CoreSchemaModule(),
         new AdminIngestionSchemaModule(),
         new AdminAnalyticsSchemaModule(),
+        new AdminPlatformApiSchemaModule(),
     ];
 
     public static async Task InstallAsync(

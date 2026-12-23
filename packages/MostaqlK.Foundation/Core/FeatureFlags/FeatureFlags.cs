@@ -25,8 +25,28 @@ public static class FeatureFlags
     public static FeatureFlagKey MobileBackgroundPolling { get; } =
         FeatureFlagKey.From(PlainString.From("mobile.background_polling"));
 
+    // owner: admin · type: ops · review-by: 2027-06-01
+    public static FeatureFlagKey PlatformApiV1 { get; } =
+        FeatureFlagKey.From(PlainString.From("platform.api_v1"));
+
+    // owner: telegram · type: ops · review-by: 2027-06-01
+    public static FeatureFlagKey TelegramBotDelivery { get; } =
+        FeatureFlagKey.From(PlainString.From("telegram.bot_delivery"));
+
+    // owner: telegram · type: ops · review-by: 2027-06-01
+    public static FeatureFlagKey TelegramNewSignups { get; } =
+        FeatureFlagKey.From(PlainString.From("telegram.new_signups"));
+
+    // owner: telegram · type: release · review-by: 2027-06-01
+    public static FeatureFlagKey TelegramDigestBatching { get; } =
+        FeatureFlagKey.From(PlainString.From("telegram.digest_batching"));
+
+    // owner: telegram · type: release · review-by: 2027-06-01
+    public static FeatureFlagKey TelegramWebhookMode { get; } =
+        FeatureFlagKey.From(PlainString.From("telegram.webhook_mode"));
+
     /// <summary>
-    /// Built-in flag defaults. All declared flags are enabled (<see cref="PlainBool.True"/>) by default.
+    /// Built-in flag defaults. Ops flags default enabled; release flags default disabled.
     /// </summary>
     public static IReadOnlyDictionary<FeatureFlagKey, PlainBool> Defaults { get; } =
         new Dictionary<FeatureFlagKey, PlainBool>
@@ -35,6 +55,11 @@ public static class FeatureFlags
             [CoreBidHistory] = PlainBool.True,
             [CoreParityMetrics] = PlainBool.True,
             [MobileBackgroundPolling] = PlainBool.True,
+            [PlatformApiV1] = PlainBool.True,
+            [TelegramBotDelivery] = PlainBool.True,
+            [TelegramNewSignups] = PlainBool.True,
+            [TelegramDigestBatching] = PlainBool.False,
+            [TelegramWebhookMode] = PlainBool.False,
         }.AsReadOnly();
 
     /// <summary>

@@ -277,7 +277,12 @@ public sealed class AdminIngestionStore
                 summary.Budget?.Primitive.Value,
                 projectType: null,
                 renewalPeriod: null,
-                extractionPath: ExtractionPath.Structural,
+                normalizedBudget: NormalizeBudget(
+                    key,
+                    summary.Budget?.Primitive.Value,
+                    projectType: null,
+                    renewalPeriod: null,
+                    ExtractionPath.Structural),
                 SummaryHash(summary),
                 SnapshotHash(summary),
                 summary.EnrichmentStatus,
@@ -642,6 +647,15 @@ public sealed class AdminIngestionStore
         var key = new SourceProjectId(lease.Source, lease.ProjectId);
         var enrichmentFailed = details.EnrichmentStatus != EnrichmentStatus.Enriched;
         var writeContext = new DbWriteContext(connection, transaction);
+        ExtractionPath extractionPath = details.FieldProvenance.TryGetValue(FieldKey.Budget, out var budgetProvenance)
+            ? budgetProvenance.Source
+            : ExtractionPath.Structural;
+        var normalizedBudget = NormalizeBudget(
+            key,
+            details.Budget?.Primitive.Value,
+            details.ProjectType?.Primitive.Value,
+            details.RenewalPeriod?.Primitive.Value,
+            extractionPath);
         if (enrichmentFailed)
         {
             await MarkProjectEnrichmentFailedAsync(writeContext, key, IngestionErrors.DetailsIncomplete(), terminal: true, cancellationToken);
@@ -655,15 +669,17 @@ public sealed class AdminIngestionStore
             }
 
             await UpsertDetailsProjectAsync(writeContext, details, cancellationToken);
+            await AppendToEnrichedFeedAsync(
+                writeContext,
+                key,
+                CanonicalTimestamp.FormatUtc(UtcInstant.From(now)),
+                normalizedBudget,
+                cancellationToken);
             if (details.Bidders.Count > 0)
             {
                 await ReplaceBiddersAndObservationsAsync(writeContext, key, details, lease.ObservedAtUtc.Primitive.Value, cancellationToken);
             }
         }
-
-        ExtractionPath extractionPath = details.FieldProvenance.TryGetValue(FieldKey.Budget, out var budgetProvenance)
-            ? budgetProvenance.Source
-            : ExtractionPath.Structural;
 
         var drift = await InsertSnapshotAsync(
             connection,
@@ -674,7 +690,7 @@ public sealed class AdminIngestionStore
             details.Budget?.Primitive.Value,
             details.ProjectType?.Primitive.Value,
             details.RenewalPeriod?.Primitive.Value,
-            extractionPath,
+            normalizedBudget,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(details.Description.Value))).ToLowerInvariant(),
             SnapshotHash(details),
             details.EnrichmentStatus,
@@ -1546,6 +1562,70 @@ public sealed class AdminIngestionStore
         EnsureOk(result);
     }
 
+    /// <summary>
+    /// Appends the project to the Platform API v1 immutable feed inside the same transaction as
+    /// the enrichment commit. <c>INSERT OR IGNORE</c> keeps <c>seq</c> stable across re-enrichment;
+    /// the feed table belongs to <c>admin.platform_api</c> and is never mutated here.
+    /// </summary>
+    private async Task AppendToEnrichedFeedAsync(
+        DbWriteContext writeContext,
+        SourceProjectId key,
+        string enrichedAtUtc,
+        NormalizedField<CanonicalMoney> normalizedBudget,
+        CancellationToken cancellationToken)
+    {
+        if (!_registry.TryToInternalProjectId(key, out var internalId).Value)
+        {
+            return;
+        }
+
+        // budget_min/max are decimal-exact TEXT: the Platform API compares them via CAST and
+        // emits them verbatim, so the wire keeps full decimal precision.
+        string? budgetMin = normalizedBudget.Value.MinAmount?.Value.ToString(CultureInfo.InvariantCulture);
+        string? budgetMax = normalizedBudget.Value.MaxAmount?.Value.ToString(CultureInfo.InvariantCulture);
+
+        using var command = writeContext.Connection.CreateCommand();
+        command.Transaction = writeContext.Transaction;
+        command.CommandText = """
+            INSERT OR IGNORE INTO api_enriched_feed
+                (project_id, first_enriched_at_utc, budget_min, budget_max)
+            VALUES ($projectId, $enrichedAt, $budgetMin, $budgetMax);
+            """;
+        command.Parameters.AddWithValue("$projectId", internalId.Primitive.Value);
+        command.Parameters.AddWithValue("$enrichedAt", enrichedAtUtc);
+        command.Parameters.AddWithValue("$budgetMin", (object?)budgetMin ?? DBNull.Value);
+        command.Parameters.AddWithValue("$budgetMax", (object?)budgetMax ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Single-origin budget normalization for a commit: the snapshot row and the Platform API
+    /// feed both consume this one <see cref="CanonicalMoney"/> result — never normalize twice.
+    /// </summary>
+    private NormalizedField<CanonicalMoney> NormalizeBudget(
+        SourceProjectId key,
+        string? budgetText,
+        string? projectType,
+        string? renewalPeriod,
+        ExtractionPath extractionPath)
+    {
+        ISourceDescriptor descriptor = _registry.Get(key.Source);
+        MoneyShape expectedShape = CanonicalEnum.TryParseOrDefault(
+            PlainString.From(descriptor.ExpectedBudgetShape.Value),
+            MoneyShape.Range,
+            ignoreCase: PlainBool.True);
+        return descriptor.Normalizer.NormalizeBudget(
+            key.Source,
+            key.ProjectId,
+            budgetText is null ? null : PlainString.From(budgetText),
+            expectedShape,
+            descriptor.Currency,
+            extractionPath,
+            descriptor.PrimaryLanguage,
+            projectType is null ? null : PlainString.From(projectType),
+            renewalPeriod is null ? null : PlainString.From(renewalPeriod));
+    }
+
     public async Task RecordTelemetryEventAsync(
         SourceId source,
         NonEmptyString eventType,
@@ -1695,7 +1775,7 @@ public sealed class AdminIngestionStore
         string? budget,
         string? projectType,
         string? renewalPeriod,
-        ExtractionPath extractionPath,
+        NormalizedField<CanonicalMoney> normalizedBudget,
         string descriptionHash,
         string contentHash,
         EnrichmentStatus enrichmentStatus,
@@ -1704,25 +1784,10 @@ public sealed class AdminIngestionStore
         DateTimeOffset observedAtUtc,
         CancellationToken cancellationToken)
     {
-        ISourceDescriptor descriptor = _registry.Get(key.Source);
-        MoneyShape expectedShape = CanonicalEnum.TryParseOrDefault(
-            PlainString.From(descriptor.ExpectedBudgetShape.Value),
-            MoneyShape.Range,
-            ignoreCase: PlainBool.True);
-        NormalizedField<CanonicalMoney> normalized = descriptor.Normalizer.NormalizeBudget(
-            key.Source,
-            key.ProjectId,
-            budget is null ? null : PlainString.From(budget),
-            expectedShape,
-            descriptor.Currency,
-            extractionPath,
-            descriptor.PrimaryLanguage,
-            projectType is null ? null : PlainString.From(projectType),
-            renewalPeriod is null ? null : PlainString.From(renewalPeriod));
-        FieldLineage lineage = normalized.Lineage;
-        LowercaseString budgetShape = CanonicalLineageMapping.ToBudgetShapeCode(normalized.Value.Shape);
-        string? budgetCurrencyIso = normalized.Value.Currency?.ToString();
-        LowercaseString budgetBillingUnit = CanonicalLineageMapping.ToBillingUnitCode(normalized.Value.Unit);
+        FieldLineage lineage = normalizedBudget.Lineage;
+        LowercaseString budgetShape = CanonicalLineageMapping.ToBudgetShapeCode(normalizedBudget.Value.Shape);
+        string? budgetCurrencyIso = normalizedBudget.Value.Currency?.ToString();
+        LowercaseString budgetBillingUnit = CanonicalLineageMapping.ToBillingUnitCode(normalizedBudget.Value.Unit);
         LowercaseString budgetQualityStatus = CanonicalLineageMapping.ToQualityStatusCode(lineage.QualityStatus);
         string? failureCode = lineage.TypedFailureCode?.ToString();
         string? driftNotesJson = lineage.RequiresDriftLog.Value

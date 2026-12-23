@@ -74,6 +74,14 @@
       href: decisions/adr/maui/ADR-0020-mobile-data-first-composition.md
     - name: Desktop & Mobile MAUI Host Split
       href: decisions/desktop-mobile-host-split.md
+    - name: Platform API & Telegram Bot Architecture
+      href: decisions/platform-api-and-telegram-bot-architecture.md
+- name: Platform API
+  items:
+    - name: API Contract
+      href: api/API-CONTRACT.md
+    - name: Telegram Bot Feature Spec
+      href: features/telegram-bot.md
 - name: Deployment
   items:
     - name: Running the Admin on Railway

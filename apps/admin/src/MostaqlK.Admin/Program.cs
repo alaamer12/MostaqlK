@@ -1,5 +1,6 @@
 using Hangfire;
 using Hangfire.Storage.SQLite;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -11,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MostaqlK.Admin.Analytics;
 using MostaqlK.Admin.Api;
+using MostaqlK.Admin.Api.Platform;
 using MostaqlK.Admin.Components;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Contracts;
@@ -47,7 +49,7 @@ public sealed class Program
 {
     private Program() { }
 
-    public static async Task Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         CurrentPlatform.Initialize(AppPlatform.Headless);
         DotEnvLoader.LoadIfPresent(PlainString.From(Directory.GetCurrentDirectory()));
@@ -84,6 +86,13 @@ public sealed class Program
             Directory.CreateDirectory(directory);
         }
 
+        // Platform API consumer provisioning runs before the web host: it needs the live DB
+        // schema installed but never binds a port.
+        if (args.Length > 0 && args[0] is "--api-provision" or "--api-rotate" or "--api-revoke" or "--api-list")
+        {
+            return await PlatformApiProvisioningCli.RunAsync(args, options);
+        }
+
         var port = builder.Configuration.GetValue("PORT", 8080);
 #pragma warning disable S5332 // HTTP bind is intentional: the admin app runs behind a TLS-terminating proxy and binds the container PORT.
         builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
@@ -113,6 +122,7 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, CoreSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminIngestionSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminAnalyticsSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, AdminPlatformApiSchemaModule>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
@@ -263,7 +273,32 @@ public sealed class Program
             };
         });
         builder.Services.AddAuthorization(configure =>
-            configure.AddPolicy("Administrator", policy => policy.RequireRole(AdministratorBootstrap.AdministratorRole)));
+        {
+            configure.AddPolicy("Administrator", policy => policy.RequireRole(AdministratorBootstrap.AdministratorRole));
+            // Platform API consumer scheme — completely isolated from the Administrator cookie
+            // policy (OWASP API5/BFLA): a consumer key satisfies only this scheme.
+            configure.AddPolicy(ApiConsumerPrincipal.AuthenticationType, policy => policy
+                .AddAuthenticationSchemes(ApiConsumerAuthentication.SchemeName)
+                .RequireAuthenticatedUser());
+        });
+        builder.Services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, ApiConsumerAuthenticationHandler>(
+                ApiConsumerAuthentication.SchemeName, _ => { });
+
+        // Platform API v1 (consumer-agnostic): store, crypto primitives, rate limiter, and the
+        // OCP endpoint modules. The api_enriched_feed append lives inside AdminIngestionStore's
+        // enrichment commit transaction — no hook needed here.
+        builder.Services.AddSingleton<ApiConsumerStore>();
+        builder.Services.AddSingleton<PlatformFeedStore>();
+        builder.Services.AddSingleton<EncryptedPageTokenService>();
+        builder.Services.AddSingleton<ApiConsumerRateLimiter>();
+        builder.Services.AddSingleton<IRequestSignatureVerifier, NoOpRequestSignatureVerifier>();
+        builder.Services.AddSingleton<IPlatformApiModule, ProjectsApiModule>();
+        builder.Services.AddSingleton<IPlatformApiModule, SourcesApiModule>();
+        builder.Services.AddSingleton<IPlatformApiModule, CategoriesApiModule>();
+        builder.Services.ConfigureHttpJsonOptions(json =>
+            json.SerializerOptions.UnmappedMemberHandling =
+                System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);
 
         builder.Services.AddHangfire(configure => configure
             .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
@@ -324,11 +359,11 @@ public sealed class Program
         {
             app.Logger.LogWarning("Administrator bootstrap is not configured; starting in health-only mode.");
             app.UseForwardedHeaders();
-            app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal) });
-            app.MapHealthChecks("/health/enrichment", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "enrichment-backlog", StringComparison.Ordinal) });
+            app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
+            app.MapHealthChecks("/health/enrichment", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "enrichment-backlog", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
             app.MapGet("/health/ready", () => Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
             await app.RunAsync();
-            return;
+            return 0;
         }
 
         var projection = app.Services.GetRequiredService<IAnalyticsProjection>();
@@ -359,13 +394,57 @@ public sealed class Program
         {
             app.UseHsts();
         }
+        // RFC 9457 problem+json for every /api/* failure — including auth challenges, 404/405
+        // fallthrough, and unhandled exceptions. Non-API paths keep their existing behavior.
+        app.Use(async (context, next) =>
+        {
+            try
+            {
+                await next(context);
+            }
+            catch (Exception exception) when (context.Request.Path.StartsWithSegments("/api", StringComparison.Ordinal))
+            {
+                var logger = context.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("MostaqlK.PlatformApi");
+                await PlatformApiProblemMapper.WriteInternalAsync(context, exception, logger);
+            }
+        });
+        app.UseStatusCodePages(async statusContext =>
+        {
+            var context = statusContext.HttpContext;
+            if (context.Response.HasStarted
+                || !context.Request.Path.StartsWithSegments("/api", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var problem = context.Response.StatusCode switch
+            {
+                StatusCodes.Status400BadRequest => PlatformApiErrors.BadRequest("API-004", "Bad request", "The request could not be processed."),
+                StatusCodes.Status401Unauthorized => PlatformApiErrors.Unauthenticated(),
+                StatusCodes.Status403Forbidden => PlatformApiErrors.InsufficientScope(),
+                StatusCodes.Status404NotFound => PlatformApiErrors.NotFound(),
+                StatusCodes.Status405MethodNotAllowed => PlatformApiErrors.MethodNotAllowed(),
+                StatusCodes.Status413PayloadTooLarge => PlatformApiErrors.PayloadTooLarge(),
+                StatusCodes.Status429TooManyRequests => PlatformApiErrors.RateLimited(1),
+                StatusCodes.Status503ServiceUnavailable => PlatformApiErrors.StoreUnavailable(),
+                _ => PlatformApiErrors.Internal(),
+            };
+            await PlatformApiProblemMapper.WriteAsync(context, problem);
+        });
         app.UseAuthentication();
         app.UseAuthorization();
+        // Idempotency-Key state machine for mutating v1 endpoints — runs after auth so the
+        // resolved consumer is on HttpContext.Items.
+        app.UseWhen(
+            context => context.Request.Path.StartsWithSegments(V1ApiRoutes.Prefix, StringComparison.Ordinal),
+            branch => branch.UseMiddleware<IdempotencyMiddleware>());
         app.UseAntiforgery();
         app.MapAdminAnalyticsEndpoints();
-        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal) });
-        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-ready", StringComparison.Ordinal) });
-        app.MapHealthChecks("/health/enrichment", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "enrichment-backlog", StringComparison.Ordinal) });
+        app.MapPlatformApiV1();
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-ready", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
+        app.MapHealthChecks("/health/enrichment", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "enrichment-backlog", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
         app.MapHangfireDashboard("/admin/hangfire", new DashboardOptions
         {
             Authorization = [new AdministratorDashboardAuthorizationFilter()],
@@ -373,5 +452,6 @@ public sealed class Program
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
         await app.RunAsync();
+        return 0;
     }
 }

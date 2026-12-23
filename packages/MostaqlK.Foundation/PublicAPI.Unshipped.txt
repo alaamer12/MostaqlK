@@ -686,3 +686,39 @@ static readonly MostaqlK.Infrastructure.Http.HttpErrors.WafChallengeCode -> Most
 ~override MostaqlK.Core.Primitives.DecimalRange.ToString() -> string
 MostaqlK.Core.Collections.KeyedCollectionSync
 static MostaqlK.Core.Collections.KeyedCollectionSync.Sync<T>(System.Collections.ObjectModel.ObservableCollection<T>! target, System.Collections.Generic.IReadOnlyList<T>! desiredOrder) -> void
+const MostaqlK.Core.Primitives.CrockfordBase32Id.ChecksumAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_" -> string!
+const MostaqlK.Core.Primitives.CrockfordBase32Id.MaxValue = 1152921504606846976 -> long
+const MostaqlK.Core.Primitives.CrockfordBase32Id.PayloadAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" -> string!
+const MostaqlK.Core.Primitives.CrockfordBase32Id.PayloadLength = 12 -> int
+const MostaqlK.Core.Primitives.CrockfordBase32Id.TotalLength = 13 -> int
+MostaqlK.Core.Primitives.CrockfordBase32Id
+MostaqlK.Core.Primitives.PatchState
+MostaqlK.Core.Primitives.PatchState.Null = 1 -> MostaqlK.Core.Primitives.PatchState
+MostaqlK.Core.Primitives.PatchState.Unspecified = 0 -> MostaqlK.Core.Primitives.PatchState
+MostaqlK.Core.Primitives.PatchState.Value = 2 -> MostaqlK.Core.Primitives.PatchState
+MostaqlK.Core.Primitives.PatchValue<T>
+MostaqlK.Core.Primitives.PatchValue<T>.Equals(MostaqlK.Core.Primitives.PatchValue<T> other) -> bool
+static MostaqlK.Core.Primitives.PatchValue<T>.From(T value) -> MostaqlK.Core.Primitives.PatchValue<T>
+MostaqlK.Core.Primitives.PatchValue<T>.HasValue.get -> bool
+MostaqlK.Core.Primitives.PatchValue<T>.IsNull.get -> bool
+MostaqlK.Core.Primitives.PatchValue<T>.IsUnspecified.get -> bool
+MostaqlK.Core.Primitives.PatchValue<T>.PatchValue() -> void
+MostaqlK.Core.Primitives.PatchValue<T>.State.get -> MostaqlK.Core.Primitives.PatchState
+MostaqlK.Core.Primitives.PatchValue<T>.Value.get -> T?
+static MostaqlK.Core.Primitives.PatchValue<T>.Null.get -> MostaqlK.Core.Primitives.PatchValue<T>
+static MostaqlK.Core.Primitives.PatchValue<T>.Unspecified.get -> MostaqlK.Core.Primitives.PatchValue<T>
+override MostaqlK.Core.Primitives.PatchValue<T>.GetHashCode() -> int
+~override MostaqlK.Core.Primitives.PatchValue<T>.Equals(object obj) -> bool
+~override MostaqlK.Core.Primitives.PatchValue<T>.ToString() -> string
+static MostaqlK.Core.Primitives.PatchValue<T>.implicit operator MostaqlK.Core.Primitives.PatchValue<T>(T value) -> MostaqlK.Core.Primitives.PatchValue<T>
+static MostaqlK.Core.Primitives.PatchValue<T>.operator !=(MostaqlK.Core.Primitives.PatchValue<T> left, MostaqlK.Core.Primitives.PatchValue<T> right) -> bool
+static MostaqlK.Core.Primitives.PatchValue<T>.operator ==(MostaqlK.Core.Primitives.PatchValue<T> left, MostaqlK.Core.Primitives.PatchValue<T> right) -> bool
+static MostaqlK.Core.Primitives.CrockfordBase32Id.Encode(long value) -> string!
+static MostaqlK.Core.Primitives.CrockfordBase32Id.EncodeToPlain(long value) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Core.Primitives.CrockfordBase32Id.TryDecode(MostaqlK.Types.Primitives.PlainString input, out long value) -> bool
+MostaqlK.Core.FeatureFlags.FeatureSurface.TelegramBot = 4 -> MostaqlK.Core.FeatureFlags.FeatureSurface
+static MostaqlK.Core.FeatureFlags.FeatureFlags.PlatformApiV1.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramBotDelivery.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramDigestBatching.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramNewSignups.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramWebhookMode.get -> MostaqlK.Types.Brands.FeatureFlagKey

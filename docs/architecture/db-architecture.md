@@ -26,6 +26,7 @@ Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
 | **`apps/desktop`** (`Windows`, `MacCatalyst`) | SQLite `mostaqlk.sv{N}.db` | `%LocalAppData%\MostaqlK[.Canary]\Data\mostaqlk.sv{N}.db` (`ChannelIdentity`) | **None** |
 | **`apps/mobile`** (`Android`, `iOS`) | SQLite `mostaqlk.sv{N}.db` | Sandbox `FileSystem.AppDataDirectory / ChannelIdentity.AppName / Data / mostaqlk.sv{N}.db` (Wave 2 fix) | **None** — independent local archive & pipeline |
 | **`apps/admin`** (`Headless`) | `admin_live.db` + `identity.db` + `hangfire.db` + `analytics.duckdb` | `AdminOptions.DataRoot` (Docker `/data` volume or local `.data`) | **None** |
+| **`apps/telegram`** (`Headless` bot) | SQLite `telegram.sv{N}.db` (`TelegramBotSchemaModule`, `telegram.bot`) | `MOSTAQLK_TG_DATA_ROOT` channel-isolated root | **None** — consumes admin Platform API v1 over HTTP |
 | **`apps/web`** (`Astro SSR`) | PocketBase `pb_data/data.db` | Managed by PocketBase (`pb_migrations/` + `pb_hooks/`) | **None** |
 
 - **Schema-Version File Isolation (`sv{N}`):** Client DB filenames include `CoreSchemaCatalog.CurrentSchemaVersion` (`mostaqlk.sv{N}.db`), ensuring an older `main` binary can never open or corrupt a newer `canary` database (`DatabaseIsolationGate`).
@@ -34,7 +35,7 @@ Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
 
 ## 3. Modular Schema, Cross-Source Identity & Write Arbitration
 
-1. **Modular Migrations (`ISchemaModule`):** `SchemaMigrationRunner` orders schema modules topologically (`CoreSchemaModule` in `runtime/`, plus `AdminIngestionSchemaModule` and `AdminAnalyticsSchemaModule` in `apps/admin`), tracks checksums in `schema_module_migrations`, and verifies `PRAGMA foreign_key_check` (`SchemaParityGate` + `DbMigrationTests`).
+1. **Modular Migrations (`ISchemaModule`):** `SchemaMigrationRunner` orders schema modules topologically (`CoreSchemaModule` in `runtime/`, plus `AdminIngestionSchemaModule`, `AdminAnalyticsSchemaModule`, and `AdminPlatformApiSchemaModule` (`admin.platform_api`) in `apps/admin`, and `TelegramBotSchemaModule` (`telegram.bot`) in `apps/telegram`), tracks checksums in `schema_module_migrations`, and verifies `PRAGMA foreign_key_check` (`SchemaParityGate` + `DbMigrationTests`).
 2. **Band-Keyed Cross-Source Identity (`ADR-0016`):** Each `ISourceModule` declares a disjoint `InternalIdBand` (`Mostaql = 0`, `Nafezly = 1_000_000_000_000`) validated at startup by `SourceRegistry`. Numeric IDs and `owners` rows (`(source_id, owner_id)`) never collide across platforms.
 3. **Serialized Writes (`DbWriteContext` + `WritePolicies`):** UI preference writes and background enrichment transactions serialize through `DbWriteContext` with `WAL` mode, `foreign_keys = ON`, `busy_timeout = 5000`, and `synchronous = NORMAL`.
 4. **Repository Ownership (`RepositoryOwnershipGate`):** Raw SQL `INSERT`/`UPDATE`/`DELETE` on the 10 core tables is forbidden outside `runtime/Infrastructure/Database/` (and 5 declared Admin schema files).

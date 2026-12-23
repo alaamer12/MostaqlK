@@ -1,0 +1,105 @@
+using Microsoft.Data.Sqlite;
+using MostaqlK.Infrastructure.Database.Schema;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Admin.Persistence;
+
+/// <summary>
+/// Composable SQLite schema module for the consumer-agnostic Platform API v1
+/// (<c>ModuleId = "admin.platform_api"</c>, version 1): the immutable enriched-project feed,
+/// the multi-consumer key registry, and the idempotency-key store. Depends on
+/// <c>core</c> (projects table) and <c>admin.ingestion</c> (enrichment lifecycle).
+/// </summary>
+public sealed class AdminPlatformApiSchemaModule : ISchemaModule
+{
+    public static readonly SchemaModuleId PlatformApiModuleId =
+        SchemaModuleId.From(PlainString.From("admin.platform_api"));
+
+    private const string MigrationV1Sql = """
+        -- 3NF immutable, strictly monotonic keyset feed for enriched projects.
+        -- Decouples API pagination from mutable projects.enriched_at; leaves Core untouched.
+        CREATE TABLE IF NOT EXISTS api_enriched_feed (
+            seq                   INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id            INTEGER NOT NULL UNIQUE,
+            first_enriched_at_utc TEXT NOT NULL,
+            budget_min            TEXT NULL,
+            budget_max            TEXT NULL,
+            FOREIGN KEY (project_id) REFERENCES projects(project_id)
+        );
+
+        -- 3NF multi-consumer registry (Telegram #1, Discord, Webhooks, Mobile/Web, AI Agents).
+        CREATE TABLE IF NOT EXISTS api_consumers (
+            consumer_id        TEXT PRIMARY KEY,
+            name               TEXT NOT NULL,
+            key_hash           TEXT NOT NULL,
+            secondary_key_hash TEXT NULL,
+            rate_limit_rpm     INTEGER NOT NULL CHECK (rate_limit_rpm > 0),
+            status             TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+            created_at_utc     TEXT NOT NULL,
+            revoked_at_utc     TEXT NULL
+        );
+
+        -- Eliminates 1NF scopes_json array-column violation.
+        CREATE TABLE IF NOT EXISTS api_consumer_scopes (
+            consumer_id TEXT NOT NULL,
+            scope       TEXT NOT NULL,
+            PRIMARY KEY (consumer_id, scope),
+            FOREIGN KEY (consumer_id) REFERENCES api_consumers(consumer_id) ON DELETE CASCADE
+        );
+
+        -- ACID Idempotency-Key deduplication store for mutating Platform API endpoints.
+        CREATE TABLE IF NOT EXISTS api_idempotency_keys (
+            caller_id             TEXT NOT NULL,
+            endpoint              TEXT NOT NULL,
+            idempotency_key       TEXT NOT NULL,
+            request_sha256        TEXT NOT NULL,
+            status                TEXT NOT NULL CHECK (status IN ('in_progress', 'completed')),
+            status_code           INTEGER NULL,
+            response_headers_json TEXT NULL,
+            response_body_json    TEXT NULL,
+            created_at_utc        TEXT NOT NULL,
+            expires_at_utc        TEXT NOT NULL,
+            PRIMARY KEY (caller_id, endpoint, idempotency_key)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_api_idempotency_expires
+            ON api_idempotency_keys (expires_at_utc);
+
+        -- One-time ordered backfill of already-enriched projects into the feed.
+        -- budget_min/max stay NULL for backfilled rows: they are derived at enrichment commit
+        -- from CanonicalMoney and cannot be reconstructed reliably from budget_raw text.
+        INSERT OR IGNORE INTO api_enriched_feed (project_id, first_enriched_at_utc)
+        SELECT project_id, COALESCE(enriched_at, discovered_at)
+        FROM projects
+        WHERE enrichment_status = 'Enriched';
+        """;
+
+    private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
+    [
+        new SchemaMigration(
+            PositiveInt.From(PlainInt.From(1)),
+            NonEmptyString.From(PlainString.From("platform_api_v1_init")),
+            NonEmptyString.From(PlainString.From(MigrationV1Sql)),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV1Sql))),
+    ]);
+
+    public SchemaModuleId ModuleId => PlatformApiModuleId;
+
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(1));
+
+    public IReadOnlyList<SchemaModuleId> DependsOn { get; } =
+    [
+        CoreSchemaCatalog.CoreModuleId,
+        AdminIngestionSchemaModule.IngestionModuleId,
+    ];
+
+    public IReadOnlyList<SchemaMigration> Migrations => MigrationsLazy.Value;
+
+    public NonNegativeInt? DetectLegacyVersion(SqliteConnection connection)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'api_enriched_feed';";
+        return command.ExecuteScalar() is not null ? NonNegativeInt.From(PlainInt.From(1)) : null;
+    }
+}

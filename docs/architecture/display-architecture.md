@@ -23,6 +23,7 @@ Every numeric display chooses its notation level from the surface's reader quest
 | **Project Details & Bidders (`ProjectDetails`, `bidders`)** | Exact scalars (`$125.50`, `4.8 ★`, `14 عرض`) + localized `BudgetBandProfile` label | Wrap onto two-line key/value rows (`WordWrap`) | Missing scalars render `"—"` via `Placeholder` (never `0` or blank) |
 | **Admin Analytics & KPIs (`apps/admin`)** | Compact grouped scalars (`12.4K`, `68.5%`) in KPI headers; exact values in tooltips & CSV exports | Responsive card stack on narrow viewports | CSV/Parquet exports always emit unformatted canonical ISO timestamps & raw decimals |
 | **Web & Academy (`apps/web`)** | Arabic `Intl.NumberFormat` / explicit Western digits for code/SHA-256 checksums (`/download`) | Monospace `dir="ltr"` scrollable container for checksums | Zero runtime localization strings missing fallback |
+| **Telegram Message (`apps/telegram`)** | Localized copy packs (`ar`/`en`, BCP-47 fallback) + `LexiconResolver` terminology; BiDi-isolated currency `⁨…⁩` via `CurrencyPlacement` | Progressive truncation ladder (`standard_card` → `compact_alert` → `digest_item`) | Hard wire budgets: message ≤ 4096 UTF-16 code units, callback data ≤ 64 UTF-8 bytes, caption ≤ 1024; valid balanced HTML only; live caller of `LexiconResolver` & `LanguageDictionaryService` |
 
 ---
 

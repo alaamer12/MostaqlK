@@ -50,6 +50,8 @@ Every external library and platform SDK in `Directory.Packages.props`, `apps/des
 | **Secret Encryption** | `ProtectedData` (DPAPI) / AES-GCM | Platform | `SecretProtector.{Windows,Android,MaciOS}.cs` behind `ISecretProtector` | Import wall | **SEALED** (note: `ProtectedData` NuGet ref leaks in `MostaqlK.csproj` until Wave-2 split) |
 | **Crash Reporting** | `Sentry.Maui` | Vendor | `CrashReporter.cs` + `MauiProgram.cs` | Import wall | **MINOR LEAK:** 5 files (`NativeCrashForwarder`, `PlatformServiceRegistration`, `AppWatchdog`, `CrashReporter`, `MauiProgram`) — funnel through `ICrashTelemetry` |
 | **MAUI Controls (`UNITS.md`)** | Raw MAUI `<Button>`, `<Entry>`, `<Switch>`, `<Picker>`, `<CollectionView>` | Framework | `UI/DesignSystem/` & `UI/PlatformComponents/` (`AppButton`, `AppEntry`, `AppToggle`, `PressablePicker`, owned list wrapper) | Markup wall (`Features/**/*.xaml`) | **LEAKING:** 6 `<Button>`, 4 `<Entry>`, 1 `<Switch>`, 2 `<Picker>`, 5 `<CollectionView>` in `OnboardingPage`, `Profile*Layout`, `MainWindow*Layout` |
+| **Telegram Bot API** | `Telegram.Bot` | Vendor | `apps/telegram/Infrastructure/Telegram/TelegramBotAdapter.cs` behind `ITelegramTransport` | Import wall (`TelegramSdkImportWallGate`) | **NEW** (`feat/telegram`) — single-file import wall, zero baseline debt |
+| **Platform API Request Signing** | Custom verifier (`RFC 9421` + `RFC 9530`) | Platform | `apps/admin/Api/Platform/IRequestSignatureVerifier` (`NoOpInternalVerifier` → `Rfc9421SignatureVerifier`) | Import wall | **NEW** (`feat/telegram`) — seam-first, key-only tier ships Phase 1 |
 
 ---
 

@@ -1,0 +1,340 @@
+openapi: 3.1.0
+info:
+  title: MostaqlK Platform API
+  version: "1.0.0"
+  description: >-
+    Consumer-agnostic read API over admin-ingested freelance-market data.
+    Canonical semantics: docs/api/API-CONTRACT.md. Consumers authenticate with
+    scoped API keys (X-Api-Key); the admin cookie scheme is not valid here.
+servers:
+  - url: /api/v1
+    description: Same-origin relative to the admin host.
+security:
+  - ApiConsumerKey: []
+tags:
+  - name: projects
+  - name: sources
+  - name: categories
+paths:
+  /projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      summary: List enriched projects (keyset paginated)
+      parameters:
+        - name: maxPageSize
+          in: query
+          schema: { type: integer, default: 25, minimum: 1, maximum: 100 }
+          description: Page size; values outside 1..100 are rejected with 400.
+        - name: pageToken
+          in: query
+          schema: { type: string }
+          description: Opaque AES-GCM cursor from a previous nextPageToken; "" terminates.
+        - name: filter
+          in: query
+          schema: { type: string }
+          description: >-
+            Hermetic filter DSL over allowlisted indexed fields:
+            sourceId, categorySlug, publishedAtUtc, proposalCount, budgetMin, budgetMax.
+            Max 20 predicates, depth <= 4; compiles to parameterized SQL only.
+        - name: fieldMask
+          in: query
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string } }
+          description: Repeated field selectors; unknown fields resolve to absent.
+      responses:
+        "200":
+          description: Page of projects.
+          headers:
+            Cache-Control:
+              schema: { type: string }
+              description: 'private, no-store'
+            Vary:
+              schema: { type: string }
+            X-Request-Id:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectPage"
+        "304":
+          description: Not modified (strong ETag match on collection is not used; reserved for item GET).
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "405": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    post:
+      responses:
+        "405": { $ref: "#/components/responses/Problem" }
+  /projects/{projectId}:
+    get:
+      tags: [projects]
+      operationId: getProject
+      summary: Get one enriched project by external ID
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[0-9A-HJKMNP-TV-Z]{12}[0-9A-Z_]{1}$" }
+          description: Crockford Base32 + Base37 Mod-37 checksum id (13 chars).
+        - name: fieldMask
+          in: query
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string } }
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: Project detail.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "304": { description: Not modified. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "405": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    delete:
+      responses:
+        "405": { $ref: "#/components/responses/Problem" }
+  /sources:
+    get:
+      tags: [sources]
+      operationId: listSources
+      summary: List registered freelance-market sources with capability manifests
+      responses:
+        "200":
+          description: Source descriptors.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceList"
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "405": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /categories:
+    get:
+      tags: [categories]
+      operationId: listCategories
+      summary: List canonical filter categories localized by Accept-Language
+      parameters:
+        - name: Accept-Language
+          in: header
+          schema: { type: string, example: "ar" }
+      responses:
+        "200":
+          description: Category vocabulary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CategoryList"
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "405": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+components:
+  securitySchemes:
+    ApiConsumerKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+      description: >-
+        Consumer key provisioned in api_consumers (dual-key rotation supported).
+        Future tier: RFC 9421 HTTP Message Signatures via IRequestSignatureVerifier.
+    HttpMessageSignature:
+      type: apiKey
+      in: header
+      name: Signature
+      description: Reserved — RFC 9421 asymmetric signatures (Phase 6, not yet enforced).
+  schemas:
+    ProjectPage:
+      type: object
+      additionalProperties: false
+      required: [results, nextPageToken]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProjectSummary"
+        nextPageToken:
+          type: string
+          description: '"" terminates; non-empty continues even on empty intermediate pages.'
+    ProjectSummary:
+      type: object
+      additionalProperties: false
+      required: [projectId, sourceId, siteProjectId, title, url, publishedAtUtc]
+      properties:
+        projectId:
+          type: string
+          description: Crockford Base32 Mod-37 external id (13 chars).
+        sourceId: { type: string, example: "mostaql" }
+        siteProjectId:
+          type: string
+          description: Source-native project id; >2^53 values travel as strings.
+        title: { type: string }
+        url: { type: string, format: uri }
+        description:
+          type: string
+          nullable: true
+        categorySlug:
+          type: string
+          nullable: true
+        budgetText:
+          type: string
+          nullable: true
+          description: Source-native budget label.
+        budgetMin:
+          type: string
+          nullable: true
+          description: Exact decimal as string.
+        budgetMax:
+          type: string
+          nullable: true
+          description: Exact decimal as string.
+        currencyIso: { type: string, example: "USD" }
+        currencyPlacement:
+          type: string
+          enum: [prefix, suffix]
+        proposalCount:
+          type: integer
+          nullable: true
+        proposalCountText:
+          type: string
+          nullable: true
+        durationText:
+          type: string
+          nullable: true
+        ownerRating:
+          type: string
+          nullable: true
+        skills:
+          type: array
+          items: { type: string }
+        publishedAtUtc:
+          type: string
+          format: date-time
+          description: ISO-8601 "O" instant.
+        firstEnrichedAtUtc:
+          type: string
+          format: date-time
+          nullable: true
+    ProjectDetail:
+      allOf:
+        - $ref: "#/components/schemas/ProjectSummary"
+        - type: object
+          additionalProperties: false
+          properties:
+            clientName: { type: string, nullable: true }
+            projectStatus: { type: string, nullable: true }
+            projectType: { type: string, nullable: true }
+            renewalPeriod: { type: string, nullable: true }
+            deliveryDays: { type: integer, nullable: true }
+            executorName: { type: string, nullable: true }
+            discoveredAtUtc: { type: string, format: date-time }
+            enrichedAtUtc: { type: string, format: date-time, nullable: true }
+    SourceList:
+      type: object
+      additionalProperties: false
+      required: [sources]
+      properties:
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceDescriptor"
+    SourceDescriptor:
+      type: object
+      additionalProperties: false
+      required: [sourceId, displayName, currencyIso, currencyPlacement, capabilities, lexicon]
+      properties:
+        sourceId: { type: string }
+        displayName: { type: string }
+        currencyIso: { type: string }
+        currencyPlacement:
+          type: string
+          enum: [prefix, suffix]
+        capabilities:
+          type: object
+          description: Full /fc CapabilityManifest (capabilityId -> Full|Partial|Unavailable).
+          additionalProperties:
+            type: string
+            enum: [Full, Partial, Unavailable]
+        lexicon:
+          type: object
+          additionalProperties: false
+          required: [ar, en]
+          properties:
+            ar: { type: object, additionalProperties: { type: string } }
+            en: { type: object, additionalProperties: { type: string } }
+    CategoryList:
+      type: object
+      additionalProperties: false
+      required: [categories]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/Category"
+    Category:
+      type: object
+      additionalProperties: false
+      required: [slug, labels]
+      properties:
+        slug: { type: string, example: "design" }
+        labels:
+          type: object
+          additionalProperties: false
+          required: [ar, en]
+          properties:
+            ar: { type: string }
+            en: { type: string }
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, example: "API-004" }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              field: { type: string }
+              offset: { type: integer }
+              token: { type: string }
+              reason: { type: string }
+              suggestion: { type: string }
+  responses:
+    Problem:
+      description: RFC 9457 problem details (application/problem+json).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"

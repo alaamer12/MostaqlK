@@ -26,7 +26,7 @@ Every C# method declares **one** unambiguous error contract — never mix return
 
 | Field | Contract | Audience |
 |---|---|---|
-| **`Code`** | Immutable `{DOMAIN}-{NNN}` identifier (`CORE`, `DB`, `HTTP`, `PARSE`, `POLL`, `ENRICH`, `DIFF`, `SCORE`, `PROFILE`, `UI`) — never reused once retired | Logs, Sentry digests, metrics, tests |
+| **`Code`** | Immutable `{DOMAIN}-{NNN}` identifier (`CORE`, `DB`, `HTTP`, `PARSE`, `POLL`, `ENRICH`, `DIFF`, `SCORE`, `PROFILE`, `UI`, `API`, `TG`) — never reused once retired | Logs, Sentry digests, metrics, tests |
 | **`InternalMessage`** | Diagnostic context containing dynamic identifiers (URL, selector, source ID, row count) — never leaks raw cookies or tokens | `InteractionLogger`, `crash.log`, developers |
 | **`ExternalMessage`** | Safe, clear Arabic user message bound directly to UI surfaces | End users (`LabelWithSubText`, Admin banners) |
 | **`FixMessage`** | Nullable actionable Arabic guidance (`null` when self-healing, e.g., automatic 429 rate-limit backoff) | End users (`LabelWithSubText.SubText`) |

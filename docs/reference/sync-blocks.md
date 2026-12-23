@@ -35,6 +35,8 @@ released headings are the public record of the same numbers.
 | `apps/admin/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Admin release history |
 | `apps/web/package.json` | `"version"` field | The web app's SemVer |
 | `apps/web/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Web release history |
+| `apps/telegram/MostaqlK.Telegram.csproj` | `<Version>` property | The Telegram bot SemVer (independent of Admin) |
+| `apps/telegram/CHANGELOG.md` | `## [Unreleased]` / `## [X.Y.Z]` headings | Telegram bot release history |
 | `README.md` (repo root) | "Versioning & changelogs" table | The index that routes readers to each app's declaration + changelog — update when an app or its convention changes |
 | `docs/index.md` | Surface × Version × Channel Matrix | The single documentation home for current per-surface versions — every other doc links here and never restates numbers (enforced by convention, not `ParserTests`) |
 
@@ -46,5 +48,5 @@ tree is how duplicate components are born.
 | Location | Line anchor | What this home carries |
 |---|---|---|
 | `packages/MostaqlK.Maui.Shared/UI/` (`PlatformComponents/`, `PlatformConcepts/`, `DesignSystem/`) + `apps/desktop/Features/` + `apps/mobile/Features/` + `apps/web/src/ui|components|features` | the unit files | The actual reusable blocks |
-| `docs/UNITS.md` (router) + `docs/units/{maui,shared,admin,web}.md` | the mechanism-grouped tables | The catalog: mechanism, base type, purpose, status — updated in the same task that adds a unit, in the file owning that app/surface (AGENTS.md §14) |
+| `docs/UNITS.md` (router) + `docs/units/{maui,shared,admin,telegram,web}.md` | the mechanism-grouped tables | The catalog: mechanism, base type, purpose, status — updated in the same task that adds a unit, in the file owning that app/surface (AGENTS.md §14) |
 | `docs/architecture/cross-platform-architecture.md` + `design/surfaces/` | architecture & prototype specs | The rules a unit must satisfy (naming, anatomy, AutomationIds) |

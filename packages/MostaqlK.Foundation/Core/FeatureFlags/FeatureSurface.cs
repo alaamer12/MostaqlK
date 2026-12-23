@@ -8,5 +8,6 @@ public enum FeatureSurface
     MauiDesktop,
     MauiAndroid,
     AdminWeb,
-    MauiIos
+    MauiIos,
+    TelegramBot
 }

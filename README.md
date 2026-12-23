@@ -33,6 +33,7 @@ Each app versions and documents itself:
 - **`apps/mobile`** — Mobile (`0.1.0.devN` via `Label="MobileVersion"`) in `apps/mobile/MostaqlK.Mobile.csproj`. History: [`apps/mobile/CHANGELOG.md`](apps/mobile/CHANGELOG.md)
 - **`apps/admin` + shared `.NET` tiers** — `<Version>` in `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj`. History: [`apps/admin/CHANGELOG.md`](apps/admin/CHANGELOG.md)
 - **`apps/web`** — `package.json` semver. History: [`apps/web/CHANGELOG.md`](apps/web/CHANGELOG.md)
+- **`apps/telegram`** — Telegram bot (`<Version>` in `apps/telegram/MostaqlK.Telegram.csproj`), Platform API v1 consumer #1. History: [`apps/telegram/CHANGELOG.md`](apps/telegram/CHANGELOG.md)
 - Repo-level [`CHANGELOG.md`](CHANGELOG.md) is only an index — new entries always go to the app they ship in.
 
 ## Quality gates

@@ -11,6 +11,7 @@
 | **Mobile (`Android / iOS MAUI`)** | `apps/mobile/` (`MobileVersion`) | — (unshipped on `main`) | `0.1.0.dev6` (build `6`) | **canary** — Touch layouts (`Dashboard`, `Projects`, `Search`, `More`, `Details`, `Profile`) |
 | **Admin (`Blazor Server`)** | `apps/admin/` | — (unshipped on `main`) | `1.0.12` | **canary** — 11 analytics/ops routes, DuckDB projection, Hangfire, Identity (`/admin/parity`, `/admin/abuse` deferred) |
 | **Web & Academy (`Astro`)** | `apps/web/` | `1.0.0` | `1.0.0` | **canary** — Arabic SSR academy, PocketBase, download bridge, editor studio |
+| **Telegram Bot (`.NET 10` headless)** | `apps/telegram/` | — (unshipped on `main`) | `0.1.0` (`feat/telegram`) | **canary** — Consumer #1 of Platform API v1: onboarding, per-project alerts, delivery ledger |
 
 > Full branch, channel, and lifecycle rules: [`releases.md`](releases.md). The matrix above is the **single documentation home for current per-surface versions** — every other doc links here instead of restating numbers (tracked in [`reference/sync-blocks.md`](reference/sync-blocks.md)). Visual mockups & interactive preview: [`../design/index.md`](../design/index.md).
 
@@ -36,7 +37,8 @@
 | **Decisions & ADRs** | [`decisions/index.md`](decisions/index.md) | Unified ADRs (`core/`, `maui/`, `admin/`, `web/`), `/dtb` records (`repository-topology.md`, etc.), and execution ledger (`states.md`) |
 | **Postmortems** | [`postmortems/index.md`](postmortems/index.md) | Root-cause analyses for WinUI fail-fasts, single-file extraction eviction, feed ranking, and publish crashes |
 | **Reference & Catalogs** | [`reference/index.md`](reference/index.md) | Settings catalog mirror (`configuration-reference.md`), sync invariants (`sync-blocks.md`), SQL tables, and tools |
-| **Unit Catalogs** | [`units/index.md`](units/index.md) | Per-app reusable-unit catalogs (MAUI client, shared tiers, Admin, Web) routed from `UNITS.md` |
+| **Unit Catalogs** | [`units/index.md`](units/index.md) | Per-app reusable-unit catalogs (MAUI client, shared tiers, Admin, Web, Telegram) routed from `UNITS.md` |
+| **Platform API** | [`api/index.md`](api/index.md) | Platform API v1 contract (`API-CONTRACT.md`) + OpenAPI 3.1 SSOT for machine consumers (Telegram bot first) |
 | **Admin Analytics Specs** | [`analysis/index.md`](analysis/index.md) | DuckDB analytics surfaces, `_algorithms/`, `_inputs/`, and `_metrics/` |
 
 ## Maintenance Rule

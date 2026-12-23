@@ -5,7 +5,7 @@ subagents. This file is a rulebook: it states what you must do and what you must
 the system — the files it points to do that.
 
 > **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, 2026-12-10, and 2026-12-16** (5-tier `/topology` split retiring the legacy Engine monolith + `packages/MostaqlK.Types` three-tier `/typing` assembly + unified map-first `docs/` & interactive `design/` studio retiring `.repertoire/` + separate MAUI `DesktopVersion`/`MobileVersion` tracks): the
-> repo follows a 5-tier root layout — `apps/` (`apps/desktop` & `apps/mobile` `.NET 10 MAUI` clients, `apps/admin` Blazor admin, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus` + `packages/MostaqlK.Maui.Shared` shared MAUI UI/ViewModel library) — anchored by root `MostaqlK.slnx`.
+> repo follows a 5-tier root layout — `apps/` (`apps/desktop` & `apps/mobile` `.NET 10 MAUI` clients, `apps/admin` Blazor admin, `apps/telegram` headless Telegram bot, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus` + `packages/MostaqlK.Maui.Shared` shared MAUI UI/ViewModel library) — anchored by root `MostaqlK.slnx`.
 > **If a path or rule in this file does not exist or contradicts the code, the filesystem wins — fix
 > this file and say so, rather than following the stale instruction.**
 
@@ -44,7 +44,7 @@ repo-root-relative.
 |---|---|---|---|
 | Wave | **v4** (personalization + competitor analysis) | Status badges in `docs/releases.md`, `docs/pages/`, `docs/features/`, and `design/surfaces/` (`shipped (main)` / `canary` / `planned`); active v4 requirements live in `docs/features/personalization-and-competitor-analysis.md` | `planned` future items in `docs/features/planned-roadmap.md` unless explicitly requested |
 | Channel | **canary** (integration branch; stable ships from `main`) | `-p:Channel=canary` build flag → `CHANNEL_CANARY` → `.Canary` suffix on every persistent OS identity and a separate `%LocalAppData%\MostaqlK.Canary` data root | stable-only assumptions (e.g. expecting a `dev` tag on a `main` build) |
-| App | the surface the task touches: `apps/desktop` (**Desktop**), `apps/mobile` (**Mobile**), `packages/MostaqlK.Maui.Shared` (shared MAUI library), `apps/admin`, `apps/web`, or a shared 5-tier core library | File paths; Desktop (`DesktopVersion` in `apps/desktop/MostaqlK.Desktop.csproj`) and Mobile (`MobileVersion` in `apps/mobile/MostaqlK.Mobile.csproj`) track independently; Admin & Web track in their own project/package manifests (section 3) | rules of a sibling app or platform surface that do not apply (e.g. bun tooling inside `apps/desktop`/`apps/mobile`, Windows compositor APIs inside `apps/mobile`) |
+| App | the surface the task touches: `apps/desktop` (**Desktop**), `apps/mobile` (**Mobile**), `packages/MostaqlK.Maui.Shared` (shared MAUI library), `apps/admin`, `apps/telegram`, `apps/web`, or a shared 5-tier core library | File paths; Desktop (`DesktopVersion` in `apps/desktop/MostaqlK.Desktop.csproj`) and Mobile (`MobileVersion` in `apps/mobile/MostaqlK.Mobile.csproj`) track independently; Admin, Telegram, and Web track in their own project/package manifests (section 3) | rules of a sibling app or platform surface that do not apply (e.g. bun tooling inside `apps/desktop`/`apps/mobile`, Windows compositor APIs inside `apps/mobile`) |
 
 Never mix documentation, requirements, or rules across dimensions. If a file belongs to an excluded context,
 treat it as absent. Named exception, recorded not hidden: v4 *claims* the chrome reversal (rail
@@ -106,6 +106,7 @@ created it is registered in section 2 and routed here). **Read this section befo
 | `apps/mobile` (Mobile MAUI) | `apps/mobile/MostaqlK.Mobile.csproj` (`Label="MobileVersion"` — `net10.0-android` / `net10.0-ios`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `0.1.0.dev1`; `ApplicationId` `com.mostaqlk[.canary]` | `apps/mobile/CHANGELOG.md` (`mobile-dev{N}` headings) |
 | `apps/admin` + shared `.NET` libraries (`packages/`, `capabilities/`, `runtime/`, `sources/`) | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` (`<Version>`) | SemVer; shared tier libraries version implicitly with Admin | `apps/admin/CHANGELOG.md` |
 | `apps/web` | `apps/web/package.json` (`version`) | SemVer | `apps/web/CHANGELOG.md` |
+| `apps/telegram` (Telegram Bot) | `apps/telegram/MostaqlK.Telegram.csproj` (`<Version>`) | SemVer | `apps/telegram/CHANGELOG.md` |
 
 - **Every change that needs a rebuild increments the owning app's tag** (`dev1` → `dev2` … for MAUI;
   SemVer bump rules for admin/web) **and** `ApplicationVersion` (build code) where the app has one. Do not
@@ -230,7 +231,7 @@ Top-level `.NET 10` structure follows [`docs/decisions/repository-topology.md`](
 
 | Tier | Project(s) | Allowed Outbound Deps | Prohibited |
 |---|---|---|---|
-| `apps/` | `apps/desktop`, `apps/mobile`, `apps/admin`, `apps/web` (no .NET deps) | `capabilities/`, `sources/`, `runtime/`, `packages/` | Cross-app imports (`desktop` <-> `mobile` <-> `admin`); authoring reusable cross-target domain scoring/classification solely inside one app |
+| `apps/` | `apps/desktop`, `apps/mobile`, `apps/admin`, `apps/telegram`, `apps/web` (no .NET deps) | `capabilities/`, `sources/`, `runtime/`, `packages/` | Cross-app imports (`desktop` <-> `mobile` <-> `admin` <-> `telegram`); authoring reusable cross-target domain scoring/classification solely inside one app |
 | `capabilities/` | `capabilities/MostaqlK.Capabilities` | `packages/` (`Types`, `Foundation`) only | Zero I/O, zero NuGet deps (no SQLite, DuckDB, `HttpClient`, `HtmlAgilityPack`, Hangfire, MAUI, Blazor, OS APIs) |
 | `sources/` | `sources/MostaqlK.Sources.Mostaql`, `sources/MostaqlK.Sources.Nafezly` | `packages/`, `capabilities/`, `runtime/` (acyclic) | Referencing sibling `MostaqlK.Sources.*` projects, UI/notification hosts, or analytics DBs |
 | `runtime/` | `runtime/MostaqlK.Runtime` | `packages/`, `capabilities/` | Referencing `sources/*` or `apps/*`; embedding UI frameworks or site-specific HTML literals |

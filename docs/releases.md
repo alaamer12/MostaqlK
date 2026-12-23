@@ -26,6 +26,7 @@ Documentation and design prototypes are **never duplicated into `main/`, `canary
 | **Mobile** | [`apps/mobile`](../apps/mobile/MostaqlK.Mobile.csproj) (`net10.0-android`, `net10.0-ios`) | `<PropertyGroup Label="MobileVersion">` in `MostaqlK.Mobile.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/mobile/CHANGELOG.md`](../apps/mobile/CHANGELOG.md) |
 | **Admin + Shared `.NET` Tiers** | `apps/admin` + `packages/`, `capabilities/`, `runtime/`, `sources/` | `<Version>` in [`MostaqlK.Admin.csproj`](../apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj) | SemVer | [`apps/admin/CHANGELOG.md`](../apps/admin/CHANGELOG.md) |
 | **Web & Academy** | `apps/web` | `"version"` in [`package.json`](../apps/web/package.json) | SemVer | [`apps/web/CHANGELOG.md`](../apps/web/CHANGELOG.md) |
+| **Telegram Bot** | `apps/telegram` (`net10.0` headless) | `<Version>` in [`MostaqlK.Telegram.csproj`](../apps/telegram/MostaqlK.Telegram.csproj) | SemVer | [`apps/telegram/CHANGELOG.md`](../apps/telegram/CHANGELOG.md) |
 
 > Live version numbers live only in the [`index.md`](index.md) Surface × Version × Channel matrix — this table owns authority, format, and changelog routing, not current values.
 

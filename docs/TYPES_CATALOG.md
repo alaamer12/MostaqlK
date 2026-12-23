@@ -123,6 +123,12 @@ Enforced mechanically by `TypingTiersGate` inside `apps/admin/tools/ParserTests/
 | `RenewalPeriodText` | Tier 2 | `NonEmptyString` | `From(PlainString)`, `TryFrom(...)` | Trimmed non-blank, ≤60 chars verbatim scraped renewal-cadence label («أسبوع», «3 أشهر»); requires ≥1 Unicode letter; JSON converter `RenewalPeriodTextJsonConverter` | `MostaqlK.Types/Brands/ScrapedDetailBrands.cs` |
 | `ClientMetaText` | Tier 2 | `NonEmptyString` | `From(PlainString)`, `TryFrom(...)` | Trimmed non-blank, ≤120 chars verbatim scraped owner-meta line (mostaql job title, nafezly country); shape-only — per-source semantics live in the parity docs; JSON converter `ClientMetaTextJsonConverter` | `MostaqlK.Types/Brands/ScrapedDetailBrands.cs` |
 | `PersonName` | Tier 2 | `NonEmptyString` | `From(PlainString)`, `TryFrom(...)` | Trimmed non-blank, ≤120 chars display name of a scraped person (executor, performer); requires ≥1 Unicode letter; JSON converter `PersonNameJsonConverter` | `MostaqlK.Types/Brands/ScrapedDetailBrands.cs` |
+| `ApiConsumerId` | Tier 2 | `NonEmptyString` | `From(PlainString)`, `TryFrom(...)` | ASCII URL-safe consumer identifier `^[a-z0-9_-]{3,64}$`, UTF-8 NFC; JSON converter `ApiConsumerIdJsonConverter` | `MostaqlK.Types/Brands/ApiBrands.cs` |
+| `ApiProjectId` | Tier 2 | `NonEmptyString` | `From(PlainString)`, `TryFrom(...)` | Crockford Base32 + Base37 Mod-37 checksum external project id (13 chars canonical uppercase; forgiving decode `i/l→1`, `o→0`, strips `-`); checksum never persisted; JSON converter `ApiProjectIdJsonConverter` | `MostaqlK.Types/Brands/ApiBrands.cs` |
+| `OpaquePageToken` | Tier 2 | `NonEmptyString` | `From(PlainString)`, `TryFrom(...)` | Non-blank UTF-8 NFC pagination cursor ≤2048 chars; JSON converter `OpaquePageTokenJsonConverter` | `MostaqlK.Types/Brands/ApiBrands.cs` |
+| `TelegramChatId` | Tier 2 | `PlainLong` | `From(PlainLong)`, `TryFrom(...)` | Non-zero Telegram chat identifier (allows negative group/channel ids); JSON converter `TelegramChatIdJsonConverter` | `MostaqlK.Types/Brands/TelegramBrands.cs` |
+| `TelegramMessageId` | Tier 2 | `PositiveInt` | `From(PlainInt)`, `TryFrom(...)` | Positive Telegram message identifier; JSON converter `TelegramMessageIdJsonConverter` | `MostaqlK.Types/Brands/TelegramBrands.cs` |
+| `TelegramCallbackData` | Tier 2 | `NonEmptyString` | `From(PlainString)`, `TryFrom(...)` | Non-blank callback payload ≤64 UTF-8 bytes (Telegram wire limit); JSON converter `TelegramCallbackDataJsonConverter` | `MostaqlK.Types/Brands/TelegramBrands.cs` |
 
 ---
 

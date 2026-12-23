@@ -1468,3 +1468,92 @@ virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.PrintMembers(System.Tex
 ~override MostaqlK.Types.Primitives.UppercaseString.Equals(object obj) -> bool
 ~override MostaqlK.Types.Primitives.UtcInstant.Equals(object obj) -> bool
 ~override MostaqlK.Types.Shapes.SchemaColumnRef.Equals(object obj) -> bool
+MostaqlK.Types.Brands.ApiConsumerId
+MostaqlK.Types.Brands.ApiConsumerId.ApiConsumerId() -> void
+MostaqlK.Types.Brands.ApiConsumerId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ApiConsumerId.Equals(MostaqlK.Types.Brands.ApiConsumerId other) -> bool
+MostaqlK.Types.Brands.ApiConsumerId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.ApiConsumerIdJsonConverter
+MostaqlK.Types.Brands.ApiConsumerIdJsonConverter.ApiConsumerIdJsonConverter() -> void
+MostaqlK.Types.Brands.ApiProjectId
+MostaqlK.Types.Brands.ApiProjectId.ApiProjectId() -> void
+MostaqlK.Types.Brands.ApiProjectId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ApiProjectId.Equals(MostaqlK.Types.Brands.ApiProjectId other) -> bool
+MostaqlK.Types.Brands.ApiProjectId.Payload.get -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ApiProjectId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.ApiProjectIdJsonConverter
+MostaqlK.Types.Brands.ApiProjectIdJsonConverter.ApiProjectIdJsonConverter() -> void
+MostaqlK.Types.Brands.OpaquePageToken
+MostaqlK.Types.Brands.OpaquePageToken.OpaquePageToken() -> void
+MostaqlK.Types.Brands.OpaquePageToken.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.OpaquePageToken.Equals(MostaqlK.Types.Brands.OpaquePageToken other) -> bool
+MostaqlK.Types.Brands.OpaquePageToken.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.OpaquePageTokenJsonConverter
+MostaqlK.Types.Brands.OpaquePageTokenJsonConverter.OpaquePageTokenJsonConverter() -> void
+MostaqlK.Types.Brands.TelegramCallbackData
+MostaqlK.Types.Brands.TelegramCallbackData.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.TelegramCallbackData.Equals(MostaqlK.Types.Brands.TelegramCallbackData other) -> bool
+MostaqlK.Types.Brands.TelegramCallbackData.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.TelegramCallbackData.TelegramCallbackData() -> void
+MostaqlK.Types.Brands.TelegramCallbackDataJsonConverter
+MostaqlK.Types.Brands.TelegramCallbackDataJsonConverter.TelegramCallbackDataJsonConverter() -> void
+MostaqlK.Types.Brands.TelegramChatId
+MostaqlK.Types.Brands.TelegramChatId.AsPlain() -> MostaqlK.Types.Primitives.PlainLong
+MostaqlK.Types.Brands.TelegramChatId.Equals(MostaqlK.Types.Brands.TelegramChatId other) -> bool
+MostaqlK.Types.Brands.TelegramChatId.Primitive.get -> MostaqlK.Types.Primitives.PlainLong
+MostaqlK.Types.Brands.TelegramChatId.TelegramChatId() -> void
+MostaqlK.Types.Brands.TelegramChatIdJsonConverter
+MostaqlK.Types.Brands.TelegramChatIdJsonConverter.TelegramChatIdJsonConverter() -> void
+MostaqlK.Types.Brands.TelegramMessageId
+MostaqlK.Types.Brands.TelegramMessageId.AsPlain() -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.TelegramMessageId.Equals(MostaqlK.Types.Brands.TelegramMessageId other) -> bool
+MostaqlK.Types.Brands.TelegramMessageId.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.TelegramMessageId.TelegramMessageId() -> void
+MostaqlK.Types.Brands.TelegramMessageIdJsonConverter
+MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.TelegramMessageIdJsonConverter() -> void
+override MostaqlK.Types.Brands.ApiConsumerId.GetHashCode() -> int
+override MostaqlK.Types.Brands.ApiConsumerId.ToString() -> string!
+override MostaqlK.Types.Brands.ApiProjectId.GetHashCode() -> int
+override MostaqlK.Types.Brands.ApiProjectId.ToString() -> string!
+override MostaqlK.Types.Brands.OpaquePageToken.GetHashCode() -> int
+override MostaqlK.Types.Brands.OpaquePageToken.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramCallbackData.GetHashCode() -> int
+override MostaqlK.Types.Brands.TelegramCallbackData.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramChatId.GetHashCode() -> int
+override MostaqlK.Types.Brands.TelegramChatId.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramChatIdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TelegramChatId
+override MostaqlK.Types.Brands.TelegramChatIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TelegramChatId value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.TelegramMessageId.GetHashCode() -> int
+override MostaqlK.Types.Brands.TelegramMessageId.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TelegramMessageId
+override MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TelegramMessageId value, System.Text.Json.JsonSerializerOptions! options) -> void
+static MostaqlK.Types.Brands.ApiConsumerId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ApiConsumerId
+static MostaqlK.Types.Brands.ApiConsumerId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ApiConsumerId id) -> bool
+static MostaqlK.Types.Brands.ApiConsumerId.operator !=(MostaqlK.Types.Brands.ApiConsumerId left, MostaqlK.Types.Brands.ApiConsumerId right) -> bool
+static MostaqlK.Types.Brands.ApiConsumerId.operator ==(MostaqlK.Types.Brands.ApiConsumerId left, MostaqlK.Types.Brands.ApiConsumerId right) -> bool
+static MostaqlK.Types.Brands.ApiProjectId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ApiProjectId
+static MostaqlK.Types.Brands.ApiProjectId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ApiProjectId id) -> bool
+static MostaqlK.Types.Brands.ApiProjectId.operator !=(MostaqlK.Types.Brands.ApiProjectId left, MostaqlK.Types.Brands.ApiProjectId right) -> bool
+static MostaqlK.Types.Brands.ApiProjectId.operator ==(MostaqlK.Types.Brands.ApiProjectId left, MostaqlK.Types.Brands.ApiProjectId right) -> bool
+static MostaqlK.Types.Brands.OpaquePageToken.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.OpaquePageToken
+static MostaqlK.Types.Brands.OpaquePageToken.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.OpaquePageToken token) -> bool
+static MostaqlK.Types.Brands.OpaquePageToken.operator !=(MostaqlK.Types.Brands.OpaquePageToken left, MostaqlK.Types.Brands.OpaquePageToken right) -> bool
+static MostaqlK.Types.Brands.OpaquePageToken.operator ==(MostaqlK.Types.Brands.OpaquePageToken left, MostaqlK.Types.Brands.OpaquePageToken right) -> bool
+static MostaqlK.Types.Brands.TelegramCallbackData.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.TelegramCallbackData
+static MostaqlK.Types.Brands.TelegramCallbackData.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.TelegramCallbackData data) -> bool
+static MostaqlK.Types.Brands.TelegramCallbackData.operator !=(MostaqlK.Types.Brands.TelegramCallbackData left, MostaqlK.Types.Brands.TelegramCallbackData right) -> bool
+static MostaqlK.Types.Brands.TelegramCallbackData.operator ==(MostaqlK.Types.Brands.TelegramCallbackData left, MostaqlK.Types.Brands.TelegramCallbackData right) -> bool
+static MostaqlK.Types.Brands.TelegramChatId.From(MostaqlK.Types.Primitives.PlainLong input) -> MostaqlK.Types.Brands.TelegramChatId
+static MostaqlK.Types.Brands.TelegramChatId.TryFrom(MostaqlK.Types.Primitives.PlainLong input, out MostaqlK.Types.Brands.TelegramChatId id) -> bool
+static MostaqlK.Types.Brands.TelegramChatId.operator !=(MostaqlK.Types.Brands.TelegramChatId left, MostaqlK.Types.Brands.TelegramChatId right) -> bool
+static MostaqlK.Types.Brands.TelegramChatId.operator ==(MostaqlK.Types.Brands.TelegramChatId left, MostaqlK.Types.Brands.TelegramChatId right) -> bool
+static MostaqlK.Types.Brands.TelegramMessageId.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.TelegramMessageId
+static MostaqlK.Types.Brands.TelegramMessageId.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.TelegramMessageId id) -> bool
+static MostaqlK.Types.Brands.TelegramMessageId.operator !=(MostaqlK.Types.Brands.TelegramMessageId left, MostaqlK.Types.Brands.TelegramMessageId right) -> bool
+static MostaqlK.Types.Brands.TelegramMessageId.operator ==(MostaqlK.Types.Brands.TelegramMessageId left, MostaqlK.Types.Brands.TelegramMessageId right) -> bool
+~override MostaqlK.Types.Brands.ApiConsumerId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.ApiProjectId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.OpaquePageToken.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TelegramCallbackData.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TelegramChatId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TelegramMessageId.Equals(object obj) -> bool

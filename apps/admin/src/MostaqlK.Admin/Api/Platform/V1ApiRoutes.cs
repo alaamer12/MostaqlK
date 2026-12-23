@@ -1,0 +1,45 @@
+namespace MostaqlK.Admin.Api.Platform;
+
+/// <summary>
+/// Centralized typed route registry for Platform API v1. Every literal lives here —
+/// <c>H6</c> statically forbids <c>"/api/v1/...</c>" strings anywhere else, and dynamic
+/// segments always pass through <see cref="Uri.EscapeDataString"/>.
+/// The admin analytics group (<c>/api/v1/dashboard</c>, <c>/api/v1/exports</c>) shares the
+/// prefix but a disjoint route space and a different auth scheme.
+/// </summary>
+public static class V1ApiRoutes
+{
+    /// <summary>Mounted exactly once via <c>app.MapGroup(V1ApiRoutes.Prefix)</c>.</summary>
+    public const string Prefix = "/api/v1";
+
+    public const string Projects = "/projects";
+    public const string ProjectById = "/projects/{projectId}";
+    public const string Sources = "/sources";
+    public const string Categories = "/categories";
+
+    /// <summary>Builds the canonical <c>/api/v1/projects/{id}</c> path with an escaped segment.</summary>
+    public static string ProjectDetail(string projectId) =>
+        $"{Prefix}{Projects}/{Uri.EscapeDataString(projectId)}";
+
+    /// <summary>Query keys (contract §7) — camelCase, single spelling.</summary>
+    public static class Query
+    {
+        public const string MaxPageSize = "maxPageSize";
+        public const string PageToken = "pageToken";
+        public const string Filter = "filter";
+        public const string FieldMask = "fieldMask";
+    }
+
+    /// <summary>Response/cache header names used across modules.</summary>
+    public static class Headers
+    {
+        public const string CacheControl = "Cache-Control";
+        public const string Vary = "Vary";
+        public const string ETag = "ETag";
+        public const string IfNoneMatch = "If-None-Match";
+        public const string RequestId = "X-Request-Id";
+        public const string RetryAfter = "Retry-After";
+        public const string RateLimit = "RateLimit";
+        public const string RateLimitPolicy = "RateLimit-Policy";
+    }
+}
