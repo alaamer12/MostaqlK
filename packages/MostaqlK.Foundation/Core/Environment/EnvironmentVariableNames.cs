@@ -21,7 +21,9 @@ public static class EnvironmentVariableNames
 
     // Telegram bot
     public const string TelegramBotToken = "MOSTAQLK_TG_BOT_TOKEN";
+#pragma warning disable S6418 // variable NAME constant, not a secret value
     public const string TelegramApiKey = "MOSTAQLK_TG_API_KEY";
+#pragma warning restore S6418
     public const string TelegramPlatformApiUrl = "MOSTAQLK_TG_PLATFORM_API_URL";
     public const string TelegramDataRoot = "MOSTAQLK_TG_DATA_ROOT";
     public const string TelegramPollIntervalSeconds = "MOSTAQLK_TG_POLL_INTERVAL_SECONDS";

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,8 +11,8 @@ using Microsoft.Extensions.Hosting;
 using MostaqlK.Admin.Api.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
-using MostaqlK.Types.Brands;
 using MostaqlK.TestSupport.Generators;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using Xunit;
 
@@ -284,7 +285,8 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
 
         var throttled = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/sources", limited));
         Assert.Equal((HttpStatusCode)429, throttled.StatusCode);
-        Assert.True(int.TryParse(throttled.Headers.GetValues("Retry-After").FirstOrDefault(), out var retry)
+        Assert.True(int.TryParse(throttled.Headers.GetValues("Retry-After").FirstOrDefault(),
+            NumberStyles.Integer, CultureInfo.InvariantCulture, out var retry)
             && retry > 0);
         var problem = await ReadProblemAsync(throttled);
         Assert.Equal("API-010", problem.GetProperty("code").GetString());

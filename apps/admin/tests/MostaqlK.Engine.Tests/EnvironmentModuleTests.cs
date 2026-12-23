@@ -82,7 +82,7 @@ public sealed class EnvironmentModuleTests
     [Fact]
     public void Validator_reports_missing_required_variable_by_name_never_by_value()
     {
-        var values = new Dictionary<string, string?>
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [EnvironmentVariableNames.TelegramBotToken] = null,
             [EnvironmentVariableNames.TelegramApiKey] = "super-secret-value-123",
@@ -90,7 +90,7 @@ public sealed class EnvironmentModuleTests
 
         var violations = EnvironmentValidator.Validate(values, EnvironmentMode.Production, "telegram");
 
-        var missing = Assert.Single(violations, v => v.Code == EnvironmentViolationCodes.MissingVariable);
+        var missing = Assert.Single(violations, v => string.Equals(v.Code, EnvironmentViolationCodes.MissingVariable, StringComparison.Ordinal));
         Assert.Contains(EnvironmentVariableNames.TelegramBotToken, missing.Message);
         Assert.DoesNotContain("super-secret-value-123", missing.Message);
     }
@@ -98,21 +98,21 @@ public sealed class EnvironmentModuleTests
     [Fact]
     public void Validator_treats_empty_and_whitespace_as_missing()
     {
-        var values = new Dictionary<string, string?>
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [EnvironmentVariableNames.TelegramBotToken] = "   ",
             [EnvironmentVariableNames.TelegramApiKey] = "k",
         };
 
         var violations = EnvironmentValidator.Validate(values, EnvironmentMode.Development, "telegram");
-        Assert.Contains(violations, v => v.Code == EnvironmentViolationCodes.MissingVariable
+        Assert.Contains(violations, v => string.Equals(v.Code, EnvironmentViolationCodes.MissingVariable, StringComparison.Ordinal)
             && v.Message.Contains(EnvironmentVariableNames.TelegramBotToken));
     }
 
     [Fact]
     public void Validator_forbids_loopback_upstream_in_production_but_not_dev()
     {
-        var values = new Dictionary<string, string?>
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [EnvironmentVariableNames.TelegramBotToken] = "tok",
             [EnvironmentVariableNames.TelegramApiKey] = "key",
@@ -120,11 +120,11 @@ public sealed class EnvironmentModuleTests
         };
 
         var prod = EnvironmentValidator.Validate(values, EnvironmentMode.Production, "telegram");
-        Assert.Contains(prod, v => v.Code == EnvironmentViolationCodes.ForbiddenInMode
+        Assert.Contains(prod, v => string.Equals(v.Code, EnvironmentViolationCodes.ForbiddenInMode, StringComparison.Ordinal)
             && v.Message.Contains(EnvironmentVariableNames.TelegramPlatformApiUrl));
 
         var dev = EnvironmentValidator.Validate(values, EnvironmentMode.Development, "telegram");
-        Assert.DoesNotContain(dev, v => v.Code == EnvironmentViolationCodes.ForbiddenInMode);
+        Assert.DoesNotContain(dev, v => string.Equals(v.Code, EnvironmentViolationCodes.ForbiddenInMode, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class EnvironmentModuleTests
         // MOSTAQLK_TG_BOT_TOKEN is required for telegram; validating the admin
         // surface must not demand it.
         var violations = EnvironmentValidator.Validate(
-            new Dictionary<string, string?>(), EnvironmentMode.Production, "admin");
+            new Dictionary<string, string?>(StringComparer.Ordinal), EnvironmentMode.Production, "admin");
         Assert.DoesNotContain(violations, v => v.Message.Contains("MOSTAQLK_TG_"));
     }
 

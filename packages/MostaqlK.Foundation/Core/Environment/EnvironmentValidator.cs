@@ -100,15 +100,8 @@ public static class EnvironmentValidator
     private static bool AppliesToSurfaces(string ownerSurfaces, string[] surfaces)
     {
         var owners = OwnerTokens(ownerSurfaces);
-        foreach (var surface in surfaces)
-        {
-            if (owners.Contains("all", StringComparer.Ordinal)
-                || owners.Contains(surface, StringComparer.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return surfaces.Any(surface =>
+            owners.Contains("all", StringComparer.Ordinal)
+            || owners.Contains(surface, StringComparer.Ordinal));
     }
 }

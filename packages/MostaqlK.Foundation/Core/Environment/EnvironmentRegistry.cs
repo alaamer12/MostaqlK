@@ -668,7 +668,7 @@ public static class EnvironmentRegistry
     {
         foreach (var descriptor in All)
         {
-            if (descriptor.Key == key)
+            if (string.Equals(descriptor.Key, key, StringComparison.Ordinal))
             {
                 return descriptor;
             }

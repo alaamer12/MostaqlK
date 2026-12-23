@@ -1,3 +1,6 @@
+// This file IS the sanctioned literal home for loopback test inputs:
+// http:// loopback URLs and hardcoded URIs are the test subject, not a defect.
+#pragma warning disable S5332, S1075
 namespace MostaqlK.TestSupport.Generators;
 
 /// <summary>
@@ -30,3 +33,4 @@ public static class LoopbackUrlGenerator
     /// <summary>A remote upstream that must never classify as loopback.</summary>
     public const string Remote = "https://api.example.com/feed";
 }
+#pragma warning restore S5332, S1075

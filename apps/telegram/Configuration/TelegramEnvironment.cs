@@ -1,3 +1,4 @@
+using System.Globalization;
 using MostaqlK.Core.Environment;
 using MostaqlK.Types.Primitives;
 
@@ -40,7 +41,9 @@ public static class TelegramEnvironment
             return !string.IsNullOrEmpty(fromProcess) ? fromProcess : fileValues.GetValueOrDefault(name);
         }
 
+#pragma warning disable S1075 // seam-owned dev default upstream; loopback is the dev contract here
         var platformApiUrl = Get(Prefix + "PLATFORM_API_URL") ?? "http://localhost:5000";
+#pragma warning restore S1075
         var mode = ResolveMode(Get(EnvironmentVariableNames.Mode), platformApiUrl);
 
         var options = new TelegramOptions
@@ -71,7 +74,8 @@ public static class TelegramEnvironment
         }
 
         if (!Uri.TryCreate(options.PlatformApiUrl, UriKind.Absolute, out var apiUri)
-            || (apiUri.Scheme != Uri.UriSchemeHttp && apiUri.Scheme != Uri.UriSchemeHttps))
+            || (!string.Equals(apiUri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
+                && !string.Equals(apiUri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException(
                 $"{Prefix}PLATFORM_API_URL must be an absolute http(s) URL; got '{options.PlatformApiUrl}'.");
@@ -87,14 +91,9 @@ public static class TelegramEnvironment
 
         // Strict registry validation for the telegram surface: required-in-mode
         // variables and forbidden loopback upstreams fail boot with names only.
-        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var descriptor in EnvironmentRegistry.All)
-        {
-            if (!descriptor.Key.EndsWith('*'))
-            {
-                values[descriptor.Key] = Get(descriptor.Key);
-            }
-        }
+        var values = EnvironmentRegistry.All
+            .Where(d => !d.Key.EndsWith('*'))
+            .ToDictionary(d => d.Key, d => Get(d.Key), StringComparer.Ordinal);
 
         EnvironmentValidator.ThrowIfInvalid(values, mode, "telegram");
         EnvironmentContext.Use(mode);
@@ -177,5 +176,7 @@ public static class TelegramEnvironment
     }
 
     private static int ParseInt(string? raw, int fallback) =>
-        int.TryParse(raw, out var parsed) && parsed > 0 ? parsed : fallback;
+        int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+            ? parsed
+            : fallback;
 }
