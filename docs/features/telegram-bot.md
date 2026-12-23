@@ -79,7 +79,8 @@ FeedSyncBackgroundService (MOSTAQLK_TG feed cadence)
        → cursor saved per page — crash-safe: replays re-enqueue nothing (ledger PK)
 DeliveryBackgroundService (MOSTAQLK_TG delivery cadence)
   └─ DeliveryWorkerService.DispatchDueAsync
-       telegram.bot_delivery flag gate → claim due ledger rows
+       telegram.bot_delivery flag gate → claim due ledger rows (claim lease:
+       next_retry_at_utc = now + ClaimLease hides in-flight rows from the next cycle)
        → /fc field support per source (CapabilityFieldSupportResolver)
        → format per subscriber language (TelegramMessageFormatter)
        → pace via DeliverySchedulerPolicy (30/s global, 1/s per chat)
@@ -92,9 +93,13 @@ DeliveryBackgroundService (MOSTAQLK_TG delivery cadence)
   category (ordinal-ignore-case).
 - **Idempotency:** `(chat_id, source_id, site_project_id)` ledger PK + `INSERT OR IGNORE` ⇒ a
   crash between send and ledger update replays at most one duplicate, and the `sent` row blocks
-  re-enqueue. `TG-E2E-03` proves zero duplicates across a mid-batch fault.
+  re-enqueue. Claims additionally stamp a lease (`DeliverySchedulerPolicy.ClaimLease`) into
+  `next_retry_at_utc`, so an in-flight row cannot be re-claimed by the next dispatch cycle —
+  a mid-batch crash self-heals when the lease expires. `TG-E2E-03` proves zero duplicates
+  across a mid-batch fault.
 - **`/fc` degradation:** `CapabilityFieldSupportResolver` maps each `TelegramProjectField` to a
-  `CapabilityCatalog` id (`TelegramFieldCapabilities` — single-origin table) and evaluates the
+  `CapabilityCatalog` id (`TelegramFieldCapabilities` — single-origin field→capability map in
+  the Application layer) and evaluates the
   source's `CapabilityManifest` via `CapabilityEvaluator`: `Full` renders the value (or `"—"`
   when the listing omitted it), `Partial` renders with a caveat, `Unavailable` **omits the line
   entirely** (never `"0"`, never `"—"`).
@@ -208,6 +213,6 @@ Fixed cadence/bounds (code constants, not env): feed sync 60 s, delivery drain 1
 
 Shipped verification: Ring 1 pure-core unit tests, Ring 2 real-engine SQLite tests, and an
 application flow suite (fake transport + fake Platform API + real `telegram.sv1.db`) —
-**32 tests, all green**. Planned-but-not-yet-built: `H1`–`H6` hostile suites against
+**all green** (see `apps/telegram/tests/` for the live count). Planned-but-not-yet-built: `H1`–`H6` hostile suites against
 `WebApplicationFactory` + real temp `admin_live.db`, and the full `TG-E2E-01`..`TG-E2E-16`
 matrix from `telegram-bot-plan.md` §7.

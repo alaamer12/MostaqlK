@@ -56,10 +56,10 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   language; crafted source/category callbacks are validated against the live catalog.
 - Hardening: surrogate-pair-safe 4096 UTF-16 truncation, depth-checked balanced-HTML gate,
   `row_version` increments on subscriber upsert, catalog loads await properly.
-- `FaultInjectionTests` (+20): hostile Platform API statuses/network faults → typed TG errors,
+- `FaultInjectionTests`: hostile Platform API statuses/network faults → typed TG errors,
   cursor preservation on sync failure, `/ff` kill-switch on/off drains, Telegram 403-blocked and
   attempt-exhaustion permanent outcomes, transport-throw propagation, crafted-callback rejection,
-  emoji-boundary truncation safety. 52 tests total.
+  emoji-boundary truncation safety.
 
 ### Changed (architecture pass)
 
