@@ -29,5 +29,6 @@
     <Project Path="apps/desktop/tools/DbMigrationTests/DbMigrationTests.csproj" />
     <Project Path="apps/admin/tools/ParserTests/ParserTests.csproj" />
     <Project Path="apps/admin/tools/StressTest/StressTest.csproj" />
+    <Project Path="apps/telegram/tools/TelegramBotApiEmulator/TelegramBotApiEmulator.csproj" />
   </Folder>
 </Solution>

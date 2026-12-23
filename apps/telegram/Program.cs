@@ -51,7 +51,7 @@ builder.Services.AddSingleton<ITelegramTransport>(sp =>
         throw TelegramErrors.MissingBotToken();
     }
 
-    return new TelegramBotAdapter(opts.BotToken);
+    return new TelegramBotAdapter(opts.BotToken, opts.BotApiUrl);
 });
 
 // ---- application + hosted loops ----

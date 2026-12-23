@@ -47,10 +47,21 @@ public static class TelegramEnvironment
 #pragma warning restore S1075
         var mode = ResolveMode(Get(EnvironmentVariableNames.Mode), platformApiUrl);
 
+        var botApiUrl = Get(Prefix + "BOT_API_URL");
+        if (!string.IsNullOrWhiteSpace(botApiUrl)
+            && (!Uri.TryCreate(botApiUrl, UriKind.Absolute, out var botApiUri)
+                || (!string.Equals(botApiUri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
+                    && !string.Equals(botApiUri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))))
+        {
+            throw new InvalidOperationException(
+                $"{Prefix}BOT_API_URL must be an absolute http(s) URL when set; got '{botApiUrl}'.");
+        }
+
         var options = new TelegramOptions
         {
             Mode = mode,
             BotToken = Get(Prefix + "BOT_TOKEN"),
+            BotApiUrl = string.IsNullOrWhiteSpace(botApiUrl) ? null : botApiUrl,
             PlatformApiUrl = platformApiUrl,
             ApiKey = Get(Prefix + "API_KEY") ?? string.Empty,
             DataRoot = Get(Prefix + "DATA_ROOT")

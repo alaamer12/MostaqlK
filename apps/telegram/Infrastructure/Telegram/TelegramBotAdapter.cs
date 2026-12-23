@@ -20,9 +20,16 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
 {
     private readonly TelegramBotClient _client;
 
-    public TelegramBotAdapter(string botToken)
+    /// <param name="botApiBaseUrl">
+    /// Optional Bot API base-URL override for a local emulator or private bot
+    /// API server (<c>MOSTAQLK_TG_BOT_API_URL</c>). <see langword="null"/> targets
+    /// api.telegram.org.
+    /// </param>
+    public TelegramBotAdapter(string botToken, string? botApiBaseUrl = null)
     {
-        _client = new TelegramBotClient(botToken);
+        _client = string.IsNullOrWhiteSpace(botApiBaseUrl)
+            ? new TelegramBotClient(botToken)
+            : new TelegramBotClient(new TelegramBotClientOptions(botToken, botApiBaseUrl));
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]

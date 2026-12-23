@@ -41,6 +41,7 @@
     "apps/admin/tests/MostaqlK.E2E/FixtureContractTests.cs": "R4",
     "apps/admin/tests/MostaqlK.E2E/LiveMostaqlTests.cs": "R4",
     "apps/admin/tests/MostaqlK.E2E/PopulatedAdminFixture.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.E2E/TelegramBotLiveTests.cs": "R4",
     "apps/admin/tests/MostaqlK.E2E/VisualParity.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.Engine.Tests/ArabicFormattingTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/ArchitectureGatesContractTests.cs": "GATES",
@@ -179,6 +180,7 @@
     "apps/telegram/tests/MostaqlK.Telegram.Tests/FaultInjectionTests.cs": "R3",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/PersistenceTests.cs": "R3",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/TelegramEnvironmentTests.cs": "R3",
+    "apps/telegram/tools/TelegramBotApiEmulator/Program.cs": "TOOL",
     "apps/admin/tools/ParserTests/EnvironmentHygieneGate.cs": "GATES"
   },
   "bands": {
@@ -281,6 +283,12 @@
       "R4": [
         1,
         2
+      ]
+    },
+    "apps/telegram/tools/TelegramBotApiEmulator": {
+      "TOOL": [
+        1,
+        3
       ]
     }
   }

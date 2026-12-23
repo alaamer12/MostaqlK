@@ -149,6 +149,67 @@ public sealed class TelegramEnvironmentTests : IDisposable
     }
 
     [Fact]
+    public void Load_BotApiUrl_MapsOptions()
+    {
+        var env = new Dictionary<string, string?>(FullEnv, StringComparer.Ordinal)
+        {
+            ["MOSTAQLK_TG_BOT_API_URL"] = "https://botapi.example.com",
+        };
+
+        var options = TelegramEnvironment.Load(PlainString.From(_dir), EnvFrom(env), EnvFile(""));
+
+        Assert.Equal("https://botapi.example.com", options.BotApiUrl);
+    }
+
+    [Fact]
+    public void Load_BotApiUrl_Unset_IsNull()
+    {
+        var options = TelegramEnvironment.Load(PlainString.From(_dir), EnvFrom(FullEnv), EnvFile(""));
+
+        Assert.Null(options.BotApiUrl);
+    }
+
+    [Fact]
+    public void Load_InvalidBotApiUrl_Throws()
+    {
+        var env = new Dictionary<string, string?>(FullEnv, StringComparer.Ordinal)
+        {
+            ["MOSTAQLK_TG_BOT_API_URL"] = "not-a-url",
+        };
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            TelegramEnvironment.Load(PlainString.From(_dir), EnvFrom(env), EnvFile("")));
+        Assert.Contains("BOT_API_URL", ex.Message);
+    }
+
+    [Fact]
+    public void Load_LoopbackBotApiUrl_AllowedInDev_ForbiddenInProduction()
+    {
+        var devEnv = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["MOSTAQLK_ENV"] = "dev",
+            ["MOSTAQLK_TG_BOT_TOKEN"] = "123:abc",
+            ["MOSTAQLK_TG_API_KEY"] = "mk_consumer_secret",
+            ["MOSTAQLK_TG_PLATFORM_API_URL"] = "http://localhost:5000",
+            ["MOSTAQLK_TG_BOT_API_URL"] = "http://127.0.0.1:5191",
+        };
+
+        var dev = TelegramEnvironment.Load(PlainString.From(_dir), EnvFrom(devEnv), EnvFile(""));
+        Assert.Equal("http://127.0.0.1:5191", dev.BotApiUrl);
+
+        var prodEnv = new Dictionary<string, string?>(FullEnv, StringComparer.Ordinal)
+        {
+            ["MOSTAQLK_TG_BOT_API_URL"] = "http://127.0.0.1:5191",
+        };
+
+        // EnvironmentValidator raises ENV-004 (EnvironmentConfigException : InvalidOperationException).
+        var ex = Assert.ThrowsAny<InvalidOperationException>(() =>
+            TelegramEnvironment.Load(PlainString.From(_dir), EnvFrom(prodEnv), EnvFile("")));
+        Assert.Contains("BOT_API_URL", ex.Message);
+        Assert.Contains("loopback", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Load_NonPositivePollInterval_FallsBackToDefault()
     {
         var env = new Dictionary<string, string?>(FullEnv, StringComparer.Ordinal)

@@ -17,7 +17,7 @@ public enum BotCallbackKind
 
 /// <summary>
 /// A decoded callback payload: the intent plus its argument (source wire id,
-/// category slug, or language wire tag; empty for flag intents).
+/// category ordinal, or language wire tag; empty for flag intents).
 /// </summary>
 public readonly record struct BotCallback(BotCallbackKind Kind, string Argument);
 
@@ -49,8 +49,12 @@ public static class TelegramCallbackCodec
     public static TelegramCallbackData Source(SourceId sourceId) =>
         Build(SourcePrefix + sourceId);
 
-    public static TelegramCallbackData Category(string categorySlug) =>
-        Build(CategoryPrefix + categorySlug);
+    /// <summary>
+    /// Category callbacks carry the ordinal into the fetched vocabulary, not the slug —
+    /// skill names are unbounded-length UTF-8 and would blow the 64-byte wire cap.
+    /// </summary>
+    public static TelegramCallbackData Category(int categoryIndex) =>
+        Build(CategoryPrefix + categoryIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>Decodes a wire payload into a typed intent; unknown shapes → Unknown.</summary>
     public static BotCallback Parse(TelegramCallbackData data)

@@ -18,6 +18,12 @@ public sealed class TelegramOptions
     public string? BotToken { get; set; }
 
     /// <summary>
+    /// Optional Bot API base-URL override (local emulator / private bot API
+    /// server). <see langword="null"/> means the real api.telegram.org.
+    /// </summary>
+    public string? BotApiUrl { get; set; }
+
+    /// <summary>
     /// Platform API v1 base URL (admin host). Empty until the env seam binds
     /// it — the seam owns the dev default so this options type never carries
     /// a loopback literal (env-hygiene gate).

@@ -31,7 +31,9 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     public async Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
         string? pageToken, string? filter, CancellationToken cancellationToken)
     {
-        var query = new List<string> { "pageSize=100" };
+        // fieldMask=* is mandatory: the contract's default projects mask strips
+        // skills/categorySlug/description/budget — matching and card rendering need them.
+        var query = new List<string> { "maxPageSize=100", "fieldMask=*" };
         if (!string.IsNullOrEmpty(pageToken))
         {
             query.Add($"pageToken={Uri.EscapeDataString(pageToken)}");
@@ -95,9 +97,14 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         return new PlatformApiResult<SourceList>(true, new SourceList(sources), null);
     }
 
+    /// <summary>
+    /// Subscription vocabulary = feed skill names (<c>/api/v1/skills</c>). NOT
+    /// <c>/categories</c>: that endpoint serves canonical query-filter facet slugs which
+    /// never appear in project <c>skills</c>/<c>categorySlug</c> — matching would be empty.
+    /// </summary>
     public async Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/categories");
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/skills");
         request.Headers.Add("X-Api-Key", options.ApiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
@@ -114,9 +121,9 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         }
 
         var payload = await response.Content.ReadFromJsonAsync<CategoriesResponse>(Json, cancellationToken);
-        var categories = (payload?.Results ?? payload?.Categories ?? [])
+        var categories = (payload?.Results ?? payload?.Skills ?? payload?.Categories ?? [])
             .Select(c => c.Slug is { Length: > 0 } slug
-                ? new CategoryDto(slug, c.LabelAr ?? slug, c.LabelEn ?? slug)
+                ? new CategoryDto(slug, c.Labels?.Ar ?? slug, c.Labels?.En ?? slug)
                 : null)
             .OfType<CategoryDto>()
             .ToArray();
@@ -238,13 +245,19 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     private sealed class CategoriesResponse
     {
         public List<CategoryDtoWire>? Results { get; set; }
+        public List<CategoryDtoWire>? Skills { get; set; }
         public List<CategoryDtoWire>? Categories { get; set; }
     }
 
     private sealed class CategoryDtoWire
     {
         public string? Slug { get; set; }
-        public string? LabelAr { get; set; }
-        public string? LabelEn { get; set; }
+        public CategoryLabelsWire? Labels { get; set; }
+    }
+
+    private sealed class CategoryLabelsWire
+    {
+        public string? Ar { get; set; }
+        public string? En { get; set; }
     }
 }

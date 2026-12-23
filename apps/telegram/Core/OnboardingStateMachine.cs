@@ -129,8 +129,11 @@ public static class OnboardingStateMachine
 
             case BotCallbackKind.CategoryToggle
                 when s.OnboardingStep == OnboardingStep.Categories
-                    && categories.Contains(callback.Argument, StringComparer.Ordinal):
-                var updatedCategories = s with { Categories = Toggle(s.Categories, callback.Argument) };
+                    && int.TryParse(callback.Argument, System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out var categoryIndex)
+                    && categoryIndex >= 0 && categoryIndex < categories.Count:
+                var categorySlug = categories[categoryIndex];
+                var updatedCategories = s with { Categories = Toggle(s.Categories, categorySlug) };
                 return (updatedCategories, CategoryPickerActions(updatedCategories, copy, categories, editInPlace: true));
 
             default:
@@ -179,9 +182,9 @@ public static class OnboardingStateMachine
         bool editInPlace)
     {
         var keyboard = categories
-            .Select(cat => new[]
+            .Select((cat, index) => new[]
             {
-                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: TelegramCallbackCodec.Category(cat)),
+                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: TelegramCallbackCodec.Category(index)),
             })
             .ToList();
         keyboard.Add([(copy.NextStep(s.LanguageTag), TelegramCallbackCodec.Next)]);

@@ -56,12 +56,16 @@ stateDiagram-v2
 - **`sources` step:** multi-select inline keyboard built from `GET /api/v1/sources` (cached,
   `ETag`/`304`). Selection may be empty — `ProjectMatchPolicy` treats an empty source set as
   "all sources" (same wildcard semantics as categories).
-- **`categories` step:** multi-select from `GET /api/v1/categories` localized by the subscriber's
-  `language_tag`. **Empty selection = all categories** (documented in copy).
+- **`categories` step:** multi-select from `GET /api/v1/skills` — the feed's actual skill-name
+  vocabulary, so every pickable value can match a project (`/categories` facet slugs never
+  appear in project skills). Callbacks carry the vocabulary **ordinal** (`tg:cat:{i}`), not the
+  name — skill names are unbounded UTF-8 and would exceed the 64-byte callback cap. **Empty
+  selection = all categories** (documented in copy).
 - **`confirm` step:** summary card (chosen sources + categories) → `active`.
 
 Callback data budget: every `TelegramCallbackData` ≤ **64 UTF-8 bytes** (brand-enforced) —
-callbacks encode step + compact token, never payloads.
+callbacks encode step + compact token, never payloads (`cat:` carries a vocabulary ordinal,
+resolved against the freshly fetched `/skills` list).
 
 ## 4. Notification Pipeline
 
@@ -90,7 +94,8 @@ DeliveryBackgroundService (MOSTAQLK_TG delivery cadence)
 - **Matching (`ProjectMatchPolicy`, pure):** subscriber must be `active`; empty `Sources` =
   all sources, otherwise project `sourceId` ∈ `telegram_subscriber_sources`; empty `Categories`
   = all categories, otherwise project `categorySlug` OR any project skill equals a wanted
-  category (ordinal-ignore-case).
+  category — wanted values are `/skills` vocabulary names, i.e. the same namespace project
+  skills live in (ordinal-ignore-case).
 - **Idempotency:** `(chat_id, source_id, site_project_id)` ledger PK + `INSERT OR IGNORE` ⇒ a
   crash between send and ledger update replays at most one duplicate, and the `sent` row blocks
   re-enqueue. Claims additionally stamp a lease (`DeliverySchedulerPolicy.ClaimLease`) into

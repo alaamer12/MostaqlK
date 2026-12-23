@@ -141,6 +141,34 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         Assert.Equal("mk_secret", handler.LastRequest!.Headers.GetValues("X-Api-Key").Single());
         Assert.Contains("pageToken=tok-9", handler.LastRequest.RequestUri!.Query);
         Assert.Contains("filter=sourceId%3Dmostaql", handler.LastRequest.RequestUri.Query);
+        // The contract's default projects mask strips skills/categorySlug — the bot must opt out.
+        Assert.Contains("fieldMask=*", handler.LastRequest.RequestUri.Query);
+        Assert.Contains("maxPageSize=100", handler.LastRequest.RequestUri.Query);
+    }
+
+    [Fact]
+    public async Task Api_Skills_ParsesNestedLabels_AndRequestsSkillsEndpoint()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "{\"skills\":[{\"slug\":\"design\",\"labels\":{\"ar\":\"تصميم\",\"en\":\"Design\"}}]}",
+                Encoding.UTF8, "application/json"),
+        });
+        var client = new PlatformApiHttpClient(
+            new HttpClient(handler) { BaseAddress = new Uri("http://api.test") },
+            new TelegramOptions { ApiKey = "mk_test" });
+
+        var result = await client.FetchCategoriesAsync(CancellationToken.None);
+
+        // The subscription vocabulary is /api/v1/skills — /categories serves facet slugs
+        // that never match project skills.
+        Assert.Equal("/api/v1/skills", handler.LastRequest!.RequestUri!.AbsolutePath);
+        Assert.True(result.Success);
+        var category = Assert.Single(result.Value!.Categories);
+        Assert.Equal("design", category.Slug);
+        Assert.Equal("تصميم", category.LabelAr);
+        Assert.Equal("Design", category.LabelEn);
     }
 
     // ---------- Feed sync under API failure ----------

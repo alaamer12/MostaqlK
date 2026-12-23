@@ -81,7 +81,10 @@ public interface IPlatformApiClient
     /// <summary>Fetches the consumer-visible source descriptors.</summary>
     Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken);
 
-    /// <summary>Fetches canonical categories.</summary>
+    /// <summary>
+    /// Fetches the subscription vocabulary — feed skill names that project
+    /// <c>skills</c>/<c>categorySlug</c> values are drawn from (matchable by construction).
+    /// </summary>
     Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken);
 }
 

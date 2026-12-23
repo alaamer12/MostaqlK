@@ -147,6 +147,16 @@ public static class EnvironmentRegistry
             RequiredIn: new[] { EnvironmentMode.Development, EnvironmentMode.Test, EnvironmentMode.Staging, EnvironmentMode.Production },
             Secret: true),
         new(
+            EnvironmentVariableNames.TelegramBotApiUrl,
+            EnvironmentExposure.ServerConfig,
+            EnvironmentLoadingPhase.RuntimeServer,
+            "telegram",
+            "Optional Bot API base-URL override for a local/private bot API server (E2E emulator). Unset uses api.telegram.org; loopback is forbidden in staging/production.",
+            "absolute http(s) URL, no path",
+            RequiredIn: Array.Empty<EnvironmentMode>(),
+            Secret: false,
+            Default: "https://api.telegram.org"),
+        new(
             EnvironmentVariableNames.TelegramApiKey,
             EnvironmentExposure.ServerSecret,
             EnvironmentLoadingPhase.RuntimeServer,

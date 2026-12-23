@@ -271,9 +271,9 @@ public sealed class CorePolicyTests
         Assert.Equal(BotCallbackKind.SourceToggle, source.Kind);
         Assert.Equal("mostaql", source.Argument);
 
-        var category = TelegramCallbackCodec.Parse(TelegramCallbackCodec.Category("design"));
+        var category = TelegramCallbackCodec.Parse(TelegramCallbackCodec.Category(2));
         Assert.Equal(BotCallbackKind.CategoryToggle, category.Kind);
-        Assert.Equal("design", category.Argument);
+        Assert.Equal("2", category.Argument);
 
         var lang = TelegramCallbackCodec.Parse(TelegramCallbackCodec.Language(LanguageTag.Arabic));
         Assert.Equal(BotCallbackKind.LanguageSwitch, lang.Kind);

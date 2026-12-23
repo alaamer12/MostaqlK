@@ -833,6 +833,7 @@ const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTestDataRoot = "M
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTestRadarFault = "MOSTAQLK_TEST_RADAR_FAULT" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTraceFeed = "MOSTAQLK_TRACE_FEED" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramApiKey = "MOSTAQLK_TG_API_KEY" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramBotApiUrl = "MOSTAQLK_TG_BOT_API_URL" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramBotToken = "MOSTAQLK_TG_BOT_TOKEN" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramDataRoot = "MOSTAQLK_TG_DATA_ROOT" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramFeedFilter = "MOSTAQLK_TG_FEED_FILTER" -> string!

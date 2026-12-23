@@ -34,6 +34,25 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   decodes the callback payload once at the transport boundary and hands the state
   machine `TelegramBotCommand?`/`BotCallback?` — raw strings no longer enter Core,
   and the lazy-catalog decision shares the same parsed values.
+- Platform API contract fixes (found by the live E2E lane): projects requests now
+  send `maxPageSize=100&fieldMask=*` — the contract's default field mask silently
+  stripped `skills`/`categorySlug`/`description`/`budget`, which made category
+  matching impossible and degraded alert cards; the subscription vocabulary moved
+  from `/categories` (canonical query-filter facet slugs that never appear in
+  project skills) to the new `/api/v1/skills` endpoint (feed-derived skill names —
+  matchable by construction); category wire labels now parse the nested
+  `labels.{ar,en}` shape; `pageSize` renamed to the contract's `maxPageSize`.
+- Category callbacks carry the `/skills` vocabulary ordinal (`tg:cat:{i}`) instead
+  of the slug — skill names are unbounded UTF-8 and would exceed the 64-byte
+  `TelegramCallbackData` cap (which throws at construction, so long names would
+  have broken the picker render entirely).
+- `MOSTAQLK_TG_BOT_API_URL` env seam: `TelegramBotClientOptions.BaseUrl` lets the
+  bot poll a local Bot API emulator — the seam the E2E lane uses.
+- Live E2E lane: `tools/e2e-telegram.ps1` orchestrates admin (live mostaql/nafezly
+  ingestion) + `apps/telegram/tools/TelegramBotApiEmulator` (zero-auth Bot API with
+  `/__control/*`) + the real bot host, then drives `TelegramBotLiveTests` in
+  `MostaqlK.E2E` — /start → source → category → confirm → asserts the sqlite
+  subscriber row and a live-ingested project alert.
 - `ITelegramTransport.SetMyCommandsAsync` added (adapter maps to Bot API
   `SetMyCommands`); `CapabilityFieldSupportResolver` cache is now a
   `ConcurrentDictionary` (singleton safety).
