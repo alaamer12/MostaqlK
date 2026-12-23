@@ -6,7 +6,7 @@ namespace ParserTests;
 /// Drift gate enforcing the 5-tier repository topology and acyclic project/package dependency
 /// boundaries across <c>MostaqlK.Types</c>, <c>MostaqlK.Foundation</c>, <c>MostaqlK.Capabilities</c>,
 /// <c>MostaqlK.Runtime</c>, <c>MostaqlK.Sources.*</c>, <c>MostaqlK.Maui.Shared</c>,
-/// <c>apps/desktop</c>, <c>apps/mobile</c>, and <c>apps/admin</c>.
+/// <c>apps/desktop</c>, <c>apps/mobile</c>, <c>apps/admin</c>, and <c>apps/telegram</c>.
 /// </summary>
 internal static class TopologyBoundaryGate
 {
@@ -182,10 +182,12 @@ internal static class TopologyBoundaryGate
             check("topology: MostaqlK.Maui.Shared.csproj exists", false, mauiSharedCsproj);
         }
 
-        // Check 9: apps/desktop, apps/mobile, and apps/admin never reference each other (no cross-app refs).
+        // Check 9: apps/desktop, apps/mobile, apps/admin, and apps/telegram never reference each
+        // other or the MAUI clients (no cross-app refs). Telegram may consume shared tiers only.
         string desktopCsproj = RepoPaths.DesktopPath(root, "MostaqlK.Desktop.csproj");
         string mobileCsproj = RepoPaths.MobilePath(root, "MostaqlK.Mobile.csproj");
         string adminCsproj = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin", "MostaqlK.Admin.csproj");
+        string telegramCsproj = RepoPaths.TelegramPath(root, "MostaqlK.Telegram.csproj");
         var appViolations = new List<string>();
 
         if (File.Exists(desktopCsproj))
@@ -268,7 +270,23 @@ internal static class TopologyBoundaryGate
             appViolations.Add($"missing {adminCsproj}");
         }
 
-        check("topology: apps/desktop, apps/mobile, and apps/admin never reference each other",
+        if (File.Exists(telegramCsproj))
+        {
+            scannedCsproj++;
+            (List<string> projRefs, _) = ReadReferences(root, telegramCsproj);
+            List<string> telegramForbidden = projRefs
+                .Where(r => r.StartsWith("apps/", StringComparison.OrdinalIgnoreCase)
+                    || r.StartsWith("sources/", StringComparison.OrdinalIgnoreCase)
+                    || r.StartsWith($"{RepoPaths.MauiSharedRoot}/", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            appViolations.AddRange(telegramForbidden.Select(r => $"{RepoPaths.TelegramRoot}/MostaqlK.Telegram.csproj -> {r}"));
+        }
+        else
+        {
+            appViolations.Add($"missing {telegramCsproj}");
+        }
+
+        check("topology: apps/* hosts never reference each other or sources/*/Maui.Shared",
             appViolations.Count == 0,
             string.Join(", ", appViolations));
 

@@ -1,0 +1,236 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MostaqlK.Core;
+using MostaqlK.Telegram.Configuration;
+using MostaqlK.Telegram.Core;
+using MostaqlK.Telegram.Ports;
+
+namespace MostaqlK.Telegram.Infrastructure.PlatformApi;
+
+/// <summary>
+/// Typed HttpClient over the admin Platform API v1 (consumer-key auth via
+/// <c>X-Api-Key</c>). Maps RFC 9457 problem responses onto TG-004/005/006 and keeps
+/// deserialization strict-but-tolerant: unknown fields are ignored, missing optionals
+/// degrade to null so /fc rendering stays graceful.
+/// </summary>
+public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions options) : IPlatformApiClient
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public async Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
+        string? pageToken, string? filter, CancellationToken cancellationToken)
+    {
+        var query = new List<string> { "pageSize=100" };
+        if (!string.IsNullOrEmpty(pageToken))
+        {
+            query.Add($"pageToken={Uri.EscapeDataString(pageToken)}");
+        }
+
+        if (!string.IsNullOrEmpty(filter))
+        {
+            query.Add($"filter={Uri.EscapeDataString(filter)}");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/projects?{string.Join('&', query)}");
+        request.Headers.Add("X-Api-Key", options.ApiKey);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var response = await SendAsync(request, cancellationToken);
+        if (response is null)
+        {
+            return new PlatformApiResult<ProjectPage>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var failure = await MapFailureAsync(response, cancellationToken);
+            return new PlatformApiResult<ProjectPage>(false, null, failure.Error, failure.NotFound);
+        }
+
+        var payload = await response.Content.ReadFromJsonAsync<ProjectsResponse>(Json, cancellationToken);
+        var projects = (payload?.Results ?? [])
+            .Select(ToCachedProject)
+            .Where(p => p is not null)
+            .Select(p => p!)
+            .ToArray();
+        return new PlatformApiResult<ProjectPage>(
+            true, new ProjectPage(projects, payload?.NextPageToken ?? string.Empty), null);
+    }
+
+    public async Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/sources");
+        request.Headers.Add("X-Api-Key", options.ApiKey);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var response = await SendAsync(request, cancellationToken);
+        if (response is null)
+        {
+            return new PlatformApiResult<SourceList>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var failure = await MapFailureAsync(response, cancellationToken);
+            return new PlatformApiResult<SourceList>(false, null, failure.Error, failure.NotFound);
+        }
+
+        var payload = await response.Content.ReadFromJsonAsync<SourcesResponse>(Json, cancellationToken);
+        var sources = (payload?.Results ?? payload?.Sources ?? [])
+            .Select(s => new SourceDescriptorDto(s.SourceId, s.DisplayName ?? s.SourceId, s.CurrencyIso ?? "USD", s.CurrencyPlacement ?? "suffix"))
+            .ToArray();
+        return new PlatformApiResult<SourceList>(true, new SourceList(sources), null);
+    }
+
+    public async Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/categories");
+        request.Headers.Add("X-Api-Key", options.ApiKey);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var response = await SendAsync(request, cancellationToken);
+        if (response is null)
+        {
+            return new PlatformApiResult<CategoryList>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var failure = await MapFailureAsync(response, cancellationToken);
+            return new PlatformApiResult<CategoryList>(false, null, failure.Error, failure.NotFound);
+        }
+
+        var payload = await response.Content.ReadFromJsonAsync<CategoriesResponse>(Json, cancellationToken);
+        var categories = (payload?.Results ?? payload?.Categories ?? [])
+            .Select(c => new CategoryDto(c.Slug, c.LabelAr ?? c.Slug, c.LabelEn ?? c.Slug))
+            .ToArray();
+        return new PlatformApiResult<CategoryList>(true, new CategoryList(categories), null);
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
+    private async Task<HttpResponseMessage?> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await http.SendAsync(request, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null; // network/timeout → TG-004 transient
+        }
+    }
+
+    private static async Task<(DomainError? Error, bool NotFound)> MapFailureAsync(
+        HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var status = (int)response.StatusCode;
+        (DomainError? Error, bool NotFound) result = status switch
+        {
+            404 => (TelegramErrors.PlatformApiDisabled(), true),
+            400 => (TelegramErrors.PlatformApiBadRequest(), false),
+            401 or 403 => (TelegramErrors.PlatformApiBadRequest(), false),
+            429 => (TelegramErrors.PlatformApiTransient(), false),
+            _ => (TelegramErrors.PlatformApiTransient(), false),
+        };
+        return result;
+    }
+
+    private static CachedProject? ToCachedProject(ProjectSummaryDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Url))
+        {
+            return null;
+        }
+
+        var sourceId = dto.SourceId ?? string.Empty;
+        var siteProjectId = dto.SiteProjectId ?? dto.ProjectId ?? string.Empty;
+        if (siteProjectId.Length == 0)
+        {
+            return null;
+        }
+
+        return new CachedProject(
+            sourceId,
+            siteProjectId,
+            dto.Title,
+            dto.Description,
+            dto.CategorySlug,
+            dto.BudgetText,
+            dto.BudgetMin,
+            dto.BudgetMax,
+            dto.CurrencyIso,
+            dto.ProposalCount,
+            dto.DurationText,
+            dto.OwnerRating,
+            dto.Url,
+            dto.PublishedAtUtc ?? dto.FirstEnrichedAtUtc,
+            dto.Skills ?? []);
+    }
+
+    // ---- wire DTOs (tolerant mirrors of the Platform API contract) ----
+
+    private sealed class ProjectsResponse
+    {
+        public List<ProjectSummaryDto>? Results { get; set; }
+        public string? NextPageToken { get; set; }
+    }
+
+    private sealed class ProjectSummaryDto
+    {
+        public string? ProjectId { get; set; }
+        public string? SourceId { get; set; }
+        public string? SiteProjectId { get; set; }
+        public string? Title { get; set; }
+        public string? Url { get; set; }
+        public string? PublishedAtUtc { get; set; }
+        public string? Description { get; set; }
+        public string? CategorySlug { get; set; }
+        public string? BudgetText { get; set; }
+        public string? BudgetMin { get; set; }
+        public string? BudgetMax { get; set; }
+        public string? CurrencyIso { get; set; }
+        public string? CurrencyPlacement { get; set; }
+        public long? ProposalCount { get; set; }
+        public string? ProposalCountText { get; set; }
+        public string? DurationText { get; set; }
+        public string? OwnerRating { get; set; }
+        public List<string>? Skills { get; set; }
+        public string? FirstEnrichedAtUtc { get; set; }
+    }
+
+    private sealed class SourcesResponse
+    {
+        public List<SourceDto>? Results { get; set; }
+        public List<SourceDto>? Sources { get; set; }
+    }
+
+    private sealed class SourceDto
+    {
+        public string? SourceId { get; set; }
+        public string? DisplayName { get; set; }
+        public string? CurrencyIso { get; set; }
+        public string? CurrencyPlacement { get; set; }
+    }
+
+    private sealed class CategoriesResponse
+    {
+        public List<CategoryDtoWire>? Results { get; set; }
+        public List<CategoryDtoWire>? Categories { get; set; }
+    }
+
+    private sealed class CategoryDtoWire
+    {
+        public string? Slug { get; set; }
+        public string? LabelAr { get; set; }
+        public string? LabelEn { get; set; }
+    }
+}

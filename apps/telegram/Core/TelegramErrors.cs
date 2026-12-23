@@ -1,0 +1,63 @@
+using MostaqlK.Core;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Telegram.Core;
+
+/// <summary>
+/// Single-origin Telegram bot error codes (TG-001..TG-010, contract §6.2). Every expected
+/// failure returns a <see cref="DomainError"/> through these factories — never thrown,
+/// never stringly-typed. Throw contract reserved for startup config and schema faults.
+/// </summary>
+public static class TelegramErrors
+{
+    private static DomainError Make(string code, string message, string fix) =>
+        new(
+            NonEmptyString.From(PlainString.From(code)),
+            NonEmptyString.From(PlainString.From(message)),
+            NonEmptyString.From(PlainString.From(message)),
+            NonEmptyString.From(PlainString.From(fix)));
+
+    /// <summary>TG-001 — invalid or oversized callback_data payload.</summary>
+    public static DomainError InvalidCallback() =>
+        Make("TG-001", "The callback payload is invalid or oversized.", "Ask the user to retry the action.");
+
+    /// <summary>TG-002 — Telegram returned 429; honor Retry-After.</summary>
+    public static DomainError TelegramRateLimited() =>
+        Make("TG-002", "Telegram rate limit hit.", "Retry after the server-provided delay.");
+
+    /// <summary>TG-003 — Telegram returned 403: the user blocked the bot.</summary>
+    public static DomainError TelegramBlocked() =>
+        Make("TG-003", "The user blocked the bot.", "Mark the subscriber blocked; stop deliveries.");
+
+    /// <summary>TG-004 — Platform API transient failure (timeout, 5xx, network).</summary>
+    public static DomainError PlatformApiTransient() =>
+        Make("TG-004", "The Platform API is temporarily unavailable.", "Retry with backoff; keep the feed cursor.");
+
+    /// <summary>TG-005 — Platform API 404: platform.api_v1 flag is OFF.</summary>
+    public static DomainError PlatformApiDisabled() =>
+        Make("TG-005", "The Platform API is disabled.", "Check the platform.api_v1 feature flag.");
+
+    /// <summary>TG-006 — Platform API 400: bad token or contract drift.</summary>
+    public static DomainError PlatformApiBadRequest() =>
+        Make("TG-006", "The Platform API rejected the request.", "Verify the page token and API contract version.");
+
+    /// <summary>TG-007 — rendered card exceeded 4096 UTF-16 units even after truncation.</summary>
+    public static DomainError MessageTooLarge() =>
+        Make("TG-007", "The rendered message exceeded the Telegram size cap.", "Use the compact alert profile.");
+
+    /// <summary>TG-008 — new signups paused by telegram.new_signups flag.</summary>
+    public static DomainError SignupsPaused() =>
+        Make("TG-008", "New sign-ups are currently paused.", "Retry later or contact the operator.");
+
+    /// <summary>TG-009 — SQLite busy or write failure on telegram.sv1.db.</summary>
+    public static DomainError StoreBusy() =>
+        Make("TG-009", "The local store is busy.", "Retry after the busy timeout; check WAL health.");
+
+    /// <summary>Startup failure: bot token missing (throw contract, not a DomainError).</summary>
+    public static InvalidOperationException MissingBotToken() =>
+        new("MOSTAQLK_TG_BOT_TOKEN is not set — the bot cannot start without a BotFather token.");
+
+    /// <summary>TG-010 — unrecognized command or input shape.</summary>
+    public static DomainError UnknownInput() =>
+        Make("TG-010", "The input was not recognized.", "Show the help text.");
+}

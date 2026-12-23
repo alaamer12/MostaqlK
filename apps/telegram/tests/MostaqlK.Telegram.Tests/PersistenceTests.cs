@@ -1,0 +1,202 @@
+using MostaqlK.Infrastructure.Database;
+using MostaqlK.Telegram.Core;
+using MostaqlK.Telegram.Infrastructure.Persistence;
+using MostaqlK.Telegram.Ports;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
+namespace MostaqlK.Telegram.Tests;
+
+/// <summary>
+/// Ring 2: real-engine tests against a temp telegram.sv1.db — schema module applies,
+/// subscriber prefs round-trip through the 3NF sidecar tables, and the delivery
+/// ledger enqueues/claims/marks correctly.
+/// </summary>
+public sealed class PersistenceTests : IAsyncLifetime
+{
+    private readonly string _dataRoot = Path.Combine(
+        Path.GetTempPath(), "mostaqlk-tg-tests", Guid.NewGuid().ToString("N"));
+
+    private SqliteConnectionFactory _factory = null!;
+    private SqliteSubscriberRepository _subscribers = null!;
+    private SqliteBotStores _stores = null!;
+
+    public ValueTask InitializeAsync()
+    {
+        _factory = TelegramDatabase.CreateFactory(_dataRoot);
+        // Force schema materialization.
+        using var connection = _factory.CreateConnection();
+        _subscribers = new SqliteSubscriberRepository(_factory);
+        _stores = new SqliteBotStores(_factory);
+        return ValueTask.CompletedTask;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored)]
+    public ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (Directory.Exists(_dataRoot))
+            {
+                Directory.Delete(_dataRoot, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // WAL sidecars can lag a beat on Windows — temp cleanup is best-effort.
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private static SubscriberSnapshot ActiveSubscriber(long chatId = 111) =>
+        new(chatId, "Test User", "ar", SubscriberState.Active, OnboardingStep.Complete,
+            new HashSet<string> { "mostaql" },
+            new HashSet<string> { "design" },
+            1);
+
+    private static CachedProject Project(string siteProjectId = "42", string source = "mostaql") =>
+        new(source, siteProjectId, "Build an app", "We need a mobile app. It should be fast.",
+            "design", "$500", "100", "900", "USD", 5, "7 days", "4.8",
+            "https://mostaql.com/project/42", "2026-12-20T00:00:00Z", ["design", "flutter"]);
+
+    [Fact]
+    public async Task Subscriber_RoundTrips_Prefs()
+    {
+        var sub = ActiveSubscriber();
+        await _subscribers.SaveAsync(sub, CancellationToken.None);
+
+        var loaded = await _subscribers.GetAsync(111, CancellationToken.None);
+        Assert.NotNull(loaded);
+        Assert.Equal(SubscriberState.Active, loaded.State);
+        Assert.Contains("mostaql", loaded.Sources);
+        Assert.Contains("design", loaded.Categories);
+        Assert.Equal("ar", loaded.LanguageTag);
+    }
+
+    [Fact]
+    public async Task Subscriber_Missing_ReturnsNull()
+    {
+        Assert.Null(await _subscribers.GetAsync(999, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Subscriber_ListActive_FiltersState()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None);
+        await _subscribers.SaveAsync(
+            ActiveSubscriber(2) with { State = SubscriberState.Paused }, CancellationToken.None);
+
+        var active = await _subscribers.ListActiveAsync(CancellationToken.None);
+        Assert.Single(active);
+        Assert.Equal(1, active[0].ChatId);
+    }
+
+    [Fact]
+    public async Task Subscriber_MarkBlocked_StopsMatching()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(7), CancellationToken.None);
+        await _subscribers.MarkBlockedAsync(7, CancellationToken.None);
+        var loaded = await _subscribers.GetAsync(7, CancellationToken.None);
+        Assert.Equal(SubscriberState.Blocked, loaded!.State);
+    }
+
+    [Fact]
+    public async Task Ledger_EnqueueOnlyMatchingSubscribers()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None); // matches design+mostaql
+        await _subscribers.SaveAsync(
+            ActiveSubscriber(2) with
+            {
+                Sources = new HashSet<string> { "nafezly" },
+                Categories = new HashSet<string> { "design" },
+            },
+            CancellationToken.None); // source mismatch
+        await _subscribers.SaveAsync(
+            ActiveSubscriber(3) with { Categories = new HashSet<string> { "writing" } },
+            CancellationToken.None); // category mismatch
+
+        await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
+        var enqueued = await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
+        Assert.Equal(1, enqueued);
+
+        // Idempotent: second enqueue inserts nothing.
+        var again = await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
+        Assert.Equal(0, again);
+    }
+
+    [Fact]
+    public async Task Ledger_ClaimAndMarkSent()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None);
+        await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
+        await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
+
+        var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        Assert.Single(claimed);
+        Assert.Equal(1, claimed[0].ChatId);
+        Assert.Equal("Build an app", claimed[0].Project.Title);
+        Assert.Equal("ar", claimed[0].LanguageTag);
+
+        await _stores.MarkSentAsync(1, "mostaql", "42", 555, CancellationToken.None);
+
+        // Sent rows are no longer claimable.
+        var second = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        Assert.Empty(second);
+    }
+
+    [Fact]
+    public async Task Ledger_Retryable_ReappearsAfterDue()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None);
+        await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
+        await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
+        await _stores.ClaimDueAsync(10, CancellationToken.None);
+
+        var past = DateTimeOffset.UtcNow.AddMinutes(-1);
+        await _stores.MarkRetryableAsync(1, "mostaql", "42", 1, past, "TG-004", CancellationToken.None);
+
+        var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        Assert.Single(claimed);
+        Assert.Equal(1, claimed[0].AttemptCount);
+    }
+
+    [Fact]
+    public async Task Ledger_Permanent_NeverReappears()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None);
+        await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
+        await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
+        await _stores.ClaimDueAsync(10, CancellationToken.None);
+
+        await _stores.MarkPermanentAsync(1, "mostaql", "42", 5, "TG-003", CancellationToken.None);
+        var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        Assert.Empty(claimed);
+    }
+
+    [Fact]
+    public async Task Cursor_RoundTrips()
+    {
+        Assert.Null(await _stores.GetTokenAsync("projects", CancellationToken.None));
+        await _stores.SaveTokenAsync("projects", "tok-123", CancellationToken.None);
+        Assert.Equal("tok-123", await _stores.GetTokenAsync("projects", CancellationToken.None));
+        await _stores.SaveTokenAsync("projects", "tok-456", CancellationToken.None);
+        Assert.Equal("tok-456", await _stores.GetTokenAsync("projects", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Skills_RoundTrip_ThroughSidecar()
+    {
+        await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
+        var claimed = await PrepareClaimAsync();
+        Assert.Contains("flutter", claimed.Project.Skills);
+    }
+
+    private async Task<DeliveryRow> PrepareClaimAsync()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(9), CancellationToken.None);
+        await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
+        var rows = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        return rows.Single(r => r.ChatId == 9);
+    }
+}

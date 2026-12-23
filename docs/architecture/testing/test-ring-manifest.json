@@ -136,6 +136,7 @@
     "apps/admin/tools/ParserTests/SchemaParityGate.cs": "GATES",
     "apps/admin/tools/ParserTests/SessionProbeContract.cs": "GATES",
     "apps/admin/tools/ParserTests/SingleAxisFilenameGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/TelegramSdkImportWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TestDataLiteralGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TopologyBoundaryGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TypingTiersGate.cs": "GATES",
@@ -166,7 +167,10 @@
     "apps/desktop/tools/ErrorHandlingAudit/Fixtures/UnreadMessageFixtures.cs": "SUPPORT",
     "apps/desktop/tools/ErrorHandlingAudit/Program.cs": "TOOL",
     "apps/desktop/tools/MockupBaselines/Program.cs": "TOOL",
-    "apps/desktop/tools/ToastLab/Program.cs": "TOOL"
+    "apps/desktop/tools/ToastLab/Program.cs": "TOOL",
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/ApplicationFlowTests.cs": "R4",
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/CorePolicyTests.cs": "R1",
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/PersistenceTests.cs": "R3"
   },
   "bands": {
     "apps/admin/tests/MostaqlK.Admin.Tests": {
@@ -252,6 +256,20 @@
     },
     "apps/desktop/tools/ToastLab": {
       "TOOL": [
+        1,
+        2
+      ]
+    },
+    "apps/telegram/tests/MostaqlK.Telegram.Tests": {
+      "R1": [
+        1,
+        2
+      ],
+      "R3": [
+        1,
+        2
+      ],
+      "R4": [
         1,
         2
       ]

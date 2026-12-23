@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MostaqlK.Telegram</RootNamespace>
+    <AssemblyName>MostaqlK.Telegram</AssemblyName>
+    <Version>0.1.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Telegram.Bot" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj" />
+    <ProjectReference Include="..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj" />
+    <ProjectReference Include="..\..\capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj" />
+    <ProjectReference Include="..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj" />
+  </ItemGroup>
+
+</Project>

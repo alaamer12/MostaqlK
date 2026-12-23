@@ -15,6 +15,7 @@ internal static class RepoPaths
     public const string MauiSharedRoot = "packages/MostaqlK.Maui.Shared";
     public const string DesktopRoot = "apps/desktop";
     public const string MobileRoot = "apps/mobile";
+    public const string TelegramRoot = "apps/telegram";
 
     public static readonly string[] AllCoreTierRoots =
     [
@@ -68,6 +69,10 @@ internal static class RepoPaths
     // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string MobilePath(string root, params string[] segments) =>
         TierPath(root, MobileRoot, segments);
+
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
+    public static string TelegramPath(string root, params string[] segments) =>
+        TierPath(root, TelegramRoot, segments);
 
     // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string TierPath(string root, string tierRoot, params string[] segments)

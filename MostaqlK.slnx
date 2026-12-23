@@ -15,9 +15,11 @@
   </Folder>
   <Folder Name="/apps/">
     <Project Path="apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj" />
+    <Project Path="apps/telegram/MostaqlK.Telegram.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="apps/admin/tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj" />
+    <Project Path="apps/telegram/tests/MostaqlK.Telegram.Tests/MostaqlK.Telegram.Tests.csproj" />
     <Project Path="apps/admin/tests/MostaqlK.E2E/MostaqlK.E2E.csproj" />
     <Project Path="apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj" />
     <Project Path="apps/admin/tests/MostaqlK.TestSupport/MostaqlK.TestSupport.csproj" />
