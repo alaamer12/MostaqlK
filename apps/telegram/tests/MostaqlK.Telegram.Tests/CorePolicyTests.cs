@@ -233,4 +233,57 @@ public sealed class CorePolicyTests
         Assert.Single(actions);
         Assert.Equal(BotActionKind.SendMessage, actions[0].Kind);
     }
+
+    // ---------- TelegramBotCommands ----------
+
+    [Theory]
+    [InlineData("/start", TelegramBotCommand.Start)]
+    [InlineData("/START", TelegramBotCommand.Start)]
+    [InlineData("/start@MyBot", TelegramBotCommand.Start)]
+    [InlineData("/prefs@other_bot", TelegramBotCommand.Prefs)]
+    [InlineData("/lang", TelegramBotCommand.Lang)]
+    [InlineData("/pause", TelegramBotCommand.Pause)]
+    [InlineData("/resume", TelegramBotCommand.Resume)]
+    [InlineData("/stop", TelegramBotCommand.Stop)]
+    [InlineData("/help", TelegramBotCommand.Help)]
+    [InlineData("start", TelegramBotCommand.Start)]
+    [InlineData("/bogus", TelegramBotCommand.Unknown)]
+    [InlineData("/startx", TelegramBotCommand.Unknown)]
+    [InlineData("", TelegramBotCommand.Unknown)]
+    [InlineData(null, TelegramBotCommand.Unknown)]
+    public void CommandParser_ClosedSet(string? token, TelegramBotCommand expected) =>
+        Assert.Equal(expected, TelegramBotCommands.Parse(token));
+
+    // ---------- TelegramCallbackCodec ----------
+
+    [Fact]
+    public void CallbackCodec_RoundTripsEveryKind()
+    {
+        Assert.Equal(new BotCallback(BotCallbackKind.Next, string.Empty),
+            TelegramCallbackCodec.Parse(TelegramCallbackCodec.Next));
+        Assert.Equal(new BotCallback(BotCallbackKind.Confirm, string.Empty),
+            TelegramCallbackCodec.Parse(TelegramCallbackCodec.Confirm));
+        Assert.Equal(new BotCallback(BotCallbackKind.Restart, string.Empty),
+            TelegramCallbackCodec.Parse(TelegramCallbackCodec.Restart));
+
+        var source = TelegramCallbackCodec.Parse(TelegramCallbackCodec.Source(Src("mostaql")));
+        Assert.Equal(BotCallbackKind.SourceToggle, source.Kind);
+        Assert.Equal("mostaql", source.Argument);
+
+        var category = TelegramCallbackCodec.Parse(TelegramCallbackCodec.Category("design"));
+        Assert.Equal(BotCallbackKind.CategoryToggle, category.Kind);
+        Assert.Equal("design", category.Argument);
+
+        var lang = TelegramCallbackCodec.Parse(TelegramCallbackCodec.Language(LanguageTag.Arabic));
+        Assert.Equal(BotCallbackKind.LanguageSwitch, lang.Kind);
+        Assert.Equal(TelegramLanguages.WireValue(LanguageTag.Arabic), lang.Argument);
+    }
+
+    [Fact]
+    public void CallbackCodec_UnknownWire_MapsToUnknown()
+    {
+        Assert.Equal(BotCallbackKind.Unknown, TelegramCallbackCodec.Parse(Cb("tg:bogus")).Kind);
+        Assert.Equal(BotCallbackKind.Unknown, TelegramCallbackCodec.Parse(Cb("other:next")).Kind);
+        Assert.Equal(BotCallbackKind.Unknown, TelegramCallbackCodec.Parse(Cb("tg:srcx:mostaql")).Kind);
+    }
 }

@@ -7,23 +7,13 @@ namespace MostaqlK.Telegram.Core;
 /// Pure onboarding + command state machine (Ring 1: zero I/O). Maps
 /// (snapshot, input) → (new snapshot, actions). All user-visible strings come from
 /// <see cref="ITelegramCopyPack"/> — this file contains no literals.
+/// Commands arrive as raw tokens parsed by <see cref="TelegramBotCommands"/>;
+/// callbacks arrive as <see cref="TelegramCallbackData"/> decoded by
+/// <see cref="TelegramCallbackCodec"/> — the machine switches on closed enums only.
 /// Wizard: <c>/start</c> → sources picker → categories picker → confirm → active.
 /// </summary>
 public static class OnboardingStateMachine
 {
-    /// <summary>Callback-data prefix — Telegram caps callback_data at 64 bytes.</summary>
-    public const string CallbackPrefix = "tg:";
-
-    public static class Callbacks
-    {
-        public const string SourceToggle = CallbackPrefix + "src:";
-        public const string CategoryToggle = CallbackPrefix + "cat:";
-        public const string Next = CallbackPrefix + "next";
-        public const string Confirm = CallbackPrefix + "ok";
-        public const string Restart = CallbackPrefix + "restart";
-        public const string LangPrefix = CallbackPrefix + "lang:";
-    }
-
     /// <summary>Processes one input against <paramref name="subscriber"/>.</summary>
     public static (SubscriberSnapshot Next, IReadOnlyList<BotAction> Actions) Reduce(
         SubscriberSnapshot subscriber,
@@ -32,15 +22,16 @@ public static class OnboardingStateMachine
         IReadOnlyList<SourceId> availableSources,
         IReadOnlyList<string> availableCategories)
     {
-        var command = input.Command?.TrimStart('/').ToLowerInvariant();
-        if (command is not null)
+        if (input.Command is not null)
         {
-            return ReduceCommand(subscriber, command, copy, availableSources, availableCategories);
+            return ReduceCommand(
+                subscriber, TelegramBotCommands.Parse(input.Command), copy, availableSources);
         }
 
         if (input.CallbackData is { } callbackData)
         {
-            return ReduceCallback(subscriber, callbackData.ToString(), copy, availableSources, availableCategories);
+            return ReduceCallback(
+                subscriber, TelegramCallbackCodec.Parse(callbackData), copy, availableSources, availableCategories);
         }
 
         return (subscriber, []);
@@ -48,30 +39,29 @@ public static class OnboardingStateMachine
 
     private static (SubscriberSnapshot, IReadOnlyList<BotAction>) ReduceCommand(
         SubscriberSnapshot s,
-        string command,
+        TelegramBotCommand command,
         ITelegramCopyPack copy,
-        IReadOnlyList<SourceId> sources,
-        IReadOnlyList<string> categories)
+        IReadOnlyList<SourceId> sources)
     {
         switch (command)
         {
-            case "start":
+            case TelegramBotCommand.Start:
                 return BeginOnboarding(s, copy, sources);
-            case "prefs":
+            case TelegramBotCommand.Prefs:
                 return s.State is SubscriberState.Active or SubscriberState.Paused
                     ? BeginOnboarding(s, copy, sources)
                     : (s, [Message(copy.Help(s.LanguageTag))]);
-            case "lang":
+            case TelegramBotCommand.Lang:
                 return (s, [Message(copy.LanguagePicker(s.LanguageTag), LanguageKeyboard(copy))]);
-            case "pause":
+            case TelegramBotCommand.Pause:
                 return s.State == SubscriberState.Active
                     ? (s with { State = SubscriberState.Paused }, [Message(copy.Paused())])
                     : (s, [Message(copy.Help(s.LanguageTag))]);
-            case "resume":
+            case TelegramBotCommand.Resume:
                 return s.State == SubscriberState.Paused
                     ? (s with { State = SubscriberState.Active }, [Message(copy.Resumed())])
                     : (s, [Message(copy.Help(s.LanguageTag))]);
-            case "stop":
+            case TelegramBotCommand.Stop:
                 return (s with
                 {
                     State = SubscriberState.Onboarding,
@@ -79,7 +69,7 @@ public static class OnboardingStateMachine
                     Sources = new HashSet<SourceId>(),
                     Categories = new HashSet<string>(StringComparer.Ordinal),
                 }, [Message(copy.Stopped())]);
-            case "help":
+            case TelegramBotCommand.Help:
                 return (s, [Message(copy.Help(s.LanguageTag))]);
             default:
                 return (s, [Message(copy.UnknownCommand(s.LanguageTag))]);
@@ -88,80 +78,61 @@ public static class OnboardingStateMachine
 
     private static (SubscriberSnapshot, IReadOnlyList<BotAction>) ReduceCallback(
         SubscriberSnapshot s,
-        string callback,
+        BotCallback callback,
         ITelegramCopyPack copy,
         IReadOnlyList<SourceId> sources,
         IReadOnlyList<string> categories)
     {
-        if (callback.StartsWith(Callbacks.LangPrefix, StringComparison.Ordinal))
+        switch (callback.Kind)
         {
-            var wire = callback[Callbacks.LangPrefix.Length..];
-            var switched = TelegramLanguages.ParseSupported(wire) is { } lang
-                ? s with { LanguageTag = lang }
-                : s;
-            return (switched, [Message(copy.LanguageSet(switched.LanguageTag))]);
-        }
+            case BotCallbackKind.LanguageSwitch:
+                var switched = TelegramLanguages.ParseSupported(callback.Argument) is { } lang
+                    ? s with { LanguageTag = lang }
+                    : s;
+                return (switched, [Message(copy.LanguageSet(switched.LanguageTag))]);
 
-        if (callback == Callbacks.Restart)
-        {
-            return BeginOnboarding(s, copy, sources);
-        }
+            case BotCallbackKind.Restart:
+                return BeginOnboarding(s, copy, sources);
 
-        if (callback == Callbacks.Next)
-        {
-            return s.OnboardingStep switch
-            {
-                OnboardingStep.Sources =>
-                    (s with { OnboardingStep = OnboardingStep.Categories },
-                        CategoryPickerActions(s, copy, categories)),
-                OnboardingStep.Categories =>
-                    (s with { OnboardingStep = OnboardingStep.Confirm },
-                        [Message(copy.ConfirmPrompt(s.LanguageTag),
-                            [[(copy.ConfirmStep(s.LanguageTag), Callback(Callbacks.Confirm))],
-                              [(copy.RestartLabel(s.LanguageTag), Callback(Callbacks.Restart))]])]),
-                _ => (s, []),
-            };
-        }
-
-        if (callback == Callbacks.Confirm)
-        {
-            return s.OnboardingStep == OnboardingStep.Confirm
-                ? (s with
+            case BotCallbackKind.Next:
+                return s.OnboardingStep switch
                 {
-                    State = SubscriberState.Active,
-                    OnboardingStep = OnboardingStep.Complete,
-                }, [Message(copy.WelcomeActive(s.LanguageTag))])
-                : (s, []);
-        }
+                    OnboardingStep.Sources =>
+                        (s with { OnboardingStep = OnboardingStep.Categories },
+                            CategoryPickerActions(s, copy, categories)),
+                    OnboardingStep.Categories =>
+                        (s with { OnboardingStep = OnboardingStep.Confirm },
+                            [Message(copy.ConfirmPrompt(s.LanguageTag),
+                                [[(copy.ConfirmStep(s.LanguageTag), TelegramCallbackCodec.Confirm)],
+                                  [(copy.RestartLabel(s.LanguageTag), TelegramCallbackCodec.Restart)]])]),
+                    _ => (s, []),
+                };
 
-        if (callback.StartsWith(Callbacks.SourceToggle, StringComparison.Ordinal)
-            && s.OnboardingStep == OnboardingStep.Sources)
-        {
-            var wire = callback[Callbacks.SourceToggle.Length..];
-            if (!SourceId.TryFrom(PlainString.From(wire), out var source)
-                || !sources.Contains(source))
-            {
+            case BotCallbackKind.Confirm:
+                return s.OnboardingStep == OnboardingStep.Confirm
+                    ? (s with
+                    {
+                        State = SubscriberState.Active,
+                        OnboardingStep = OnboardingStep.Complete,
+                    }, [Message(copy.WelcomeActive(s.LanguageTag))])
+                    : (s, []);
+
+            case BotCallbackKind.SourceToggle
+                when s.OnboardingStep == OnboardingStep.Sources
+                    && SourceId.TryFrom(PlainString.From(callback.Argument), out var source)
+                    && sources.Contains(source):
+                var updatedSources = s with { Sources = Toggle(s.Sources, source) };
+                return (updatedSources, SourcePickerActions(updatedSources, copy, sources));
+
+            case BotCallbackKind.CategoryToggle
+                when s.OnboardingStep == OnboardingStep.Categories
+                    && categories.Contains(callback.Argument, StringComparer.Ordinal):
+                var updatedCategories = s with { Categories = Toggle(s.Categories, callback.Argument) };
+                return (updatedCategories, CategoryPickerActions(updatedCategories, copy, categories));
+
+            default:
                 return (s, []);
-            }
-
-            var updated = s with { Sources = Toggle(s.Sources, source) };
-            return (updated, SourcePickerActions(updated, copy, sources));
         }
-
-        if (callback.StartsWith(Callbacks.CategoryToggle, StringComparison.Ordinal)
-            && s.OnboardingStep == OnboardingStep.Categories)
-        {
-            var category = callback[Callbacks.CategoryToggle.Length..];
-            if (!categories.Contains(category, StringComparer.Ordinal))
-            {
-                return (s, []);
-            }
-
-            var updated = s with { Categories = Toggle(s.Categories, category) };
-            return (updated, CategoryPickerActions(updated, copy, categories));
-        }
-
-        return (s, []);
     }
 
     private static (SubscriberSnapshot, IReadOnlyList<BotAction>) BeginOnboarding(
@@ -189,10 +160,10 @@ public static class OnboardingStateMachine
         var keyboard = sources
             .Select(src => new[]
             {
-                (Label: (s.Sources.Contains(src) ? "✅ " : "⬜ ") + src, CallbackData: Callback(Callbacks.SourceToggle + src)),
+                (Label: (s.Sources.Contains(src) ? "✅ " : "⬜ ") + src, CallbackData: TelegramCallbackCodec.Source(src)),
             })
             .ToList();
-        keyboard.Add([(copy.NextStep(s.LanguageTag), Callback(Callbacks.Next))]);
+        keyboard.Add([(copy.NextStep(s.LanguageTag), TelegramCallbackCodec.Next)]);
         return [Message(copy.SourcePickerPrompt(s.LanguageTag, sources.Count), keyboard)];
     }
 
@@ -204,18 +175,18 @@ public static class OnboardingStateMachine
         var keyboard = categories
             .Select(cat => new[]
             {
-                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: Callback(Callbacks.CategoryToggle + cat)),
+                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: TelegramCallbackCodec.Category(cat)),
             })
             .ToList();
-        keyboard.Add([(copy.NextStep(s.LanguageTag), Callback(Callbacks.Next))]);
+        keyboard.Add([(copy.NextStep(s.LanguageTag), TelegramCallbackCodec.Next)]);
         return [Message(copy.CategoryPickerPrompt(s.LanguageTag, categories.Count), keyboard)];
     }
 
     private static IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>> LanguageKeyboard(
         ITelegramCopyPack copy) =>
     [
-        [(copy.LanguageName(LanguageTag.Arabic), Callback(Callbacks.LangPrefix + TelegramLanguages.WireValue(LanguageTag.Arabic)))],
-        [(copy.LanguageName(LanguageTag.English), Callback(Callbacks.LangPrefix + TelegramLanguages.WireValue(LanguageTag.English)))],
+        [(copy.LanguageName(LanguageTag.Arabic), TelegramCallbackCodec.Language(LanguageTag.Arabic))],
+        [(copy.LanguageName(LanguageTag.English), TelegramCallbackCodec.Language(LanguageTag.English))],
     ];
 
     private static HashSet<T> Toggle<T>(IReadOnlySet<T> set, T value)
@@ -228,10 +199,6 @@ public static class OnboardingStateMachine
 
         return next;
     }
-
-    /// <summary>Builds a validated callback payload — throws only on contract violations (TG-001).</summary>
-    private static TelegramCallbackData Callback(string wire) =>
-        TelegramCallbackData.From(PlainString.From(wire));
 
     private static BotAction Message(string text, IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>>? keyboard = null) =>
         new(BotActionKind.SendMessage, text, keyboard);

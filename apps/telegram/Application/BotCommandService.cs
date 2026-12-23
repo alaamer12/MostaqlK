@@ -42,11 +42,29 @@ public sealed class BotCommandService(
 
         var snapshot = existing ?? NewSubscriber(chatId, update.DisplayName);
         var copy = BuiltInTelegramCopyPacks.Resolve(snapshot.LanguageTag);
-        var available = await LoadCatalogAsync(cancellationToken);
+
+        // The Platform API catalog is only needed when the input can actually reach
+        // a picker: onboarding entry commands, picker callbacks, and Next on the
+        // sources step (which renders the categories picker). /help, /lang, plain
+        // text and confirm/restart/lang callbacks must not cost two API calls.
+        var command = TelegramBotCommands.Parse(update.Command);
+        var callback = update.CallbackData is { } cb ? TelegramCallbackCodec.Parse(cb) : (BotCallback?)null;
+        var needsCatalog =
+            command == TelegramBotCommand.Start
+            || (command == TelegramBotCommand.Prefs
+                && snapshot.State is SubscriberState.Active or SubscriberState.Paused)
+            || callback?.Kind is BotCallbackKind.SourceToggle
+                or BotCallbackKind.CategoryToggle or BotCallbackKind.Restart
+            || (callback?.Kind == BotCallbackKind.Next
+                && snapshot.OnboardingStep == OnboardingStep.Sources);
+
+        var (sources, categories) = needsCatalog
+            ? await LoadCatalogAsync(cancellationToken)
+            : ((IReadOnlyList<SourceId>)Array.Empty<SourceId>(), (IReadOnlyList<string>)Array.Empty<string>());
 
         var input = new BotInput(chatId, update.Command, update.CallbackData, update.Text);
         var (next, actions) = OnboardingStateMachine.Reduce(
-            snapshot, input, copy, available.Sources, available.Categories);
+            snapshot, input, copy, sources, categories);
 
         if (!next.Equals(snapshot))
         {
@@ -73,14 +91,12 @@ public sealed class BotCommandService(
                     await transport.EditMessageAsync(chatId, messageId, action.Text, action.Keyboard, cancellationToken);
                 }
                 break;
-            case BotActionKind.AnswerCallback:
-                break;
         }
     }
 
     private static SubscriberSnapshot NewSubscriber(TelegramChatId chatId, string? displayName) =>
         new(chatId,
-            string.IsNullOrWhiteSpace(displayName) ? "user" : displayName!,
+            string.IsNullOrWhiteSpace(displayName) ? "user" : displayName,
             TelegramLanguages.NewSubscriberDefault,
             SubscriberState.Onboarding,
             OnboardingStep.Sources,

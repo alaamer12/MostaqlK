@@ -16,7 +16,6 @@ public sealed class TelegramPollingService(
     private long _offset;
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation("Telegram polling started (interval {Seconds}s)", options.PollIntervalSeconds);

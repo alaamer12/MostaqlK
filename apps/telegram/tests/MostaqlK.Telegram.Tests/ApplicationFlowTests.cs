@@ -136,6 +136,33 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         Assert.Empty(claimed);
     }
 
+    [Fact]
+    public async Task NonPickerInputs_DoNotFetchCatalog()
+    {
+        var chatId = Chat(888);
+
+        // /help answers from the copy pack — zero Platform API catalog calls.
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(1, chatId, "Cy", "/help", null, "/help", null, MsgId(200)),
+            CancellationToken.None);
+        Assert.Equal(0, _api.SourceFetches);
+        Assert.Equal(0, _api.CategoryFetches);
+
+        // Plain text is ignored entirely — still zero calls.
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(2, chatId, "Cy", null, null, "hello there", null, MsgId(201)),
+            CancellationToken.None);
+        Assert.Equal(0, _api.SourceFetches);
+        Assert.Equal(0, _api.CategoryFetches);
+
+        // /start enters onboarding — the picker needs the catalog exactly once.
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(3, chatId, "Cy", "/start", null, "/start", null, MsgId(202)),
+            CancellationToken.None);
+        Assert.Equal(1, _api.SourceFetches);
+        Assert.Equal(1, _api.CategoryFetches);
+    }
+
     private static CachedProject Project() =>
         new(SourceId.Mostaql, "42", "Build an app", "We need a mobile app.",
             "design", "$500", "100", "900", "USD", 5, "7 days", "4.8",
@@ -184,18 +211,26 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     private sealed class FakePlatformApi : IPlatformApiClient
     {
         public List<CachedProject> Projects { get; } = [];
+        public int SourceFetches { get; private set; }
+        public int CategoryFetches { get; private set; }
 
         public Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
             string? pageToken, string? filter, CancellationToken cancellationToken) =>
             Task.FromResult(new PlatformApiResult<ProjectPage>(
                 true, new ProjectPage(Projects, string.Empty), null));
 
-        public Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new PlatformApiResult<SourceList>(
+        public Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken)
+        {
+            SourceFetches++;
+            return Task.FromResult(new PlatformApiResult<SourceList>(
                 true, new SourceList([new SourceDescriptorDto(SourceId.Mostaql, "Mostaql", "USD", "suffix")]), null));
+        }
 
-        public Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new PlatformApiResult<CategoryList>(
+        public Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken)
+        {
+            CategoryFetches++;
+            return Task.FromResult(new PlatformApiResult<CategoryList>(
                 true, new CategoryList([new CategoryDto("design", "تصميم", "Design")]), null));
+        }
     }
 }

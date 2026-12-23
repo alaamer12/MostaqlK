@@ -46,6 +46,28 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   attempt-exhaustion permanent outcomes, transport-throw propagation, crafted-callback rejection,
   emoji-boundary truncation safety. 52 tests total.
 
+### Changed (architecture pass)
+
+- Typed dispatch end-to-end: `TelegramBotCommands` parses inbound tokens into a closed
+  `TelegramBotCommand` enum (case-insensitive, `/cmd@BotUsername` suffix handled) and
+  `TelegramCallbackCodec` is the single origin for the `tg:*` callback wire format, decoding to
+  typed `BotCallback(kind, arg)`. `OnboardingStateMachine` switches on enums only — no stringly
+  `StartsWith`/`TrimStart` parsing remains in Core.
+- Platform API catalog (sources + categories) is fetched lazily — only for inputs that can
+  actually reach a picker (`/start`, active `/prefs`, source/category/restart callbacks, `next`
+  on the sources step). `/help`, `/lang`, plain text and confirm/lang callbacks cost zero API
+  calls.
+- Dead surface removed: `BotActionKind.AnswerCallback`, `BotAction.ReplyToMessageId`, duplicate
+  `[ErrorOutcome]` on the polling loop.
+
+### Fixed
+
+- `TelegramBotAdapter.GetUpdatesAsync` no longer swallows transport failures into an empty
+  batch — errors propagate to `TelegramPollingService`, which logs and retries. Previously a
+  revoked token or network outage polled silently forever with no diagnostics.
+- `AnswerCallbackAsync` is labeled `ErrorOutcome.Ignored` (it is a deliberate cosmetic swallow)
+  and `OperationCanceledException` is no longer converted into a TG-004 failure on send/edit.
+
 ## [0.1.0] — 2026-12-23
 
 ### Added

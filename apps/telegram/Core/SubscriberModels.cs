@@ -48,7 +48,6 @@ public enum BotActionKind
 {
     SendMessage,
     EditMessage,
-    AnswerCallback,
 }
 
 /// <summary>
@@ -59,8 +58,7 @@ public enum BotActionKind
 public sealed record BotAction(
     BotActionKind Kind,
     string Text,
-    IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? Keyboard = null,
-    TelegramMessageId? ReplyToMessageId = null);
+    IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? Keyboard = null);
 
 /// <summary>Cached project facts (telegram_cached_projects row) — the match/format input.</summary>
 public sealed record CachedProject(

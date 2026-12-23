@@ -44,7 +44,7 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
             return new TelegramTransportResult<TelegramMessageId>(
                 true, TelegramMessageId.From(PlainInt.From(message.MessageId)), null);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return Failure<TelegramMessageId>(ex);
         }
@@ -69,42 +69,39 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
                 cancellationToken: cancellationToken);
             return new TelegramTransportResult<bool>(true, true, null);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return Failure<bool>(ex);
         }
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored)]
     public async Task AnswerCallbackAsync(string callbackQueryId, CancellationToken cancellationToken)
     {
         try
         {
             await _client.AnswerCallbackQuery(callbackQueryId: callbackQueryId, cancellationToken: cancellationToken);
         }
-        catch (Exception)
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             // AnswerCallbackQuery failures are cosmetic — the client spinner times out on its own.
         }
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
+    /// <summary>
+    /// Long-polls for updates. Transport failures propagate to the hosting loop,
+    /// which logs and retries — swallowing them here would leave a dead bot
+    /// (e.g. a revoked token) polling silently forever.
+    /// </summary>
     public async Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(
         long offset, int timeoutSeconds, CancellationToken cancellationToken)
     {
-        try
-        {
-            var updates = await _client.GetUpdates(
-                offset: (int)offset,
-                timeout: timeoutSeconds,
-                cancellationToken: cancellationToken);
+        var updates = await _client.GetUpdates(
+            offset: (int)offset,
+            timeout: timeoutSeconds,
+            cancellationToken: cancellationToken);
 
-            return updates.Select(MapUpdate).ToArray();
-        }
-        catch (Exception)
-        {
-            return [];
-        }
+        return updates.Select(MapUpdate).ToArray();
     }
 
     private static TelegramUpdate MapUpdate(Update update)
