@@ -145,7 +145,7 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
 
         var rows = keyboard
             .Select(row => row
-                .Select(cell => (InlineKeyboardButton)InlineKeyboardButton.WithCallbackData(cell.Label, cell.CallbackData.ToString()))
+                .Select(cell => InlineKeyboardButton.WithCallbackData(cell.Label, cell.CallbackData.ToString()))
                 .ToArray())
             .ToArray();
         return new InlineKeyboardMarkup(rows);

@@ -82,33 +82,32 @@ public static class TelegramMessageFormatter
             meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelSource(languageTag))}: {TelegramHtmlEscaper.Isolate(sourceDisplayName)}");
         }
 
-        var budget = RenderBudget(project, support(TelegramProjectField.Budget), copy, languageTag);
+        var budget = RenderBudget(project, support(TelegramProjectField.Budget));
         if (budget is not null)
         {
             meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelBudget(languageTag))}: {budget}");
         }
 
         var proposals = RenderCount(project.ProposalCount, null,
-            support(TelegramProjectField.ProposalCount), copy.LabelProposals(languageTag), languageTag);
+            support(TelegramProjectField.ProposalCount));
         if (proposals is not null)
         {
             meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelProposals(languageTag))}: {proposals}");
         }
 
-        var duration = RenderText(project.DurationText, support(TelegramProjectField.Duration),
-            copy.LabelDuration(languageTag), languageTag);
+        var duration = RenderText(project.DurationText, support(TelegramProjectField.Duration));
         if (duration is not null)
         {
             meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelDuration(languageTag))}: {duration}");
         }
 
-        var skills = RenderSkills(project, support(TelegramProjectField.Skills), copy, languageTag);
+        var skills = RenderSkills(project, support(TelegramProjectField.Skills));
         if (skills is not null)
         {
             meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelSkills(languageTag))}: {skills}");
         }
 
-        var owner = RenderText(project.OwnerRating, support(TelegramProjectField.OwnerRating), null, languageTag);
+        var owner = RenderText(project.OwnerRating, support(TelegramProjectField.OwnerRating));
         if (owner is not null)
         {
             meta.Add(owner);
@@ -160,7 +159,7 @@ public static class TelegramMessageFormatter
     }
 
     /// <summary>/fc budget line: Unavailable → null (omit); Full+absent → "—"; else value.</summary>
-    private static string? RenderBudget(CachedProject project, FieldSupport support, ITelegramCopyPack copy, LanguageTag languageTag)
+    private static string? RenderBudget(CachedProject project, FieldSupport support)
     {
         if (support == FieldSupport.Unavailable)
         {
@@ -185,7 +184,7 @@ public static class TelegramMessageFormatter
     }
 
     private static string? RenderCount(
-        long? count, string? countText, FieldSupport support, string label, LanguageTag languageTag)
+        long? count, string? countText, FieldSupport support)
     {
         if (support == FieldSupport.Unavailable)
         {
@@ -202,7 +201,7 @@ public static class TelegramMessageFormatter
         return support == FieldSupport.Partial ? rendered + " ~" : rendered;
     }
 
-    private static string? RenderText(string? value, FieldSupport support, string? label, LanguageTag languageTag)
+    private static string? RenderText(string? value, FieldSupport support)
     {
         if (support == FieldSupport.Unavailable || string.IsNullOrWhiteSpace(value))
         {
@@ -213,7 +212,7 @@ public static class TelegramMessageFormatter
         return support == FieldSupport.Partial ? rendered + " ~" : rendered;
     }
 
-    private static string? RenderSkills(CachedProject project, FieldSupport support, ITelegramCopyPack copy, LanguageTag languageTag)
+    private static string? RenderSkills(CachedProject project, FieldSupport support)
     {
         if (support == FieldSupport.Unavailable || project.Skills.Count == 0)
         {

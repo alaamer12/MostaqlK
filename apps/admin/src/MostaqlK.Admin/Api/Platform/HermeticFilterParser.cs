@@ -146,6 +146,9 @@ public static class HermeticFilterParser
 
     private sealed class Parser
     {
+        // Longest-first ordering is load-bearing: multi-char operators must win over their prefixes.
+        private static readonly string[] Operators = ["!=", "<=", ">=", "=", "<", ">"];
+
         private readonly string _input;
         private int _pos;
 
@@ -286,16 +289,15 @@ public static class HermeticFilterParser
 
         private string? ReadOperator()
         {
-            foreach (var op in new[] { "!=", "<=", ">=", "=", "<", ">" })
+            // Longest-first ordering is load-bearing: "!=" must win over "=".
+            var match = Operators.FirstOrDefault(op => _input.AsSpan(_pos).StartsWith(op, StringComparison.Ordinal));
+            if (match is null)
             {
-                if (_input.AsSpan(_pos).StartsWith(op, StringComparison.Ordinal))
-                {
-                    _pos += op.Length;
-                    return op;
-                }
+                return null;
             }
 
-            return null;
+            _pos += match.Length;
+            return match;
         }
 
         private string? ReadValue()

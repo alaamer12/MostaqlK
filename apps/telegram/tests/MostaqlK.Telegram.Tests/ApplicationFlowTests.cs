@@ -104,7 +104,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         // Delivery: the active subscriber gets the alert.
         var sent = await _worker.DispatchDueAsync(CancellationToken.None);
         Assert.Equal(1, sent);
-        var alert = _transport.Sent.Last();
+        var alert = _transport.Sent[^1];
         Assert.Contains("Build an app", alert.Text);
         Assert.Contains("https://mostaql.com/project/42-build-an-app", alert.Text);
 
@@ -120,7 +120,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         var stores = new SqliteBotStores(_factory);
         await subscribers.SaveAsync(
             new SubscriberSnapshot(chatId, "Bob", LanguageTag.English, SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(), 1),
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal), 1),
             CancellationToken.None);
         await stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         await stores.EnqueueMatchesAsync(Project(), CancellationToken.None);

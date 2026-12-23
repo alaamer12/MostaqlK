@@ -142,7 +142,7 @@ public static partial class ContentSettle
 
     /// <summary>FEED BUG HUNT (dev77): opt-out of the compositor settle pass for the stacking experiment.</summary>
     private static bool NoSettleRequested =>
-        MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_NO_SETTLE") == "1"
+        string.Equals(MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_NO_SETTLE"), "1", StringComparison.Ordinal)
         && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseTestMocks();
 
     /// <summary>

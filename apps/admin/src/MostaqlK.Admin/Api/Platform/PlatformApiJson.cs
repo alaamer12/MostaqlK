@@ -32,7 +32,8 @@ public static class PlatformApiJson
 
         var selected = mask.Paths;
         var ancestorSelected = selected.Any(p => path.Length > 0 && path.StartsWith(p + ".", StringComparison.Ordinal));
-        var descendantSelected = selected.Any(p => p == path || p.StartsWith(path + ".", StringComparison.Ordinal));
+        var descendantSelected = selected.Any(p => string.Equals(p, path, StringComparison.Ordinal)
+            || p.StartsWith(path + ".", StringComparison.Ordinal));
 
         if (!ancestorSelected && !descendantSelected && path.Length > 0)
         {

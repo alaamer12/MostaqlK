@@ -42,7 +42,7 @@ public static class PlatformApiProvisioningCli
             case "--api-revoke":
                 return await RevokeAsync(store, args);
             default:
-                Console.Error.WriteLine($"Unknown command '{command}'.");
+                await Console.Error.WriteLineAsync($"Unknown command '{command}'.");
                 return 2;
         }
     }
@@ -52,18 +52,18 @@ public static class PlatformApiProvisioningCli
         // --api-provision <consumerId> <name> [scope,scope,...] [rpm]
         if (args.Length < 3)
         {
-            Console.Error.WriteLine("Usage: --api-provision <consumerId> <name> [scope,scope,...] [rpm]");
+            await Console.Error.WriteLineAsync("Usage: --api-provision <consumerId> <name> [scope,scope,...] [rpm]");
             return 2;
         }
 
         if (!ApiConsumerId.TryFrom(PlainString.From(args[1]), out var consumerId))
         {
-            Console.Error.WriteLine($"Invalid consumer id '{args[1]}'.");
+            await Console.Error.WriteLineAsync($"Invalid consumer id '{args[1]}'.");
             return 2;
         }
 
         var scopes = ParseScopes(args.Length > 3 ? args[3] : null);
-        var rpm = args.Length > 4 && int.TryParse(args[4], out var parsed) && parsed > 0 ? parsed : 60;
+        var rpm = args.Length > 4 && int.TryParse(args[4], System.Globalization.CultureInfo.InvariantCulture, out var parsed) && parsed > 0 ? parsed : 60;
         var result = await store.ProvisionAsync(
             consumerId,
             NonEmptyString.From(PlainString.From(args[2])),
@@ -71,12 +71,12 @@ public static class PlatformApiProvisioningCli
             PositiveInt.From(PlainInt.From(rpm)),
             plaintextKey: null);
 
-        Console.WriteLine($"Provisioned consumer '{result.ConsumerId}' ({result.Name.Value}).");
-        Console.WriteLine($"Scopes: {string.Join(", ", result.Scopes.OrderBy(s => s, StringComparer.Ordinal))}");
-        Console.WriteLine($"Rate limit: {result.RateLimitPerMinute.Value}/min");
-        Console.WriteLine();
-        Console.WriteLine("API key (shown ONCE — store it now, only its hash is persisted):");
-        Console.WriteLine(result.PlaintextKey);
+        await Console.Out.WriteLineAsync($"Provisioned consumer '{result.ConsumerId}' ({result.Name.Value}).");
+        await Console.Out.WriteLineAsync($"Scopes: {string.Join(", ", result.Scopes.OrderBy(s => s, StringComparer.Ordinal))}");
+        await Console.Out.WriteLineAsync($"Rate limit: {result.RateLimitPerMinute.Value}/min");
+        await Console.Out.WriteLineAsync();
+        await Console.Out.WriteLineAsync("API key (shown ONCE — store it now, only its hash is persisted):");
+        await Console.Out.WriteLineAsync(result.PlaintextKey);
         return 0;
     }
 
@@ -85,14 +85,14 @@ public static class PlatformApiProvisioningCli
         // --api-rotate <consumerId>
         if (args.Length < 2 || !ApiConsumerId.TryFrom(PlainString.From(args[1]), out var consumerId))
         {
-            Console.Error.WriteLine("Usage: --api-rotate <consumerId>");
+            await Console.Error.WriteLineAsync("Usage: --api-rotate <consumerId>");
             return 2;
         }
 
         var key = await store.RotateKeyAsync(consumerId, plaintextKey: null);
-        Console.WriteLine($"Rotated key for '{consumerId}'. Previous key remains valid as secondary during overlap.");
-        Console.WriteLine("New API key (shown ONCE):");
-        Console.WriteLine(key);
+        await Console.Out.WriteLineAsync($"Rotated key for '{consumerId}'. Previous key remains valid as secondary during overlap.");
+        await Console.Out.WriteLineAsync("New API key (shown ONCE):");
+        await Console.Out.WriteLineAsync(key);
         return 0;
     }
 
@@ -101,12 +101,12 @@ public static class PlatformApiProvisioningCli
         // --api-revoke <consumerId>
         if (args.Length < 2 || !ApiConsumerId.TryFrom(PlainString.From(args[1]), out var consumerId))
         {
-            Console.Error.WriteLine("Usage: --api-revoke <consumerId>");
+            await Console.Error.WriteLineAsync("Usage: --api-revoke <consumerId>");
             return 2;
         }
 
         await store.RevokeAsync(consumerId);
-        Console.WriteLine($"Revoked consumer '{consumerId}'.");
+        await Console.Out.WriteLineAsync($"Revoked consumer '{consumerId}'.");
         return 0;
     }
 
@@ -123,10 +123,10 @@ public static class PlatformApiProvisioningCli
             ORDER BY c.consumer_id;
             """;
         await using var reader = await command.ExecuteReaderAsync();
-        Console.WriteLine("consumer_id            name                 status   rpm  scopes");
+        await Console.Out.WriteLineAsync("consumer_id            name                 status   rpm  scopes");
         while (await reader.ReadAsync())
         {
-            Console.WriteLine($"{reader.GetString(0),-22} {reader.GetString(1),-20} {reader.GetString(2),-8} {reader.GetInt32(3),-4} {reader.GetString(5) ?? string.Empty}");
+            await Console.Out.WriteLineAsync($"{reader.GetString(0),-22} {reader.GetString(1),-20} {reader.GetString(2),-8} {reader.GetInt32(3),-4} {reader.GetString(5) ?? string.Empty}");
         }
     }
 

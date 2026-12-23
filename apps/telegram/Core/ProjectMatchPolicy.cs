@@ -36,12 +36,9 @@ public static class ProjectMatchPolicy
                 return true;
             }
 
-            foreach (var skill in project.Skills)
+            if (project.Skills.Any(skill => string.Equals(skill, wanted, StringComparison.OrdinalIgnoreCase)))
             {
-                if (string.Equals(skill, wanted, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
+                return true;
             }
         }
 

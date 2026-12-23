@@ -67,7 +67,7 @@ public partial class PipelineRadar
 
 #if DEBUG
     private static bool TestRadarFaultEnabled =>
-        MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_TEST_RADAR_FAULT") == "1"
+        string.Equals(MostaqlK.Core.Environment.ProcessEnvironment.Get("MOSTAQLK_TEST_RADAR_FAULT"), "1", StringComparison.Ordinal)
         && MostaqlK.Core.Environment.EnvironmentShorthands.CanUseTestMocks();
 
     private static int _testRadarFaultUsed;

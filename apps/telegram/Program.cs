@@ -38,7 +38,7 @@ builder.Services.AddSingleton<IFeedCursorRepository>(sp =>
 builder.Services.AddHttpClient<IPlatformApiClient, PlatformApiHttpClient>((sp, client) =>
 {
     var opts = sp.GetRequiredService<TelegramOptions>();
-    client.BaseAddress = new Uri(opts.PlatformApiUrl.TrimEnd('/') + "/");
+    client.BaseAddress = new Uri(opts.PlatformApiUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 

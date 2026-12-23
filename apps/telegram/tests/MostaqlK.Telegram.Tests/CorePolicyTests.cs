@@ -48,7 +48,7 @@ public sealed class CorePolicyTests
     [Fact]
     public void Match_CategoryFilter_MatchesSlugOrSkill()
     {
-        var sub = Subscriber(categories: new HashSet<string> { "writing" });
+        var sub = Subscriber(categories: new HashSet<string>(StringComparer.Ordinal) { "writing" });
         Assert.False(ProjectMatchPolicy.Matches(sub, Project(category: "design", skills: ["design"])));
         Assert.True(ProjectMatchPolicy.Matches(sub, Project(category: "writing", skills: [])));
         Assert.True(ProjectMatchPolicy.Matches(sub, Project(category: "other", skills: ["writing"])));

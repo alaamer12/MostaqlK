@@ -12,5 +12,5 @@ namespace MostaqlK.Admin.Api.Platform;
 public interface IPlatformApiModule
 {
     /// <summary>Maps this module's endpoints onto the authenticated v1 group.</summary>
-    void MapEndpoints(RouteGroupBuilder group);
+    public void MapEndpoints(RouteGroupBuilder group);
 }

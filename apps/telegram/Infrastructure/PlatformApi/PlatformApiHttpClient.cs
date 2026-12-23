@@ -54,7 +54,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
 
         if (!response.IsSuccessStatusCode)
         {
-            var failure = await MapFailureAsync(response, cancellationToken);
+            var failure = MapFailure(response);
             return new PlatformApiResult<ProjectPage>(false, null, failure.Error, failure.NotFound);
         }
 
@@ -82,7 +82,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
 
         if (!response.IsSuccessStatusCode)
         {
-            var failure = await MapFailureAsync(response, cancellationToken);
+            var failure = MapFailure(response);
             return new PlatformApiResult<SourceList>(false, null, failure.Error, failure.NotFound);
         }
 
@@ -109,13 +109,16 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
 
         if (!response.IsSuccessStatusCode)
         {
-            var failure = await MapFailureAsync(response, cancellationToken);
+            var failure = MapFailure(response);
             return new PlatformApiResult<CategoryList>(false, null, failure.Error, failure.NotFound);
         }
 
         var payload = await response.Content.ReadFromJsonAsync<CategoriesResponse>(Json, cancellationToken);
         var categories = (payload?.Results ?? payload?.Categories ?? [])
-            .Select(c => new CategoryDto(c.Slug, c.LabelAr ?? c.Slug, c.LabelEn ?? c.Slug))
+            .Select(c => c.Slug is { Length: > 0 } slug
+                ? new CategoryDto(slug, c.LabelAr ?? slug, c.LabelEn ?? slug)
+                : null)
+            .OfType<CategoryDto>()
             .ToArray();
         return new PlatformApiResult<CategoryList>(true, new CategoryList(categories), null);
     }
@@ -137,8 +140,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         }
     }
 
-    private static async Task<(DomainError? Error, bool NotFound)> MapFailureAsync(
-        HttpResponseMessage response, CancellationToken cancellationToken)
+    private static (DomainError? Error, bool NotFound) MapFailure(HttpResponseMessage response)
     {
         var status = (int)response.StatusCode;
         (DomainError? Error, bool NotFound) result = status switch

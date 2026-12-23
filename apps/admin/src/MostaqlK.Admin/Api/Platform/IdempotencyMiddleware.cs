@@ -57,7 +57,7 @@ public sealed class IdempotencyMiddleware
                 return;
             }
 
-            if (record.Status == "in_progress")
+            if (string.Equals(record.Status, "in_progress", StringComparison.Ordinal))
             {
                 await PlatformApiProblemMapper.WriteAsync(context,
                     PlatformApiErrors.IdempotencyConflict("A request with this Idempotency-Key is still in flight."));

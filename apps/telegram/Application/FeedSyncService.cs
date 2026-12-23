@@ -47,7 +47,7 @@ public sealed class FeedSyncService(
             }
 
             var next = result.Value.NextPageToken;
-            if (string.IsNullOrEmpty(next) || next == token)
+            if (string.IsNullOrEmpty(next) || string.Equals(next, token, StringComparison.Ordinal))
             {
                 break;
             }

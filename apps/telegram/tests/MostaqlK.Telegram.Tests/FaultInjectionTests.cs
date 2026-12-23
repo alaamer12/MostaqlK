@@ -79,7 +79,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     {
         await new SqliteSubscriberRepository(_factory).SaveAsync(
             new SubscriberSnapshot(Chat(chatId), "User", LanguageTag.English, SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(), 1),
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal), 1),
             CancellationToken.None);
     }
 
@@ -294,7 +294,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     {
         var paused = new SubscriberSnapshot(Chat(1), "U", LanguageTag.English, SubscriberState.Paused,
             OnboardingStep.Complete, new HashSet<SourceId> { SourceId.Mostaql },
-            new HashSet<string> { "design" }, 3);
+            new HashSet<string>(StringComparer.Ordinal) { "design" }, 3);
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, _) = OnboardingStateMachine.Reduce(
@@ -311,7 +311,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     public void StateMachine_CraftedSourceCallback_Ignored()
     {
         var active = new SubscriberSnapshot(Chat(1), "U", LanguageTag.English, SubscriberState.Onboarding,
-            OnboardingStep.Sources, new HashSet<SourceId>(), new HashSet<string>(), 1);
+            OnboardingStep.Sources, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal), 1);
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, actions) = OnboardingStateMachine.Reduce(
@@ -327,7 +327,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     {
         var onboarding = new SubscriberSnapshot(Chat(1), "U", LanguageTag.English, SubscriberState.Onboarding,
             OnboardingStep.Categories, new HashSet<SourceId> { SourceId.Mostaql },
-            new HashSet<string>(), 1);
+            new HashSet<string>(StringComparer.Ordinal), 1);
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, actions) = OnboardingStateMachine.Reduce(

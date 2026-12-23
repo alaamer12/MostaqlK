@@ -19,15 +19,6 @@ public static class SubscriberStateCodec
         _ => "onboarding",
     };
 
-    /// <summary>Parses a stored <c>state</c> value; unknown → <see cref="SubscriberState.Onboarding"/>.</summary>
-    public static SubscriberState ParseState(string value) => value switch
-    {
-        "active" => SubscriberState.Active,
-        "paused" => SubscriberState.Paused,
-        "blocked" => SubscriberState.Blocked,
-        _ => SubscriberState.Onboarding,
-    };
-
     /// <summary>Canonical TEXT form written to the <c>onboarding_step</c> column.</summary>
     public static string ToStorage(OnboardingStep step) => step switch
     {
@@ -35,6 +26,15 @@ public static class SubscriberStateCodec
         OnboardingStep.Confirm => "confirm",
         OnboardingStep.Complete => "complete",
         _ => "sources",
+    };
+
+    /// <summary>Parses a stored <c>state</c> value; unknown → <see cref="SubscriberState.Onboarding"/>.</summary>
+    public static SubscriberState ParseState(string value) => value switch
+    {
+        "active" => SubscriberState.Active,
+        "paused" => SubscriberState.Paused,
+        "blocked" => SubscriberState.Blocked,
+        _ => SubscriberState.Onboarding,
     };
 
     /// <summary>Parses a stored <c>onboarding_step</c> value; unknown → <see cref="OnboardingStep.Sources"/>.</summary>

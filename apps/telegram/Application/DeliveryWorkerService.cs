@@ -69,7 +69,7 @@ public sealed class DeliveryWorkerService(
             if (result.Success)
             {
                 await ledger.MarkSentAsync(row.ChatId, row.SourceId, row.SiteProjectId,
-                    result.Value!, cancellationToken);
+                    result.Value, cancellationToken);
                 sent++;
                 continue;
             }

@@ -250,8 +250,8 @@ public sealed class ApiConsumerStore(SqliteConnectionFactory connectionFactory)
         return new IdempotencyRecord(
             reader.GetString(0),
             reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetInt32(2),
-            reader.IsDBNull(3) ? null : reader.GetString(3));
+            await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false) ? null : reader.GetInt32(2),
+            await reader.IsDBNullAsync(3, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(3));
     }
 
     /// <summary>

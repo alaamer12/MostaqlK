@@ -41,7 +41,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         }
 
         var sources = await ReadSourceSetAsync(connection, chatKey, cancellationToken);
-        var categories = await ReadSetAsync(connection, "telegram_subscriber_categories", "category_slug", chatKey, cancellationToken);
+        var categories = await ReadCategorySetAsync(connection, chatKey, cancellationToken);
         return new SubscriberSnapshot(
             chatId,
             reader.GetString(0),
@@ -57,7 +57,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
     {
         var chatKey = subscriber.ChatId.Primitive.Value;
         using var connection = factory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
 
         using (var upsert = connection.CreateCommand())
         {
@@ -80,12 +80,16 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             await upsert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await ReplaceSetAsync(connection, transaction, "telegram_subscriber_sources", "source_id",
+        await ReplaceSetAsync(connection, transaction,
+            "DELETE FROM telegram_subscriber_sources WHERE chat_id = $chatId;",
+            "INSERT INTO telegram_subscriber_sources (chat_id, source_id) VALUES ($chatId, $value);",
             chatKey, subscriber.Sources.Select(s => s.ToString()).ToArray(), cancellationToken);
-        await ReplaceSetAsync(connection, transaction, "telegram_subscriber_categories", "category_slug",
+        await ReplaceSetAsync(connection, transaction,
+            "DELETE FROM telegram_subscriber_categories WHERE chat_id = $chatId;",
+            "INSERT INTO telegram_subscriber_categories (chat_id, category_slug) VALUES ($chatId, $value);",
             chatKey, subscriber.Categories.ToArray(), cancellationToken);
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<SubscriberSnapshot>> ListActiveAsync(CancellationToken cancellationToken)
@@ -152,11 +156,12 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         return set;
     }
 
-    private static async Task<HashSet<string>> ReadSetAsync(
-        SqliteConnection connection, string table, string column, long chatId, CancellationToken cancellationToken)
+    private static async Task<HashSet<string>> ReadCategorySetAsync(
+        SqliteConnection connection, long chatId, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT {column} FROM {table} WHERE chat_id = $chatId;";
+        command.CommandText =
+            "SELECT category_slug FROM telegram_subscriber_categories WHERE chat_id = $chatId;";
         command.Parameters.AddWithValue("$chatId", chatId);
         var set = new HashSet<string>(StringComparer.Ordinal);
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -168,11 +173,13 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         return set;
     }
 
+    // deleteSql/insertSql are literal constants supplied by the call sites —
+    // identifiers can't be parameterized, so they never arrive as parameters here.
     private static async Task ReplaceSetAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        string table,
-        string column,
+        string deleteSql,
+        string insertSql,
         long chatId,
         IReadOnlyCollection<string> values,
         CancellationToken cancellationToken)
@@ -180,7 +187,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         using (var delete = connection.CreateCommand())
         {
             delete.Transaction = transaction;
-            delete.CommandText = $"DELETE FROM {table} WHERE chat_id = $chatId;";
+            delete.CommandText = deleteSql;
             delete.Parameters.AddWithValue("$chatId", chatId);
             await delete.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -189,7 +196,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         {
             using var insert = connection.CreateCommand();
             insert.Transaction = transaction;
-            insert.CommandText = $"INSERT INTO {table} (chat_id, {column}) VALUES ($chatId, $value);";
+            insert.CommandText = insertSql;
             insert.Parameters.AddWithValue("$chatId", chatId);
             insert.Parameters.AddWithValue("$value", value);
             await insert.ExecuteNonQueryAsync(cancellationToken);

@@ -55,7 +55,7 @@ public sealed class PersistenceTests : IAsyncLifetime
     private static SubscriberSnapshot ActiveSubscriber(long chatId = 111) =>
         new(Chat(chatId), "Test User", LanguageTag.Arabic, SubscriberState.Active, OnboardingStep.Complete,
             new HashSet<SourceId> { Src("mostaql") },
-            new HashSet<string> { "design" },
+            new HashSet<string>(StringComparer.Ordinal) { "design" },
             1);
 
     private static CachedProject Project(string siteProjectId = "42", string source = "mostaql") =>
@@ -113,11 +113,11 @@ public sealed class PersistenceTests : IAsyncLifetime
             ActiveSubscriber(2) with
             {
                 Sources = new HashSet<SourceId> { Src("nafezly") },
-                Categories = new HashSet<string> { "design" },
+                Categories = new HashSet<string>(StringComparer.Ordinal) { "design" },
             },
             CancellationToken.None); // source mismatch
         await _subscribers.SaveAsync(
-            ActiveSubscriber(3) with { Categories = new HashSet<string> { "writing" } },
+            ActiveSubscriber(3) with { Categories = new HashSet<string>(StringComparer.Ordinal) { "writing" } },
             CancellationToken.None); // category mismatch
 
         await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
@@ -194,7 +194,7 @@ public sealed class PersistenceTests : IAsyncLifetime
     {
         await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         var claimed = await PrepareClaimAsync();
-        Assert.Contains("flutter", claimed.Project.Skills);
+        Assert.Contains("flutter", claimed.Project.Skills, StringComparer.Ordinal);
     }
 
     private async Task<DeliveryRow> PrepareClaimAsync()

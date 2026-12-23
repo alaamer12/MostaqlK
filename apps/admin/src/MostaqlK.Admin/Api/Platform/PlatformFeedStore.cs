@@ -75,7 +75,9 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
 
         using var connection = connectionFactory.CreateConnection();
         using var command = connection.CreateCommand();
+#pragma warning disable S2077 // WHERE fragment is compiled by HermeticFilterParser from an allowlisted template set — clause shape only, all values parameterized.
         command.CommandText = sql;
+#pragma warning restore S2077
         command.Parameters.AddWithValue("$afterSeq", afterSeq);
         command.Parameters.AddWithValue("$limit", pageSize + 1);
         foreach (var (name, value) in parameters)
@@ -87,28 +89,7 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            rows.Add(new FeedRow(
-                reader.GetInt64(0),
-                reader.GetInt64(1),
-                reader.GetString(2),
-                reader.GetInt64(3),
-                reader.GetString(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5),
-                reader.IsDBNull(6) ? null : reader.GetString(6),
-                reader.IsDBNull(7) ? null : reader.GetString(7),
-                reader.IsDBNull(8) ? null : reader.GetString(8),
-                reader.IsDBNull(9) ? null : reader.GetString(9),
-                reader.IsDBNull(10) ? null : reader.GetString(10),
-                reader.IsDBNull(11) ? null : reader.GetInt32(11),
-                reader.IsDBNull(12) ? null : reader.GetString(12),
-                reader.IsDBNull(13) ? null : reader.GetInt32(13),
-                reader.IsDBNull(14) ? null : reader.GetString(14),
-                reader.IsDBNull(15) ? null : reader.GetString(15),
-                reader.IsDBNull(16) ? null : reader.GetString(16),
-                reader.IsDBNull(17) ? null : reader.GetString(17),
-                reader.IsDBNull(18) ? null : reader.GetString(18),
-                reader.IsDBNull(19) ? null : reader.GetString(19),
-                reader.IsDBNull(20) ? null : reader.GetString(20)));
+            rows.Add(await ReadFeedRowAsync(reader, cancellationToken).ConfigureAwait(false));
         }
 
         return rows;
@@ -139,28 +120,42 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
             return null;
         }
 
+        return await ReadFeedRowAsync(reader, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Maps one joined feed row; ordinals 0-4 are NOT NULL, 5-20 nullable.</summary>
+    private static async Task<FeedRow> ReadFeedRowAsync(SqliteDataReader reader, CancellationToken cancellationToken)
+    {
+        static async Task<string?> ReadStringOrNullAsync(
+            SqliteDataReader r, int ordinal, CancellationToken ct) =>
+            await r.IsDBNullAsync(ordinal, ct).ConfigureAwait(false) ? null : r.GetString(ordinal);
+
+        static async Task<int?> ReadInt32OrNullAsync(
+            SqliteDataReader r, int ordinal, CancellationToken ct) =>
+            await r.IsDBNullAsync(ordinal, ct).ConfigureAwait(false) ? null : r.GetInt32(ordinal);
+
         return new FeedRow(
             reader.GetInt64(0),
             reader.GetInt64(1),
             reader.GetString(2),
             reader.GetInt64(3),
             reader.GetString(4),
-            reader.IsDBNull(5) ? null : reader.GetString(5),
-            reader.IsDBNull(6) ? null : reader.GetString(6),
-            reader.IsDBNull(7) ? null : reader.GetString(7),
-            reader.IsDBNull(8) ? null : reader.GetString(8),
-            reader.IsDBNull(9) ? null : reader.GetString(9),
-            reader.IsDBNull(10) ? null : reader.GetString(10),
-            reader.IsDBNull(11) ? null : reader.GetInt32(11),
-            reader.IsDBNull(12) ? null : reader.GetString(12),
-            reader.IsDBNull(13) ? null : reader.GetInt32(13),
-            reader.IsDBNull(14) ? null : reader.GetString(14),
-            reader.IsDBNull(15) ? null : reader.GetString(15),
-            reader.IsDBNull(16) ? null : reader.GetString(16),
-            reader.IsDBNull(17) ? null : reader.GetString(17),
-            reader.IsDBNull(18) ? null : reader.GetString(18),
-            reader.IsDBNull(19) ? null : reader.GetString(19),
-            reader.IsDBNull(20) ? null : reader.GetString(20));
+            await ReadStringOrNullAsync(reader, 5, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 6, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 7, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 8, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 9, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 10, cancellationToken).ConfigureAwait(false),
+            await ReadInt32OrNullAsync(reader, 11, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 12, cancellationToken).ConfigureAwait(false),
+            await ReadInt32OrNullAsync(reader, 13, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 14, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 15, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 16, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 17, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 18, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 19, cancellationToken).ConfigureAwait(false),
+            await ReadStringOrNullAsync(reader, 20, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Skill names for a project, ordered — feeds <c>skills</c>/<c>categorySlug</c>.</summary>

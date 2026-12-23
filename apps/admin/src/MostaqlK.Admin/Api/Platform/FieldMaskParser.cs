@@ -25,7 +25,7 @@ public static class FieldMaskParser
     /// <summary>Collects every <c>fieldMask</c> value from the query (repeatable parameter).</summary>
     public static IReadOnlyList<string> ReadMasks(HttpRequest request) =>
         request.Query.TryGetValue("fieldMask", out var values)
-            ? values.Where(v => !string.IsNullOrWhiteSpace(v)).ToArray()
+            ? values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!).ToArray()
             : [];
 
     /// <summary>
@@ -70,7 +70,7 @@ public static class FieldMaskParser
                     continue;
                 }
 
-                if (part == "*")
+                if (string.Equals(part, "*", StringComparison.Ordinal))
                 {
                     sawWildcard = true;
                     continue;
@@ -132,7 +132,8 @@ public static class FieldMaskParser
         effective.AddRange(additions);
         foreach (var removal in removals)
         {
-            effective.RemoveAll(p => p == removal || p.StartsWith(removal + ".", StringComparison.Ordinal));
+            effective.RemoveAll(p => string.Equals(p, removal, StringComparison.Ordinal)
+                || p.StartsWith(removal + ".", StringComparison.Ordinal));
         }
 
         mask = FieldMask.FromPaths(effective.Distinct(StringComparer.Ordinal));

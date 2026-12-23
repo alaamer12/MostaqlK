@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `API-CONTRACT.md` corrected to the shipped semantics — fixed one-minute rate-limit window,
   24-hour idempotency expiry with status+body replay, `labels.en` mirroring `ar` until English
   category captions ship, and feed rows documented as immutable first-enrichment snapshots.
+- Analyzer-warning burn-down (repo-wide sweep to zero): Platform API stores now use
+  `IsDBNullAsync`/`ExecuteReaderAsync` throughout (`PlatformFeedStore` row mapping
+  deduplicated into one reader), the provisioning CLI writes via `Console.*.WriteLineAsync`,
+  and string comparisons use ordinal `string.Equals`. No behavior or contract change.
 
 ### Fixed (1.0.12)
 

@@ -24,7 +24,7 @@ public static class TelegramErrors
 
     /// <summary>True when <paramref name="error"/> is the TG-003 blocked-bot outcome.</summary>
     public static bool IsBlocked(DomainError? error) =>
-        error?.Code.Value == CodeBlocked;
+        string.Equals(error?.Code.Value, CodeBlocked, StringComparison.Ordinal);
 
     private static DomainError Make(string code, string message, string fix) =>
         new(

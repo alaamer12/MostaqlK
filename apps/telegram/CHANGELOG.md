@@ -68,6 +68,13 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 - `AnswerCallbackAsync` is labeled `ErrorOutcome.Ignored` (it is a deliberate cosmetic swallow)
   and `OperationCanceledException` is no longer converted into a TG-004 failure on send/edit.
 
+### Changed (analyzer burn-down)
+
+- Repo-wide warning sweep to zero: SQLite stores use `BeginTransactionAsync`/`CommitAsync`/
+  `IsDBNullAsync`, dynamic table/column SQL is replaced by literal statements at call sites,
+  `DateTimeOffset.TryParse` is invariant-culture, `MapFailureAsync` is synchronous, and dead
+  formatter parameters (`copy`/`languageTag`/`label`) are removed. No behavior change.
+
 ## [0.1.0] — 2026-12-23
 
 ### Added

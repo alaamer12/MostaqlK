@@ -23,10 +23,10 @@ public sealed class CategoriesApiModule(SourceRegistry sources) : IPlatformApiMo
     /// <inheritdoc />
     public void MapEndpoints(RouteGroupBuilder group)
     {
-        group.MapGet(V1ApiRoutes.Categories, ListCategoriesAsync).WithName("ListCategories");
+        group.MapGet(V1ApiRoutes.Categories, (Delegate)ListCategoriesAsync).WithName("ListCategories");
     }
 
-    private async Task<IResult> ListCategoriesAsync(HttpContext http, CancellationToken cancellationToken)
+    private async Task<IResult> ListCategoriesAsync(HttpContext http)
     {
         if (!PlatformApiModuleSupport.HasScope(http, ApiConsumerScopes.SourcesRead))
         {

@@ -26,7 +26,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         }
 
         using var connection = factory.CreateConnection();
-        using var transaction = connection.BeginTransaction();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
         foreach (var project in projects)
         {
             var sourceWire = project.SourceId.ToString();
@@ -88,7 +88,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             }
         }
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken);
     }
 
     // ---------------- delivery ledger ----------------
@@ -98,7 +98,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         using var connection = factory.CreateConnection();
         var subscribers = await ListActiveSubscribersAsync(connection, cancellationToken);
         var enqueued = 0;
-        using var transaction = connection.BeginTransaction();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
 
         foreach (var subscriber in subscribers)
         {
@@ -121,7 +121,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             enqueued += await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        transaction.Commit();
+        await transaction.CommitAsync(cancellationToken);
         return enqueued;
     }
 
@@ -248,7 +248,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
 
     // ---------------- internals ----------------
 
-    private async Task<CachedProject?> GetCachedProjectAsync(
+    private static async Task<CachedProject?> GetCachedProjectAsync(
         SqliteConnection connection, string sourceWire, string siteProjectId, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
@@ -288,22 +288,41 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             return null;
         }
 
+        var description = await ReadStringOrNullAsync(reader, 1, cancellationToken);
+        var categorySlug = await ReadStringOrNullAsync(reader, 2, cancellationToken);
+        var budgetText = await ReadStringOrNullAsync(reader, 3, cancellationToken);
+        var budgetMin = await ReadStringOrNullAsync(reader, 4, cancellationToken);
+        var budgetMax = await ReadStringOrNullAsync(reader, 5, cancellationToken);
+        var currencyIso = await ReadStringOrNullAsync(reader, 6, cancellationToken);
+        var proposalCount = await ReadInt64OrNullAsync(reader, 7, cancellationToken);
+        var durationText = await ReadStringOrNullAsync(reader, 8, cancellationToken);
+        var ownerRating = await ReadStringOrNullAsync(reader, 9, cancellationToken);
+        var publishedAtUtc = await ReadStringOrNullAsync(reader, 11, cancellationToken);
+
         return new CachedProject(
             sourceId, siteProjectId,
             reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetString(2),
-            reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.IsDBNull(5) ? null : reader.GetString(5),
-            reader.IsDBNull(6) ? null : reader.GetString(6),
-            reader.IsDBNull(7) ? null : reader.GetInt64(7),
-            reader.IsDBNull(8) ? null : reader.GetString(8),
-            reader.IsDBNull(9) ? null : reader.GetString(9),
+            description,
+            categorySlug,
+            budgetText,
+            budgetMin,
+            budgetMax,
+            currencyIso,
+            proposalCount,
+            durationText,
+            ownerRating,
             url,
-            reader.IsDBNull(11) ? null : reader.GetString(11),
+            publishedAtUtc,
             skills);
     }
+
+    private static async Task<string?> ReadStringOrNullAsync(
+        SqliteDataReader reader, int ordinal, CancellationToken cancellationToken) =>
+        await reader.IsDBNullAsync(ordinal, cancellationToken) ? null : reader.GetString(ordinal);
+
+    private static async Task<long?> ReadInt64OrNullAsync(
+        SqliteDataReader reader, int ordinal, CancellationToken cancellationToken) =>
+        await reader.IsDBNullAsync(ordinal, cancellationToken) ? null : reader.GetInt64(ordinal);
 
     private static async Task<LanguageTag?> LoadSubscriberLanguageAsync(
         SqliteConnection connection, long chatId, CancellationToken cancellationToken)
@@ -325,7 +344,11 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             """;
         command.Parameters.AddWithValue("$chat", chatId);
         var value = await command.ExecuteScalarAsync(cancellationToken) as string;
-        return value is not null && DateTimeOffset.TryParse(value, out var parsed) ? parsed : null;
+        return value is not null
+            && DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : null;
     }
 
     private static async Task<IReadOnlyList<SubscriberSnapshot>> ListActiveSubscribersAsync(
@@ -371,7 +394,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         }
 
         var sources = await SqliteSubscriberRepository.ReadSourceSetAsync(connection, chatId, cancellationToken);
-        var categories = await ReadPrefSetAsync(connection, "telegram_subscriber_categories", "category_slug", chatId, cancellationToken);
+        var categories = await ReadCategorySetAsync(connection, chatId, cancellationToken);
         return new SubscriberSnapshot(
             TelegramChatId.From(PlainLong.From(chatId)), reader.GetString(0),
             SqliteSubscriberRepository.LanguageTagFromStorage(reader.GetString(1)),
@@ -380,11 +403,12 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             sources, categories, reader.GetInt64(4));
     }
 
-    private static async Task<HashSet<string>> ReadPrefSetAsync(
-        SqliteConnection connection, string table, string column, long chatId, CancellationToken cancellationToken)
+    private static async Task<HashSet<string>> ReadCategorySetAsync(
+        SqliteConnection connection, long chatId, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT {column} FROM {table} WHERE chat_id = $chatId;";
+        command.CommandText =
+            "SELECT category_slug FROM telegram_subscriber_categories WHERE chat_id = $chatId;";
         command.Parameters.AddWithValue("$chatId", chatId);
         var set = new HashSet<string>(StringComparer.Ordinal);
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
