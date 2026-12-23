@@ -8,7 +8,7 @@ the binding spec is [`../../../features/telegram-bot.md`](../../../features/tele
 
 | Layer | Contents | Rules |
 |---|---|---|
-| `Core/` | `OnboardingStateMachine`, `ProjectMatchPolicy`, `DeliverySchedulerPolicy`, `TelegramMessageFormatter` + `TelegramMessageProfile`, `SentenceExcerptExtractor`, `TelegramHtmlEscaper`, `TelegramErrors` (TG-001..010), `SubscriberStateCodec`, `TelegramLanguages`, `TelegramBotCommands` + `Catalog`, `TelegramCallbackCodec` + `BotCallback`, `SubscriberModels` (`BotInput`/`BotAction`/`BotCallback` typed boundary), `ITelegramCopyPack` + `BuiltInTelegramCopyPacks` | Ring 1: zero I/O, zero NuGet beyond `MostaqlK.Types`/`Foundation`; no `Telegram.Bot` types; all user-visible strings via copy packs; switches on closed enums only — `tg:*` literals confined to `TelegramCallbackCodec`, `"/cmd"` literals confined to `TelegramBotCommands` (`TelegramWireFormatGate`) |
+| `Core/` | `OnboardingStateMachine`, `ProjectMatchPolicy`, `DeliverySchedulerPolicy`, `TelegramMessageFormatter` + `TelegramMessageProfile`, `SentenceExcerptExtractor`, `TelegramHtmlEscaper`, `TelegramErrors` (TG-001..011), `SubscriberStateCodec`, `TelegramLanguages`, `TelegramBotCommands` + `Catalog`, `TelegramCallbackCodec` + `BotCallback`, `SubscriberModels` (`BotInput`/`BotAction`/`BotCallback` typed boundary), `ITelegramCopyPack` + `BuiltInTelegramCopyPacks` | Ring 1: zero I/O, zero NuGet beyond `MostaqlK.Types`/`Foundation`; no `Telegram.Bot` types; all user-visible strings via copy packs; switches on closed enums only — `tg:*` literals confined to `TelegramCallbackCodec`, `"/cmd"` literals confined to `TelegramBotCommands` (`TelegramWireFormatGate`) |
 | `Ports/` | `ITelegramTransport` (send/edit/answer-callback/`SetMyCommandsAsync`/long-poll), `IPlatformApiClient`, `ISubscriberRepository`, `ICachedProjectRepository`, `IDeliveryLedgerRepository`, `IFeedCursorRepository`, `IFieldSupportResolver` | Contracts only; branded ids (`TelegramChatId`, `SourceId`, `LanguageTag`, `CanonicalProjectUrl`) |
 | `Application/` | `BotCommandService` (parse-once → typed `BotInput`, lazy catalog fetch, edit-in-place execution), `FeedSyncService`, `DeliveryWorkerService`, `CapabilityFieldSupportResolver`, `CommandMenuRegistrar` (`setMyCommands` per language scope) | Orchestrates ports; `/ff` chokepoints (`telegram.new_signups`, `telegram.bot_delivery`) |
 | `Configuration/` | `TelegramEnvironment` (single env seam: `MOSTAQLK_ENV` + `MOSTAQLK_TG_*`, `.env` via DotNetEnv, boot validation), `TelegramOptions` | Env access confined here (`TelegramEnvSeamGate`) |
@@ -31,5 +31,5 @@ feed cursors. UTC ISO-8601 `"O"`; enum↔TEXT single-origin in `SubscriberStateC
 ## Failure model
 
 Expected failures return `TelegramTransportResult<T>` / `PlatformApiResult<T>` records wrapping
-`DomainError` (`TelegramErrors` factories, `TG-001..010` codes as `Code*` constants) — bespoke
+`DomainError` (`TelegramErrors` factories, `TG-001..011` codes as `Code*` constants) — bespoke
 records because `Result<T>` cannot carry `RetryAfterSeconds`. Startup config/schema faults throw.

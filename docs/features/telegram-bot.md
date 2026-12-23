@@ -158,6 +158,7 @@ Env overrides follow `MOSTAQLK_FF_<KEY>` convention; settings key `ff_<key>`.
 | `TG-008` | Signups paused (`telegram.new_signups` OFF) | user-facing notice |
 | `TG-009` | SQLite busy/write error | `DbWriteContext` retry then `Result` error |
 | `TG-010` | Unrecognized command | localized reply |
+| `TG-011` | Telegram Bot API transport transient (timeout/network/non-API exception) | retriable per matrix |
 
 Transport seams return bespoke records — `TelegramTransportResult<T>` (send/edit) and
 `PlatformApiResult<T>` (feed/sources/categories) — because `Result<T>` cannot carry

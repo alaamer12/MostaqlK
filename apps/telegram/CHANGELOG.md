@@ -77,6 +77,14 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 
 ### Fixed
 
+- Delivery claim lease: `ClaimDueAsync` stamped claimed rows `status='pending'` with
+  `next_retry_at_utc` untouched while the due-check ignored `next_retry` for pending
+  rows — every 1s dispatch cycle re-claimed rows still being sent, producing duplicate
+  alerts and inflated `attempt_count`. Claims now lease the row for
+  `DeliverySchedulerPolicy.ClaimLease` (2 min); outcome writers overwrite it, and a
+  mid-batch crash self-heals on lease expiry.
+- Telegram transport failures (timeout/network/non-API exceptions) now map to the new
+  `TG-011` code instead of `TG-004` ("Platform API unavailable" — wrong surface).
 - `TelegramBotAdapter.GetUpdatesAsync` no longer swallows transport failures into an empty
   batch — errors propagate to `TelegramPollingService`, which logs and retries. Previously a
   revoked token or network outage polled silently forever with no diagnostics.

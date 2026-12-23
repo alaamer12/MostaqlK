@@ -4,7 +4,7 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>
-/// Single-origin Telegram bot error codes (TG-001..TG-010, contract §6.2). Every expected
+/// Single-origin Telegram bot error codes (TG-001..TG-011, contract §6.2). Every expected
 /// failure returns a <see cref="DomainError"/> through these factories — never thrown,
 /// never stringly-typed. Throw contract reserved for startup config and schema faults.
 /// </summary>
@@ -21,6 +21,7 @@ public static class TelegramErrors
     public const string CodeSignupsPaused = "TG-008";
     public const string CodeStoreBusy = "TG-009";
     public const string CodeUnknownInput = "TG-010";
+    public const string CodeTransportTransient = "TG-011";
 
     /// <summary>True when <paramref name="error"/> is the TG-003 blocked-bot outcome.</summary>
     public static bool IsBlocked(DomainError? error) =>
@@ -76,4 +77,8 @@ public static class TelegramErrors
     /// <summary>TG-010 — unrecognized command or input shape.</summary>
     public static DomainError UnknownInput() =>
         Make(CodeUnknownInput, "The input was not recognized.", "Show the help text.");
+
+    /// <summary>TG-011 — Telegram Bot API transport failure (timeout, network, non-API exception).</summary>
+    public static DomainError TransportTransient() =>
+        Make(CodeTransportTransient, "The Telegram Bot API is temporarily unavailable.", "Retry with backoff.");
 }

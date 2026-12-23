@@ -21,7 +21,7 @@ Location: `apps/telegram/` (4-circle Clean Architecture: `Core/` → `Ports/` �
 | `TelegramMessageFormatter` + `TelegramMessageProfile` | pure core (`Core/`) | Bugfree profiles (`StandardCard`, `CompactAlert`, `DigestItem`), `/fc` degradation, ≤4096 UTF-16 balanced HTML | Implemented |
 | `TelegramHtmlEscaper` / `SentenceExcerptExtractor` | pure core helpers (`Core/`) | Single-origin HTML escape + BiDi isolate; total N-sentence excerpt extractor | Implemented |
 | `DeliverySchedulerPolicy` | pure core (`Core/`) | 30/s global, 1/s per-chat pacing, `Retry-After` seconds + `Jitter`, retry budget | Implemented |
-| `TelegramErrors` | pure core (`Core/`) | `TG-001..010` single-origin `DomainError` factories + `Code*` constants + `IsBlocked` | Implemented |
+| `TelegramErrors` | pure core (`Core/`) | `TG-001..011` single-origin `DomainError` factories + `Code*` constants + `IsBlocked` | Implemented |
 | `ITelegramCopyPack` + `BuiltInTelegramCopyPacks` | pure core (`Core/`) | OCP copy contract; `ar`/`en` packs, `LanguageTag.Parent` fallback resolution, per-subscriber resolution, `CommandDescription` for the `/` menu | Implemented |
 | `ITelegramTransport` | port (`Ports/`) | Bot-API seam: send/edit/answer-callback/`SetMyCommandsAsync`/long-poll `GetUpdatesAsync`; only `TelegramBotAdapter` imports `Telegram.Bot` | Implemented |
 | `IPlatformApiClient` | port (`Ports/`) | Typed Platform API v1 client (projects paging, sources, categories) → `PlatformApiResult<T>` | Implemented |

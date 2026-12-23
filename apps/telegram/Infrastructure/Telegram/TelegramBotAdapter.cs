@@ -187,7 +187,7 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
             }
         }
 
-        return new TelegramTransportResult<T>(false, default, TelegramErrors.PlatformApiTransient());
+        return new TelegramTransportResult<T>(false, default, TelegramErrors.TransportTransient());
     }
 
     private static int? RetryAfterSeconds(ApiRequestException api)
