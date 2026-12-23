@@ -1,4 +1,3 @@
-import type { ListResult } from "pocketbase";
 import type {
   AppReleasesResponse,
   ExperienceLevelsResponse,
@@ -18,7 +17,17 @@ import type {
 } from "../pocketbase/generated";
 
 export type DataClient = TypedPocketBase;
-export type { ListResult };
+
+// Vendor-neutral pagination shape owned by the domain layer. Structurally
+// identical to the PocketBase `ListResult<T>` returned by the repositories,
+// so adapter results assign without mapping.
+export interface ListResult<T> {
+  items: T[];
+  page: number;
+  perPage: number;
+  totalItems: number;
+  totalPages: number;
+}
 
 export type LessonRecord = LessonsResponse;
 export type LessonActivityRecord = LessonActivityResponse;

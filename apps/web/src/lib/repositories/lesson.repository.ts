@@ -1,4 +1,4 @@
-import type { ListResult } from "pocketbase";
+import type { ListResult } from "../domain/models";
 import type {
   ExperienceLevelsResponse,
   InterestTopicsResponse,
