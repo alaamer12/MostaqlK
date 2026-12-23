@@ -49,16 +49,20 @@ public sealed class PersistenceTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
+    private static TelegramChatId Chat(long id) => TelegramChatId.From(PlainLong.From(id));
+    private static SourceId Src(string wire) => SourceId.From(PlainString.From(wire));
+
     private static SubscriberSnapshot ActiveSubscriber(long chatId = 111) =>
-        new(chatId, "Test User", "ar", SubscriberState.Active, OnboardingStep.Complete,
-            new HashSet<string> { "mostaql" },
+        new(Chat(chatId), "Test User", LanguageTag.Arabic, SubscriberState.Active, OnboardingStep.Complete,
+            new HashSet<SourceId> { Src("mostaql") },
             new HashSet<string> { "design" },
             1);
 
     private static CachedProject Project(string siteProjectId = "42", string source = "mostaql") =>
-        new(source, siteProjectId, "Build an app", "We need a mobile app. It should be fast.",
+        new(Src(source), siteProjectId, "Build an app", "We need a mobile app. It should be fast.",
             "design", "$500", "100", "900", "USD", 5, "7 days", "4.8",
-            "https://mostaql.com/project/42", "2026-12-20T00:00:00Z", ["design", "flutter"]);
+            CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42-build-an-app")),
+            "2026-12-20T00:00:00Z", ["design", "flutter"]);
 
     [Fact]
     public async Task Subscriber_RoundTrips_Prefs()
@@ -66,18 +70,18 @@ public sealed class PersistenceTests : IAsyncLifetime
         var sub = ActiveSubscriber();
         await _subscribers.SaveAsync(sub, CancellationToken.None);
 
-        var loaded = await _subscribers.GetAsync(111, CancellationToken.None);
+        var loaded = await _subscribers.GetAsync(Chat(111), CancellationToken.None);
         Assert.NotNull(loaded);
         Assert.Equal(SubscriberState.Active, loaded.State);
-        Assert.Contains("mostaql", loaded.Sources);
+        Assert.Contains(Src("mostaql"), loaded.Sources);
         Assert.Contains("design", loaded.Categories);
-        Assert.Equal("ar", loaded.LanguageTag);
+        Assert.Equal(LanguageTag.Arabic, loaded.LanguageTag);
     }
 
     [Fact]
     public async Task Subscriber_Missing_ReturnsNull()
     {
-        Assert.Null(await _subscribers.GetAsync(999, CancellationToken.None));
+        Assert.Null(await _subscribers.GetAsync(Chat(999), CancellationToken.None));
     }
 
     [Fact]
@@ -89,15 +93,15 @@ public sealed class PersistenceTests : IAsyncLifetime
 
         var active = await _subscribers.ListActiveAsync(CancellationToken.None);
         Assert.Single(active);
-        Assert.Equal(1, active[0].ChatId);
+        Assert.Equal(1, active[0].ChatId.Primitive.Value);
     }
 
     [Fact]
     public async Task Subscriber_MarkBlocked_StopsMatching()
     {
         await _subscribers.SaveAsync(ActiveSubscriber(7), CancellationToken.None);
-        await _subscribers.MarkBlockedAsync(7, CancellationToken.None);
-        var loaded = await _subscribers.GetAsync(7, CancellationToken.None);
+        await _subscribers.MarkBlockedAsync(Chat(7), CancellationToken.None);
+        var loaded = await _subscribers.GetAsync(Chat(7), CancellationToken.None);
         Assert.Equal(SubscriberState.Blocked, loaded!.State);
     }
 
@@ -108,7 +112,7 @@ public sealed class PersistenceTests : IAsyncLifetime
         await _subscribers.SaveAsync(
             ActiveSubscriber(2) with
             {
-                Sources = new HashSet<string> { "nafezly" },
+                Sources = new HashSet<SourceId> { Src("nafezly") },
                 Categories = new HashSet<string> { "design" },
             },
             CancellationToken.None); // source mismatch
@@ -134,11 +138,12 @@ public sealed class PersistenceTests : IAsyncLifetime
 
         var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Single(claimed);
-        Assert.Equal(1, claimed[0].ChatId);
+        Assert.Equal(1, claimed[0].ChatId.Primitive.Value);
         Assert.Equal("Build an app", claimed[0].Project.Title);
-        Assert.Equal("ar", claimed[0].LanguageTag);
+        Assert.Equal(LanguageTag.Arabic, claimed[0].LanguageTag);
 
-        await _stores.MarkSentAsync(1, "mostaql", "42", 555, CancellationToken.None);
+        await _stores.MarkSentAsync(Chat(1), Src("mostaql"), "42",
+            TelegramMessageId.From(PlainInt.From(555)), CancellationToken.None);
 
         // Sent rows are no longer claimable.
         var second = await _stores.ClaimDueAsync(10, CancellationToken.None);
@@ -154,7 +159,7 @@ public sealed class PersistenceTests : IAsyncLifetime
         await _stores.ClaimDueAsync(10, CancellationToken.None);
 
         var past = DateTimeOffset.UtcNow.AddMinutes(-1);
-        await _stores.MarkRetryableAsync(1, "mostaql", "42", 1, past, "TG-004", CancellationToken.None);
+        await _stores.MarkRetryableAsync(Chat(1), Src("mostaql"), "42", 1, past, "TG-004", CancellationToken.None);
 
         var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Single(claimed);
@@ -169,7 +174,7 @@ public sealed class PersistenceTests : IAsyncLifetime
         await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
         await _stores.ClaimDueAsync(10, CancellationToken.None);
 
-        await _stores.MarkPermanentAsync(1, "mostaql", "42", 5, "TG-003", CancellationToken.None);
+        await _stores.MarkPermanentAsync(Chat(1), Src("mostaql"), "42", 5, "TG-003", CancellationToken.None);
         var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Empty(claimed);
     }
@@ -197,6 +202,6 @@ public sealed class PersistenceTests : IAsyncLifetime
         await _subscribers.SaveAsync(ActiveSubscriber(9), CancellationToken.None);
         await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
         var rows = await _stores.ClaimDueAsync(10, CancellationToken.None);
-        return rows.Single(r => r.ChatId == 9);
+        return rows.Single(r => r.ChatId.Primitive.Value == 9);
     }
 }

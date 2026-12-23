@@ -1,27 +1,33 @@
 using MostaqlK.Telegram.Core;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Tests;
 
 /// <summary>Ring 1: pure Core — zero I/O, deterministic.</summary>
 public sealed class CorePolicyTests
 {
-    private static readonly ITelegramCopyPack Copy = BuiltInTelegramCopyPacks.Resolve("en");
+    private static readonly ITelegramCopyPack Copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
+
+    private static TelegramChatId Chat(long id = 12345) => TelegramChatId.From(PlainLong.From(id));
+    private static TelegramCallbackData Cb(string wire) => TelegramCallbackData.From(PlainString.From(wire));
+    private static SourceId Src(string wire) => SourceId.From(PlainString.From(wire));
 
     private static SubscriberSnapshot Subscriber(
         SubscriberState state = SubscriberState.Active,
-        IReadOnlySet<string>? sources = null,
+        IReadOnlySet<SourceId>? sources = null,
         IReadOnlySet<string>? categories = null,
         OnboardingStep step = OnboardingStep.Complete) =>
-        new(12345, "Test", "en", state, step,
-            sources ?? new HashSet<string>(), categories ?? new HashSet<string>(), 1);
+        new(Chat(), "Test", LanguageTag.English, state, step,
+            sources ?? new HashSet<SourceId>(), categories ?? new HashSet<string>(StringComparer.Ordinal), 1);
 
     private static CachedProject Project(
         string source = "mostaql",
         string category = "design",
         IReadOnlyList<string>? skills = null) =>
-        new(source, "42", "Build me an app", "Desc", category,
+        new(Src(source), "42", "Build me an app", "Desc", category,
             "$100", "100", "500", "USD", 3, "3 days", "4.9",
-            "https://example.com/p/42", null, skills ?? ["design"]);
+            CanonicalProjectUrl.From(PlainString.From("https://example.com/project/42-build-me-an-app")), null, skills ?? ["design"]);
 
     // ---------- ProjectMatchPolicy ----------
 
@@ -34,7 +40,7 @@ public sealed class CorePolicyTests
     [Fact]
     public void Match_SourceFilter_ExcludesOtherSources()
     {
-        var sub = Subscriber(sources: new HashSet<string> { "mostaql" });
+        var sub = Subscriber(sources: new HashSet<SourceId> { Src("mostaql") });
         Assert.True(ProjectMatchPolicy.Matches(sub, Project(source: "mostaql")));
         Assert.False(ProjectMatchPolicy.Matches(sub, Project(source: "nafezly")));
     }
@@ -119,8 +125,8 @@ public sealed class CorePolicyTests
         var escaped = TelegramHtmlEscaper.Escape("<b>&\"");
         Assert.DoesNotContain("<b>", escaped);
         var isolated = TelegramHtmlEscaper.Isolate("text");
-        Assert.StartsWith("\u2068", isolated);
-        Assert.EndsWith("\u2069", isolated);
+        Assert.StartsWith("⁨", isolated);
+        Assert.EndsWith("⁩", isolated);
     }
 
     // ---------- TelegramMessageFormatter ----------
@@ -128,18 +134,18 @@ public sealed class CorePolicyTests
     [Fact]
     public void Format_WithinCap_AndBalanced()
     {
-        var html = TelegramMessageFormatter.Format(Project(), TelegramMessageProfile.StandardCard, Copy, "en");
+        var html = TelegramMessageFormatter.Format(Project(), TelegramMessageProfile.StandardCard, Copy, LanguageTag.English);
         Assert.True(html.Length <= TelegramMessageFormatter.MaxUtf16Units);
         Assert.Contains("<b>", html);
         Assert.Contains("</b>", html);
-        Assert.Contains("https://example.com/p/42", html);
+        Assert.Contains("https://example.com/project/42-build-me-an-app", html);
     }
 
     [Fact]
     public void Format_UnavailableField_OmitsLine()
     {
-        var support = new Dictionary<string, FieldSupport> { ["budget"] = FieldSupport.Unavailable };
-        var html = TelegramMessageFormatter.Format(Project(), TelegramMessageProfile.StandardCard, Copy, "en", support);
+        var support = new Dictionary<TelegramProjectField, FieldSupport> { [TelegramProjectField.Budget] = FieldSupport.Unavailable };
+        var html = TelegramMessageFormatter.Format(Project(), TelegramMessageProfile.StandardCard, Copy, LanguageTag.English, support);
         Assert.DoesNotContain("Budget", html);
         Assert.DoesNotContain("100 - 500", html);
     }
@@ -148,7 +154,7 @@ public sealed class CorePolicyTests
     public void Format_FullButAbsent_RendersPlaceholder()
     {
         var project = Project() with { BudgetText = null, BudgetMin = null, BudgetMax = null };
-        var html = TelegramMessageFormatter.Format(project, TelegramMessageProfile.StandardCard, Copy, "en");
+        var html = TelegramMessageFormatter.Format(project, TelegramMessageProfile.StandardCard, Copy, LanguageTag.English);
         Assert.Contains("Budget", html);
     }
 
@@ -156,7 +162,7 @@ public sealed class CorePolicyTests
     public void Format_HugeDescription_StillFits()
     {
         var project = Project() with { Description = new string('x', 20000) };
-        var html = TelegramMessageFormatter.Format(project, TelegramMessageProfile.StandardCard, Copy, "en");
+        var html = TelegramMessageFormatter.Format(project, TelegramMessageProfile.StandardCard, Copy, LanguageTag.English);
         Assert.True(html.Length <= TelegramMessageFormatter.MaxUtf16Units);
     }
 
@@ -164,7 +170,7 @@ public sealed class CorePolicyTests
     public void Format_EscapesTitle()
     {
         var project = Project() with { Title = "<script>alert(1)</script>" };
-        var html = TelegramMessageFormatter.Format(project, TelegramMessageProfile.StandardCard, Copy, "en");
+        var html = TelegramMessageFormatter.Format(project, TelegramMessageProfile.StandardCard, Copy, LanguageTag.English);
         Assert.DoesNotContain("<script>", html);
     }
 
@@ -175,8 +181,8 @@ public sealed class CorePolicyTests
     {
         var (next, actions) = OnboardingStateMachine.Reduce(
             Subscriber(state: SubscriberState.Blocked),
-            new BotInput(1, "/start", null, null),
-            Copy, ["mostaql", "nafezly"], ["design"]);
+            new BotInput(Chat(1), "/start", null, null),
+            Copy, [Src("mostaql"), Src("nafezly")], ["design"]);
         Assert.Equal(SubscriberState.Onboarding, next.State);
         Assert.Equal(OnboardingStep.Sources, next.OnboardingStep);
         Assert.Single(actions);
@@ -188,21 +194,21 @@ public sealed class CorePolicyTests
     {
         var sub = Subscriber(state: SubscriberState.Onboarding, step: OnboardingStep.Sources);
         var (s1, _) = OnboardingStateMachine.Reduce(
-            sub, new BotInput(1, null, "tg:src:mostaql", null), Copy, ["mostaql"], ["design"]);
-        Assert.Contains("mostaql", s1.Sources);
+            sub, new BotInput(Chat(1), null, Cb("tg:src:mostaql"), null), Copy, [Src("mostaql")], ["design"]);
+        Assert.Contains(Src("mostaql"), s1.Sources);
 
         var (s2, _) = OnboardingStateMachine.Reduce(
             s1 with { OnboardingStep = OnboardingStep.Sources },
-            new BotInput(1, null, "tg:next", null), Copy, ["mostaql"], ["design"]);
+            new BotInput(Chat(1), null, Cb("tg:next"), null), Copy, [Src("mostaql")], ["design"]);
         Assert.Equal(OnboardingStep.Categories, s2.OnboardingStep);
 
         var (s3, _) = OnboardingStateMachine.Reduce(
             s2 with { OnboardingStep = OnboardingStep.Categories },
-            new BotInput(1, null, "tg:next", null), Copy, ["mostaql"], ["design"]);
+            new BotInput(Chat(1), null, Cb("tg:next"), null), Copy, [Src("mostaql")], ["design"]);
         Assert.Equal(OnboardingStep.Confirm, s3.OnboardingStep);
 
         var (s4, _) = OnboardingStateMachine.Reduce(
-            s3, new BotInput(1, null, "tg:ok", null), Copy, ["mostaql"], ["design"]);
+            s3, new BotInput(Chat(1), null, Cb("tg:ok"), null), Copy, [Src("mostaql")], ["design"]);
         Assert.Equal(SubscriberState.Active, s4.State);
         Assert.Equal(OnboardingStep.Complete, s4.OnboardingStep);
     }
@@ -212,10 +218,10 @@ public sealed class CorePolicyTests
     {
         var active = Subscriber();
         var (paused, _) = OnboardingStateMachine.Reduce(
-            active, new BotInput(1, "/pause", null, null), Copy, [], []);
+            active, new BotInput(Chat(1), "/pause", null, null), Copy, [], []);
         Assert.Equal(SubscriberState.Paused, paused.State);
         var (resumed, _) = OnboardingStateMachine.Reduce(
-            paused, new BotInput(1, "/resume", null, null), Copy, [], []);
+            paused, new BotInput(Chat(1), "/resume", null, null), Copy, [], []);
         Assert.Equal(SubscriberState.Active, resumed.State);
     }
 
@@ -223,7 +229,7 @@ public sealed class CorePolicyTests
     public void UnknownCommand_ReturnsHelpAction()
     {
         var (_, actions) = OnboardingStateMachine.Reduce(
-            Subscriber(), new BotInput(1, "/bogus", null, null), Copy, [], []);
+            Subscriber(), new BotInput(Chat(1), "/bogus", null, null), Copy, [], []);
         Assert.Single(actions);
         Assert.Equal(BotActionKind.SendMessage, actions[0].Kind);
     }

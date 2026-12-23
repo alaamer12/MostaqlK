@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>Lifecycle state of a Telegram subscriber (mirrors telegram_subscribers.state).</summary>
@@ -21,22 +23,24 @@ public enum OnboardingStep
 /// <summary>
 /// Pure snapshot of a subscriber's persisted preferences — the only state the Core ever sees.
 /// Sources/categories empty means "all" per <see cref="ProjectMatchPolicy"/>.
+/// Identity fields are branded: <see cref="TelegramChatId"/>, <see cref="LanguageTag"/>,
+/// <see cref="SourceId"/> — raw primitives never cross the Core boundary.
 /// </summary>
 public sealed record SubscriberSnapshot(
-    long ChatId,
+    TelegramChatId ChatId,
     string DisplayName,
-    string LanguageTag,
+    LanguageTag LanguageTag,
     SubscriberState State,
     OnboardingStep OnboardingStep,
-    IReadOnlySet<string> Sources,
+    IReadOnlySet<SourceId> Sources,
     IReadOnlySet<string> Categories,
     long RowVersion);
 
 /// <summary>A normalized bot input: either a slash command or an inline-callback payload.</summary>
 public sealed record BotInput(
-    long ChatId,
+    TelegramChatId ChatId,
     string? Command,
-    string? CallbackData,
+    TelegramCallbackData? CallbackData,
     string? Text);
 
 /// <summary>What the bot should do next — the state machine emits these, hosts render them.</summary>
@@ -49,17 +53,18 @@ public enum BotActionKind
 
 /// <summary>
 /// A single outbound bot action. <see cref="Keyboard"/> carries inline-button rows as
-/// (label, callbackData) pairs — the transport maps them to Telegram markup.
+/// (label, callbackData) pairs — callback payloads are <see cref="TelegramCallbackData"/>
+/// so the 64-byte wire cap is enforced at construction, never at send time.
 /// </summary>
 public sealed record BotAction(
     BotActionKind Kind,
     string Text,
-    IReadOnlyList<IReadOnlyList<(string Label, string CallbackData)>>? Keyboard = null,
-    long? ReplyToMessageId = null);
+    IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? Keyboard = null,
+    TelegramMessageId? ReplyToMessageId = null);
 
 /// <summary>Cached project facts (telegram_cached_projects row) — the match/format input.</summary>
 public sealed record CachedProject(
-    string SourceId,
+    SourceId SourceId,
     string SiteProjectId,
     string Title,
     string? Description,
@@ -71,7 +76,7 @@ public sealed record CachedProject(
     long? ProposalCount,
     string? DurationText,
     string? OwnerRating,
-    string Url,
+    CanonicalProjectUrl Url,
     string? PublishedAtUtc,
     IReadOnlyList<string> Skills);
 

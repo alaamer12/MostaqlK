@@ -48,11 +48,15 @@ cursor save commit in one transaction; `INSERT OR IGNORE` dedup makes restarts r
 
 ### D4 — `apps/telegram` topology placement
 
-New runnable host under `apps/` (same tier as `admin`): `net10.0` exe, references only
+New runnable host under `apps/` (same tier as `admin`): `net10.0` exe, references
 `MostaqlK.Types`, `MostaqlK.Foundation`, `MostaqlK.Capabilities`, `MostaqlK.Runtime` (DB-write
-infrastructure only). `sources/` registration is DI-only in `Program.cs`. Prohibited: references
-to `apps/admin`, `apps/desktop`, `apps/mobile`, `packages/MostaqlK.Maui.Shared`. Registered in
-`MostaqlK.slnx`, `apps/admin/MostaqlK.Web.slnx`, and `TopologyBoundaryGate` expectations.
+infrastructure only) **plus `sources/MostaqlK.Sources.{Mostaql,Nafezly}`** — required so
+`/fc` field degradation evaluates the real per-source `CapabilityManifest`s via
+`CapabilityEvaluator` instead of duplicating capability declarations (single-origin rule;
+admin already consumes the same descriptor assemblies). `sources/` registration is DI-only
+in `Program.cs`. Prohibited: references to `apps/admin`, `apps/desktop`, `apps/mobile`,
+`packages/MostaqlK.Maui.Shared`. Registered in `MostaqlK.slnx`,
+`apps/admin/MostaqlK.Web.slnx`, and `TopologyBoundaryGate` expectations.
 
 ### D5 — `Telegram.Bot` behind a hard import wall
 

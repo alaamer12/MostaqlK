@@ -183,7 +183,9 @@ internal static class TopologyBoundaryGate
         }
 
         // Check 9: apps/desktop, apps/mobile, apps/admin, and apps/telegram never reference each
-        // other or the MAUI clients (no cross-app refs). Telegram may consume shared tiers only.
+        // other or the MAUI clients (no cross-app refs). Like admin, telegram may consume the
+        // shared tiers plus sources/* descriptors for /fc capability evaluation — but never
+        // MostaqlK.Maui.Shared.
         string desktopCsproj = RepoPaths.DesktopPath(root, "MostaqlK.Desktop.csproj");
         string mobileCsproj = RepoPaths.MobilePath(root, "MostaqlK.Mobile.csproj");
         string adminCsproj = Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin", "MostaqlK.Admin.csproj");
@@ -276,7 +278,6 @@ internal static class TopologyBoundaryGate
             (List<string> projRefs, _) = ReadReferences(root, telegramCsproj);
             List<string> telegramForbidden = projRefs
                 .Where(r => r.StartsWith("apps/", StringComparison.OrdinalIgnoreCase)
-                    || r.StartsWith("sources/", StringComparison.OrdinalIgnoreCase)
                     || r.StartsWith($"{RepoPaths.MauiSharedRoot}/", StringComparison.OrdinalIgnoreCase))
                 .ToList();
             appViolations.AddRange(telegramForbidden.Select(r => $"{RepoPaths.TelegramRoot}/MostaqlK.Telegram.csproj -> {r}"));

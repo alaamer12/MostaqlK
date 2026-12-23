@@ -13,7 +13,21 @@ public enum TelegramMessageProfile
     DigestItem,
 }
 
-/// <summary>Per-field /fc support level — computed by the caller via CapabilityEvaluator.</summary>
+/// <summary>
+/// /fc-gated card fields — the single vocabulary shared by the formatter, the
+/// capability resolver, and tests. Each member maps to one
+/// <c>CapabilityCatalog</c> id in <c>TelegramFieldCapabilities</c> (Application).
+/// </summary>
+public enum TelegramProjectField
+{
+    Budget,
+    ProposalCount,
+    Duration,
+    Skills,
+    OwnerRating,
+}
+
+/// <summary>Per-field /fc support level — computed via <c>CapabilityEvaluator</c>.</summary>
 public enum FieldSupport
 {
     /// <summary>Render the value; a listing omission renders the Bugfree "—" placeholder.</summary>

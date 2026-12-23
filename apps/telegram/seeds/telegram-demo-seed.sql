@@ -23,17 +23,17 @@ VALUES
     ('mostaql', '9001', 'تصميم تطبيق توصيل طعام',
      'نحتاج مصمم UI/UX لتطبيق توصيل طعام. يتضمن شاشات رئيسية وملف مستخدم وتتبع طلب.',
      'design', '500 - 1500 SAR', '500', '1500', 'SAR', 12, '10 أيام', '4.9',
-     'https://mostaql.com/project/9001', '2026-12-22T10:00:00.0000000+00:00',
+     'https://mostaql.com/project/9001-ecommerce-dashboard', '2026-12-22T10:00:00.0000000+00:00',
      '2026-12-22T12:00:00.0000000+00:00'),
     ('mostaql', '9002', 'Landing page for a SaaS product',
      'We need a conversion-focused landing page. English copy provided. Responsive design required.',
      'design', '$800', '800', '800', 'USD', 7, '5 days', '4.7',
-     'https://mostaql.com/project/9002', '2026-12-22T11:00:00.0000000+00:00',
+     'https://mostaql.com/project/9002-mobile-app-ui', '2026-12-22T11:00:00.0000000+00:00',
      '2026-12-22T12:00:00.0000000+00:00'),
     ('mostaql', '9003', 'شعار وهوية بصرية لمطعم',
      'مطلوب شعار وهوية بصرية كاملة لمطعم جديد. Deliverables include logo, menu, and social templates.',
      'design', '300 - 900 SAR', '300', '900', 'SAR', 20, '14 يوم', '4.5',
-     'https://mostaql.com/project/9003', '2026-12-22T12:00:00.0000000+00:00',
+     'https://mostaql.com/project/9003-api-integration', '2026-12-22T12:00:00.0000000+00:00',
      '2026-12-22T13:00:00.0000000+00:00');
 
 INSERT OR IGNORE INTO telegram_cached_project_skills (source_id, site_project_id, skill_name) VALUES

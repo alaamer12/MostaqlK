@@ -4,6 +4,8 @@ using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Infrastructure.Persistence;
 using MostaqlK.Telegram.Ports;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Tests;
 
@@ -34,11 +36,10 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         _transport = new FakeTransport();
         _api = new FakePlatformApi();
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
-        var copy = BuiltInTelegramCopyPacks.Resolve("en");
 
-        _commands = new BotCommandService(subscribers, _api, _transport, copy);
+        _commands = new BotCommandService(subscribers, _api, _transport);
         _sync = new FeedSyncService(_api, stores, stores, stores, options);
-        _worker = new DeliveryWorkerService(stores, _transport, options);
+        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options);
         return ValueTask.CompletedTask;
     }
 
@@ -59,35 +60,39 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
+    private static TelegramChatId Chat(long id) => TelegramChatId.From(PlainLong.From(id));
+    private static TelegramMessageId MsgId(int id) => TelegramMessageId.From(PlainInt.From(id));
+    private static TelegramCallbackData Cb(string wire) => TelegramCallbackData.From(PlainString.From(wire));
+
     [Fact]
     public async Task FullFlow_Onboard_Sync_Deliver()
     {
-        const long chatId = 555;
+        var chatId = Chat(555);
 
         // /start → source picker
         await _commands.HandleUpdateAsync(
-            new TelegramUpdate(1, chatId, "Alice", "/start", null, "/start", null, 100),
+            new TelegramUpdate(1, chatId, "Alice", "/start", null, "/start", null, MsgId(100)),
             CancellationToken.None);
         Assert.Single(_transport.Sent);
         Assert.NotNull(_transport.Sent[0].Keyboard);
 
         // Toggle mostaql source, advance to categories, skip categories, confirm.
         await _commands.HandleUpdateAsync(
-            new TelegramUpdate(2, chatId, "Alice", null, "tg:src:mostaql", null, null, 101),
+            new TelegramUpdate(2, chatId, "Alice", null, Cb("tg:src:mostaql"), null, null, MsgId(101)),
             CancellationToken.None);
         await _commands.HandleUpdateAsync(
-            new TelegramUpdate(3, chatId, "Alice", null, "tg:next", null, null, 102),
+            new TelegramUpdate(3, chatId, "Alice", null, Cb("tg:next"), null, null, MsgId(102)),
             CancellationToken.None);
         await _commands.HandleUpdateAsync(
-            new TelegramUpdate(4, chatId, "Alice", null, "tg:next", null, null, 103),
+            new TelegramUpdate(4, chatId, "Alice", null, Cb("tg:next"), null, null, MsgId(103)),
             CancellationToken.None);
         await _commands.HandleUpdateAsync(
-            new TelegramUpdate(5, chatId, "Alice", null, "tg:ok", null, null, 104),
+            new TelegramUpdate(5, chatId, "Alice", null, Cb("tg:ok"), null, null, MsgId(104)),
             CancellationToken.None);
 
         var sub = await new SqliteSubscriberRepository(_factory).GetAsync(chatId, CancellationToken.None);
         Assert.Equal(SubscriberState.Active, sub!.State);
-        Assert.Contains("mostaql", sub.Sources);
+        Assert.Contains(SourceId.Mostaql, sub.Sources);
 
         // Feed sync: one page, one project, empty next token.
         _api.Projects.Add(Project());
@@ -99,7 +104,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         Assert.Equal(1, sent);
         var alert = _transport.Sent.Last();
         Assert.Contains("Build an app", alert.Text);
-        Assert.Contains("https://mostaql.com/project/42", alert.Text);
+        Assert.Contains("https://mostaql.com/project/42-build-an-app", alert.Text);
 
         // Second dispatch: nothing left.
         Assert.Equal(0, await _worker.DispatchDueAsync(CancellationToken.None));
@@ -108,18 +113,18 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     [Fact]
     public async Task Delivery_RateLimit_SchedulesRetry()
     {
-        const long chatId = 777;
+        var chatId = Chat(777);
         var subscribers = new SqliteSubscriberRepository(_factory);
         var stores = new SqliteBotStores(_factory);
         await subscribers.SaveAsync(
-            new SubscriberSnapshot(chatId, "Bob", "en", SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<string>(), new HashSet<string>(), 1),
+            new SubscriberSnapshot(chatId, "Bob", LanguageTag.English, SubscriberState.Active,
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(), 1),
             CancellationToken.None);
         await stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         await stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
 
-        _transport.NextResult = new TelegramTransportResult<long>(
-            false, 0, TelegramErrors.TelegramRateLimited(), RetryAfterSeconds: 30);
+        _transport.NextResult = new TelegramTransportResult<TelegramMessageId>(
+            false, default, TelegramErrors.TelegramRateLimited(), RetryAfterSeconds: 30);
 
         var sent = await _worker.DispatchDueAsync(CancellationToken.None);
         Assert.Equal(0, sent);
@@ -130,18 +135,26 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     }
 
     private static CachedProject Project() =>
-        new("mostaql", "42", "Build an app", "We need a mobile app.",
+        new(SourceId.Mostaql, "42", "Build an app", "We need a mobile app.",
             "design", "$500", "100", "900", "USD", 5, "7 days", "4.8",
-            "https://mostaql.com/project/42", "2026-12-20T00:00:00Z", ["design"]);
+            CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42-build-an-app")),
+            "2026-12-20T00:00:00Z", ["design"]);
+
+    private sealed class FakeFieldSupport : IFieldSupportResolver
+    {
+        public IReadOnlyDictionary<TelegramProjectField, FieldSupport> ForSource(SourceId sourceId) =>
+            Enum.GetValues<TelegramProjectField>().ToDictionary(f => f, _ => FieldSupport.Full);
+    }
 
     private sealed class FakeTransport : ITelegramTransport
     {
-        public List<(long ChatId, string Text, object? Keyboard)> Sent { get; } = [];
-        public TelegramTransportResult<long> NextResult { get; set; } = new(true, 1, null);
+        public List<(TelegramChatId ChatId, string Text, object? Keyboard)> Sent { get; } = [];
+        public TelegramTransportResult<TelegramMessageId> NextResult { get; set; } =
+            new(true, TelegramMessageId.From(PlainInt.From(1)), null);
 
-        public Task<TelegramTransportResult<long>> SendMessageAsync(
-            long chatId, string htmlText,
-            IReadOnlyList<IReadOnlyList<(string Label, string CallbackData)>>? keyboard,
+        public Task<TelegramTransportResult<TelegramMessageId>> SendMessageAsync(
+            TelegramChatId chatId, string htmlText,
+            IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? keyboard,
             CancellationToken cancellationToken)
         {
             if (NextResult.Success)
@@ -153,8 +166,8 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         }
 
         public Task<TelegramTransportResult<bool>> EditMessageAsync(
-            long chatId, long messageId, string htmlText,
-            IReadOnlyList<IReadOnlyList<(string Label, string CallbackData)>>? keyboard,
+            TelegramChatId chatId, TelegramMessageId messageId, string htmlText,
+            IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? keyboard,
             CancellationToken cancellationToken) =>
             Task.FromResult(new TelegramTransportResult<bool>(true, true, null));
 
@@ -177,7 +190,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
 
         public Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new PlatformApiResult<SourceList>(
-                true, new SourceList([new SourceDescriptorDto("mostaql", "Mostaql", "USD", "suffix")]), null));
+                true, new SourceList([new SourceDescriptorDto(SourceId.Mostaql, "Mostaql", "USD", "suffix")]), null));
 
         public Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new PlatformApiResult<CategoryList>(

@@ -24,29 +24,30 @@ public static class TelegramDatabase
 /// <summary>SQLite implementation of <see cref="ISubscriberRepository"/> over telegram.sv1.db.</summary>
 public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) : ISubscriberRepository
 {
-    public async Task<SubscriberSnapshot?> GetAsync(long chatId, CancellationToken cancellationToken)
+    public async Task<SubscriberSnapshot?> GetAsync(TelegramChatId chatId, CancellationToken cancellationToken)
     {
+        var chatKey = chatId.Primitive.Value;
         using var connection = factory.CreateConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT s.display_name, s.language_tag, s.state, s.onboarding_step, s.row_version
             FROM telegram_subscribers s WHERE s.chat_id = $chatId;
             """;
-        command.Parameters.AddWithValue("$chatId", chatId);
+        command.Parameters.AddWithValue("$chatId", chatKey);
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
         {
             return null;
         }
 
-        var sources = await ReadSetAsync(connection, "telegram_subscriber_sources", "source_id", chatId, cancellationToken);
-        var categories = await ReadSetAsync(connection, "telegram_subscriber_categories", "category_slug", chatId, cancellationToken);
+        var sources = await ReadSourceSetAsync(connection, chatKey, cancellationToken);
+        var categories = await ReadSetAsync(connection, "telegram_subscriber_categories", "category_slug", chatKey, cancellationToken);
         return new SubscriberSnapshot(
             chatId,
             reader.GetString(0),
-            reader.GetString(1),
-            ParseState(reader.GetString(2)),
-            ParseStep(reader.GetString(3)),
+            LanguageTagFromStorage(reader.GetString(1)),
+            SubscriberStateCodec.ParseState(reader.GetString(2)),
+            SubscriberStateCodec.ParseStep(reader.GetString(3)),
             sources,
             categories,
             reader.GetInt64(4));
@@ -54,6 +55,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
 
     public async Task SaveAsync(SubscriberSnapshot subscriber, CancellationToken cancellationToken)
     {
+        var chatKey = subscriber.ChatId.Primitive.Value;
         using var connection = factory.CreateConnection();
         using var transaction = connection.BeginTransaction();
 
@@ -68,20 +70,20 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
                     display_name = $name, language_tag = $lang, state = $state,
                     onboarding_step = $step, row_version = $version, updated_at_utc = $now;
                 """;
-            upsert.Parameters.AddWithValue("$chatId", subscriber.ChatId);
+            upsert.Parameters.AddWithValue("$chatId", chatKey);
             upsert.Parameters.AddWithValue("$name", subscriber.DisplayName);
-            upsert.Parameters.AddWithValue("$lang", subscriber.LanguageTag);
-            upsert.Parameters.AddWithValue("$state", subscriber.State.ToString().ToLowerInvariant());
-            upsert.Parameters.AddWithValue("$step", subscriber.OnboardingStep.ToString().ToLowerInvariant());
+            upsert.Parameters.AddWithValue("$lang", subscriber.LanguageTag.ToString());
+            upsert.Parameters.AddWithValue("$state", SubscriberStateCodec.ToStorage(subscriber.State));
+            upsert.Parameters.AddWithValue("$step", SubscriberStateCodec.ToStorage(subscriber.OnboardingStep));
             upsert.Parameters.AddWithValue("$version", subscriber.RowVersion);
             upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
             await upsert.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await ReplaceSetAsync(connection, transaction, "telegram_subscriber_sources", "source_id",
-            subscriber.ChatId, subscriber.Sources, cancellationToken);
+            chatKey, subscriber.Sources.Select(s => s.ToString()).ToArray(), cancellationToken);
         await ReplaceSetAsync(connection, transaction, "telegram_subscriber_categories", "category_slug",
-            subscriber.ChatId, subscriber.Categories, cancellationToken);
+            chatKey, subscriber.Categories.ToArray(), cancellationToken);
 
         transaction.Commit();
     }
@@ -103,7 +105,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         var result = new List<SubscriberSnapshot>(ids.Count);
         foreach (var id in ids)
         {
-            var snapshot = await GetAsync(id, cancellationToken);
+            var snapshot = await GetAsync(TelegramChatId.From(PlainLong.From(id)), cancellationToken);
             if (snapshot is not null)
             {
                 result.Add(snapshot);
@@ -113,7 +115,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         return result;
     }
 
-    public async Task MarkBlockedAsync(long chatId, CancellationToken cancellationToken)
+    public async Task MarkBlockedAsync(TelegramChatId chatId, CancellationToken cancellationToken)
     {
         using var connection = factory.CreateConnection();
         using var command = connection.CreateCommand();
@@ -121,9 +123,33 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             UPDATE telegram_subscribers SET state = 'blocked', updated_at_utc = $now
             WHERE chat_id = $chatId AND state <> 'blocked';
             """;
-        command.Parameters.AddWithValue("$chatId", chatId);
+        command.Parameters.AddWithValue("$chatId", chatId.Primitive.Value);
         command.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Stored language_tag → brand; corrupt rows degrade to the product default.</summary>
+    internal static LanguageTag LanguageTagFromStorage(string value) =>
+        TelegramLanguages.ParseSupported(value) ?? TelegramLanguages.NewSubscriberDefault;
+
+    /// <summary>Shared by <see cref="SqliteBotStores"/> — single-origin source_id set parsing.</summary>
+    internal static async Task<HashSet<SourceId>> ReadSourceSetAsync(
+        SqliteConnection connection, long chatId, CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT source_id FROM telegram_subscriber_sources WHERE chat_id = $chatId;";
+        command.Parameters.AddWithValue("$chatId", chatId);
+        var set = new HashSet<SourceId>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (SourceId.TryFrom(PlainString.From(reader.GetString(0)), out var id))
+            {
+                set.Add(id);
+            }
+        }
+
+        return set;
     }
 
     private static async Task<HashSet<string>> ReadSetAsync(
@@ -148,7 +174,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         string table,
         string column,
         long chatId,
-        IReadOnlySet<string> values,
+        IReadOnlyCollection<string> values,
         CancellationToken cancellationToken)
     {
         using (var delete = connection.CreateCommand())
@@ -169,20 +195,4 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
     }
-
-    private static SubscriberState ParseState(string value) => value switch
-    {
-        "active" => SubscriberState.Active,
-        "paused" => SubscriberState.Paused,
-        "blocked" => SubscriberState.Blocked,
-        _ => SubscriberState.Onboarding,
-    };
-
-    private static OnboardingStep ParseStep(string value) => value switch
-    {
-        "categories" => OnboardingStep.Categories,
-        "confirm" => OnboardingStep.Confirm,
-        "complete" => OnboardingStep.Complete,
-        _ => OnboardingStep.Sources,
-    };
 }

@@ -31,7 +31,6 @@ var options = new TelegramOptions
 };
 
 builder.Services.AddSingleton(options);
-builder.Services.AddSingleton<ITelegramCopyPack>(BuiltInTelegramCopyPacks.Resolve("ar"));
 
 // ---- persistence: telegram.sv1.db via the shared schema-module runner ----
 builder.Services.AddSingleton(_ => TelegramDatabase.CreateFactory(options.DataRoot));
@@ -66,6 +65,7 @@ builder.Services.AddSingleton<ITelegramTransport>(sp =>
 // ---- application + hosted loops ----
 builder.Services.AddSingleton<BotCommandService>();
 builder.Services.AddSingleton<FeedSyncService>();
+builder.Services.AddSingleton<IFieldSupportResolver, CapabilityFieldSupportResolver>();
 builder.Services.AddSingleton<DeliveryWorkerService>();
 builder.Services.AddHostedService<TelegramPollingService>();
 builder.Services.AddHostedService<FeedSyncBackgroundService>();

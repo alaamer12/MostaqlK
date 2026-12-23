@@ -5,6 +5,8 @@ using Telegram.Bot.Types.Enums;
 using Telegram.Bot.Types.ReplyMarkups;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Infrastructure.Telegram;
 
@@ -24,42 +26,43 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
-    public async Task<TelegramTransportResult<long>> SendMessageAsync(
-        long chatId,
+    public async Task<TelegramTransportResult<TelegramMessageId>> SendMessageAsync(
+        TelegramChatId chatId,
         string htmlText,
-        IReadOnlyList<IReadOnlyList<(string Label, string CallbackData)>>? keyboard,
+        IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? keyboard,
         CancellationToken cancellationToken)
     {
         try
         {
             var markup = ToMarkup(keyboard);
             var message = await _client.SendMessage(
-                chatId: chatId,
+                chatId: chatId.Primitive.Value,
                 text: htmlText,
                 parseMode: ParseMode.Html,
                 replyMarkup: markup,
                 cancellationToken: cancellationToken);
-            return new TelegramTransportResult<long>(true, message.MessageId, null);
+            return new TelegramTransportResult<TelegramMessageId>(
+                true, TelegramMessageId.From(PlainInt.From(message.MessageId)), null);
         }
         catch (Exception ex)
         {
-            return Failure<long>(ex);
+            return Failure<TelegramMessageId>(ex);
         }
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
     public async Task<TelegramTransportResult<bool>> EditMessageAsync(
-        long chatId,
-        long messageId,
+        TelegramChatId chatId,
+        TelegramMessageId messageId,
         string htmlText,
-        IReadOnlyList<IReadOnlyList<(string Label, string CallbackData)>>? keyboard,
+        IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? keyboard,
         CancellationToken cancellationToken)
     {
         try
         {
             await _client.EditMessageText(
-                chatId: chatId,
-                messageId: (int)messageId,
+                chatId: chatId.Primitive.Value,
+                messageId: messageId.Primitive.Value,
                 text: htmlText,
                 parseMode: ParseMode.Html,
                 replyMarkup: ToMarkup(keyboard),
@@ -106,9 +109,10 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
 
     private static TelegramUpdate MapUpdate(Update update)
     {
-        var chatId = update.Message?.Chat.Id
+        long? chatIdRaw = update.Message?.Chat.Id
             ?? update.CallbackQuery?.Message?.Chat.Id
             ?? update.CallbackQuery?.From.Id;
+        var chatId = chatIdRaw is { } raw && TelegramChatId.TryFrom(PlainLong.From(raw), out var cid) ? cid : (TelegramChatId?)null;
 
         var command = update.Message?.Text?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
         if (command is { Length: > 0 } && !command.StartsWith('/'))
@@ -116,19 +120,26 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
             command = null;
         }
 
+        var callbackWire = update.CallbackQuery?.Data;
+        var callbackData = callbackWire is not null
+            && TelegramCallbackData.TryFrom(PlainString.From(callbackWire), out var cd) ? cd : (TelegramCallbackData?)null;
+        var messageIdRaw = update.Message?.MessageId ?? update.CallbackQuery?.Message?.MessageId;
+        var messageId = messageIdRaw is { } mid
+            && TelegramMessageId.TryFrom(PlainInt.From(mid), out var midBrand) ? midBrand : (TelegramMessageId?)null;
+
         return new TelegramUpdate(
             UpdateId: update.Id,
             ChatId: chatId,
             DisplayName: update.Message?.From?.FirstName ?? update.CallbackQuery?.From.FirstName,
             Command: command,
-            CallbackData: update.CallbackQuery?.Data,
+            CallbackData: callbackData,
             Text: update.Message?.Text,
             CallbackQueryId: update.CallbackQuery?.Id,
-            MessageId: (long?)(update.Message?.MessageId ?? update.CallbackQuery?.Message?.MessageId));
+            MessageId: messageId);
     }
 
     private static InlineKeyboardMarkup? ToMarkup(
-        IReadOnlyList<IReadOnlyList<(string Label, string CallbackData)>>? keyboard)
+        IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? keyboard)
     {
         if (keyboard is null || keyboard.Count == 0)
         {
@@ -137,7 +148,7 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
 
         var rows = keyboard
             .Select(row => row
-                .Select(cell => (InlineKeyboardButton)InlineKeyboardButton.WithCallbackData(cell.Label, cell.CallbackData))
+                .Select(cell => (InlineKeyboardButton)InlineKeyboardButton.WithCallbackData(cell.Label, cell.CallbackData.ToString()))
                 .ToArray())
             .ToArray();
         return new InlineKeyboardMarkup(rows);

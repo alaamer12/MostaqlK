@@ -1,19 +1,20 @@
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Telegram.Application;
 
 /// <summary>
 /// Application service: turns one inbound <see cref="TelegramUpdate"/> into state-machine
 /// transitions + outbound <see cref="BotAction"/>s over <see cref="ITelegramTransport"/>.
-/// Loads/saves the subscriber snapshot; resolves catalog strings (sources/categories)
-/// through the Platform API client with graceful empty-list fallback when the API is down.
+/// Loads/saves the subscriber snapshot; resolves the copy pack per subscriber language
+/// and the catalog strings (sources/categories) through the Platform API client with
+/// graceful empty-list fallback when the API is down.
 /// </summary>
 public sealed class BotCommandService(
     ISubscriberRepository subscribers,
     IPlatformApiClient platformApi,
-    ITelegramTransport transport,
-    ITelegramCopyPack copyPack)
+    ITelegramTransport transport)
 {
     public async Task HandleUpdateAsync(TelegramUpdate update, CancellationToken cancellationToken)
     {
@@ -29,11 +30,12 @@ public sealed class BotCommandService(
 
         var existing = await subscribers.GetAsync(chatId, cancellationToken);
         var snapshot = existing ?? NewSubscriber(chatId, update.DisplayName);
+        var copy = BuiltInTelegramCopyPacks.Resolve(snapshot.LanguageTag);
         var available = await LoadCatalogAsync(cancellationToken);
 
         var input = new BotInput(chatId, update.Command, update.CallbackData, update.Text);
         var (next, actions) = OnboardingStateMachine.Reduce(
-            snapshot, input, copyPack, available.Sources, available.Categories);
+            snapshot, input, copy, available.Sources, available.Categories);
 
         if (!next.Equals(snapshot))
         {
@@ -47,7 +49,7 @@ public sealed class BotCommandService(
     }
 
     private async Task ExecuteActionAsync(
-        long chatId, long? replyToMessageId, BotAction action, CancellationToken cancellationToken)
+        TelegramChatId chatId, TelegramMessageId? replyToMessageId, BotAction action, CancellationToken cancellationToken)
     {
         switch (action.Kind)
         {
@@ -65,17 +67,17 @@ public sealed class BotCommandService(
         }
     }
 
-    private static SubscriberSnapshot NewSubscriber(long chatId, string? displayName) =>
+    private static SubscriberSnapshot NewSubscriber(TelegramChatId chatId, string? displayName) =>
         new(chatId,
             string.IsNullOrWhiteSpace(displayName) ? "user" : displayName!,
-            "ar",
+            TelegramLanguages.NewSubscriberDefault,
             SubscriberState.Onboarding,
             OnboardingStep.Sources,
-            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<SourceId>(),
             new HashSet<string>(StringComparer.Ordinal),
             1);
 
-    private async Task<(IReadOnlyList<string> Sources, IReadOnlyList<string> Categories)> LoadCatalogAsync(
+    private async Task<(IReadOnlyList<SourceId> Sources, IReadOnlyList<string> Categories)> LoadCatalogAsync(
         CancellationToken cancellationToken)
     {
         var sourcesTask = platformApi.FetchSourcesAsync(cancellationToken);
@@ -84,7 +86,7 @@ public sealed class BotCommandService(
 
         var sources = sourcesTask.Result.Success
             ? sourcesTask.Result.Value!.Sources.Select(s => s.SourceId).ToArray()
-            : Array.Empty<string>();
+            : Array.Empty<SourceId>();
         var categories = categoriesTask.Result.Success
             ? categoriesTask.Result.Value!.Categories.Select(c => c.Slug).ToArray()
             : Array.Empty<string>();

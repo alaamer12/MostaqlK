@@ -29,6 +29,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         using var transaction = connection.BeginTransaction();
         foreach (var project in projects)
         {
+            var sourceWire = project.SourceId.ToString();
             using (var upsert = connection.CreateCommand())
             {
                 upsert.Transaction = transaction;
@@ -46,7 +47,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                         owner_rating = $owner, url = $url, published_at_utc = $pub,
                         cached_at_utc = $now;
                     """;
-                upsert.Parameters.AddWithValue("$src", project.SourceId);
+                upsert.Parameters.AddWithValue("$src", sourceWire);
                 upsert.Parameters.AddWithValue("$pid", project.SiteProjectId);
                 upsert.Parameters.AddWithValue("$title", project.Title);
                 upsert.Parameters.AddWithValue("$desc", (object?)project.Description ?? DBNull.Value);
@@ -58,7 +59,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 upsert.Parameters.AddWithValue("$props", (object?)project.ProposalCount ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$dur", (object?)project.DurationText ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$owner", (object?)project.OwnerRating ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$url", project.Url);
+                upsert.Parameters.AddWithValue("$url", project.Url.ToString());
                 upsert.Parameters.AddWithValue("$pub", (object?)project.PublishedAtUtc ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
                 await upsert.ExecuteNonQueryAsync(cancellationToken);
@@ -69,7 +70,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 deleteSkills.Transaction = transaction;
                 deleteSkills.CommandText =
                     "DELETE FROM telegram_cached_project_skills WHERE source_id = $src AND site_project_id = $pid;";
-                deleteSkills.Parameters.AddWithValue("$src", project.SourceId);
+                deleteSkills.Parameters.AddWithValue("$src", sourceWire);
                 deleteSkills.Parameters.AddWithValue("$pid", project.SiteProjectId);
                 await deleteSkills.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -80,7 +81,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 insertSkill.Transaction = transaction;
                 insertSkill.CommandText =
                     "INSERT OR IGNORE INTO telegram_cached_project_skills (source_id, site_project_id, skill_name) VALUES ($src, $pid, $skill);";
-                insertSkill.Parameters.AddWithValue("$src", project.SourceId);
+                insertSkill.Parameters.AddWithValue("$src", sourceWire);
                 insertSkill.Parameters.AddWithValue("$pid", project.SiteProjectId);
                 insertSkill.Parameters.AddWithValue("$skill", skill);
                 await insertSkill.ExecuteNonQueryAsync(cancellationToken);
@@ -113,8 +114,8 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                     (chat_id, source_id, site_project_id, status, attempt_count, created_at_utc)
                 VALUES ($chat, $src, $pid, 'pending', 0, $now);
                 """;
-            insert.Parameters.AddWithValue("$chat", subscriber.ChatId);
-            insert.Parameters.AddWithValue("$src", project.SourceId);
+            insert.Parameters.AddWithValue("$chat", subscriber.ChatId.Primitive.Value);
+            insert.Parameters.AddWithValue("$src", project.SourceId.ToString());
             insert.Parameters.AddWithValue("$pid", project.SiteProjectId);
             insert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
             enqueued += await insert.ExecuteNonQueryAsync(cancellationToken);
@@ -148,18 +149,23 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             while (await reader.ReadAsync(cancellationToken))
             {
                 var chatId = reader.GetInt64(0);
-                var sourceId = reader.GetString(1);
+                var sourceWire = reader.GetString(1);
                 var siteProjectId = reader.GetString(2);
                 var attemptCount = reader.GetInt32(3);
 
-                var project = await GetCachedProjectAsync(connection, sourceId, siteProjectId, cancellationToken);
+                if (!SourceId.TryFrom(PlainString.From(sourceWire), out var sourceId))
+                {
+                    continue;
+                }
+
+                var project = await GetCachedProjectAsync(connection, sourceWire, siteProjectId, cancellationToken);
                 if (project is null)
                 {
                     continue;
                 }
 
-                var subscriber = await LoadSubscriberCoreAsync(connection, chatId, cancellationToken);
-                if (subscriber is null)
+                var languageTag = await LoadSubscriberLanguageAsync(connection, chatId, cancellationToken);
+                if (languageTag is null)
                 {
                     continue;
                 }
@@ -172,8 +178,8 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 }
 
                 claimed.Add(new DeliveryRow(
-                    chatId, sourceId, siteProjectId, attemptCount, project,
-                    subscriber.Value.LanguageTag, subscriber.Value.FieldSupport));
+                    TelegramChatId.From(PlainLong.From(chatId)), sourceId, siteProjectId, attemptCount,
+                    project, languageTag.Value));
 
                 using var mark = connection.CreateCommand();
                 mark.CommandText = """
@@ -183,7 +189,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                       AND status IN ('pending', 'failed_retryable');
                     """;
                 mark.Parameters.AddWithValue("$chat", chatId);
-                mark.Parameters.AddWithValue("$src", sourceId);
+                mark.Parameters.AddWithValue("$src", sourceWire);
                 mark.Parameters.AddWithValue("$pid", siteProjectId);
                 await mark.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -192,21 +198,21 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         return claimed;
     }
 
-    public Task MarkSentAsync(long chatId, string sourceId, string siteProjectId, long telegramMessageId, CancellationToken cancellationToken) =>
+    public Task MarkSentAsync(TelegramChatId chatId, SourceId sourceId, string siteProjectId, TelegramMessageId telegramMessageId, CancellationToken cancellationToken) =>
         UpdateLedgerAsync(chatId, sourceId, siteProjectId, """
             UPDATE telegram_delivery_ledger
             SET status = 'sent', telegram_message_id = $mid, sent_at_utc = $now, last_error_code = NULL
             WHERE chat_id = $chat AND source_id = $src AND site_project_id = $pid;
-            """, ("$mid", telegramMessageId), null, cancellationToken);
+            """, ("$mid", telegramMessageId.Primitive.Value), null, cancellationToken);
 
-    public Task MarkRetryableAsync(long chatId, string sourceId, string siteProjectId, int attemptCount, DateTimeOffset nextRetryAtUtc, string? errorCode, CancellationToken cancellationToken) =>
+    public Task MarkRetryableAsync(TelegramChatId chatId, SourceId sourceId, string siteProjectId, int attemptCount, DateTimeOffset nextRetryAtUtc, string? errorCode, CancellationToken cancellationToken) =>
         UpdateLedgerAsync(chatId, sourceId, siteProjectId, """
             UPDATE telegram_delivery_ledger
             SET status = 'failed_retryable', next_retry_at_utc = $retry, last_error_code = $err
             WHERE chat_id = $chat AND source_id = $src AND site_project_id = $pid;
             """, ("$retry", CanonicalTimestamp.FormatUtc(UtcInstant.From(nextRetryAtUtc))), ("$err", (object?)errorCode ?? DBNull.Value), cancellationToken);
 
-    public Task MarkPermanentAsync(long chatId, string sourceId, string siteProjectId, int attemptCount, string? errorCode, CancellationToken cancellationToken) =>
+    public Task MarkPermanentAsync(TelegramChatId chatId, SourceId sourceId, string siteProjectId, int attemptCount, string? errorCode, CancellationToken cancellationToken) =>
         UpdateLedgerAsync(chatId, sourceId, siteProjectId, """
             UPDATE telegram_delivery_ledger
             SET status = 'failed_permanent', next_retry_at_utc = NULL, last_error_code = $err
@@ -243,7 +249,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
     // ---------------- internals ----------------
 
     private async Task<CachedProject?> GetCachedProjectAsync(
-        SqliteConnection connection, string sourceId, string siteProjectId, CancellationToken cancellationToken)
+        SqliteConnection connection, string sourceWire, string siteProjectId, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -252,7 +258,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             FROM telegram_cached_projects
             WHERE source_id = $src AND site_project_id = $pid;
             """;
-        command.Parameters.AddWithValue("$src", sourceId);
+        command.Parameters.AddWithValue("$src", sourceWire);
         command.Parameters.AddWithValue("$pid", siteProjectId);
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
@@ -267,13 +273,19 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 SELECT skill_name FROM telegram_cached_project_skills
                 WHERE source_id = $src AND site_project_id = $pid;
                 """;
-            skillCommand.Parameters.AddWithValue("$src", sourceId);
+            skillCommand.Parameters.AddWithValue("$src", sourceWire);
             skillCommand.Parameters.AddWithValue("$pid", siteProjectId);
             using var skillReader = await skillCommand.ExecuteReaderAsync(cancellationToken);
             while (await skillReader.ReadAsync(cancellationToken))
             {
                 skills.Add(skillReader.GetString(0));
             }
+        }
+
+        if (!SourceId.TryFrom(PlainString.From(sourceWire), out var sourceId)
+            || !CanonicalProjectUrl.TryFrom(PlainString.From(reader.GetString(10)), out var url))
+        {
+            return null;
         }
 
         return new CachedProject(
@@ -288,26 +300,19 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             reader.IsDBNull(7) ? null : reader.GetInt64(7),
             reader.IsDBNull(8) ? null : reader.GetString(8),
             reader.IsDBNull(9) ? null : reader.GetString(9),
-            reader.GetString(10),
+            url,
             reader.IsDBNull(11) ? null : reader.GetString(11),
             skills);
     }
 
-    private static async Task<(string LanguageTag, IReadOnlyDictionary<string, FieldSupport> FieldSupport)?> LoadSubscriberCoreAsync(
+    private static async Task<LanguageTag?> LoadSubscriberLanguageAsync(
         SqliteConnection connection, long chatId, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT language_tag FROM telegram_subscribers WHERE chat_id = $chat AND state = 'active';";
         command.Parameters.AddWithValue("$chat", chatId);
         var lang = await command.ExecuteScalarAsync(cancellationToken) as string;
-        if (lang is null)
-        {
-            return null;
-        }
-
-        // /fc: field support is resolved per-project-source by the caller that owns
-        // capability manifests; the ledger keeps a neutral default here.
-        return (lang, new Dictionary<string, FieldSupport>());
+        return lang is null ? null : SqliteSubscriberRepository.LanguageTagFromStorage(lang);
     }
 
     private static async Task<DateTimeOffset?> LastSentAtAsync(
@@ -365,11 +370,13 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             return null;
         }
 
-        var sources = await ReadPrefSetAsync(connection, "telegram_subscriber_sources", "source_id", chatId, cancellationToken);
+        var sources = await SqliteSubscriberRepository.ReadSourceSetAsync(connection, chatId, cancellationToken);
         var categories = await ReadPrefSetAsync(connection, "telegram_subscriber_categories", "category_slug", chatId, cancellationToken);
         return new SubscriberSnapshot(
-            chatId, reader.GetString(0), reader.GetString(1),
-            ParseState(reader.GetString(2)), ParseStep(reader.GetString(3)),
+            TelegramChatId.From(PlainLong.From(chatId)), reader.GetString(0),
+            SqliteSubscriberRepository.LanguageTagFromStorage(reader.GetString(1)),
+            SubscriberStateCodec.ParseState(reader.GetString(2)),
+            SubscriberStateCodec.ParseStep(reader.GetString(3)),
             sources, categories, reader.GetInt64(4));
     }
 
@@ -389,32 +396,16 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         return set;
     }
 
-    private static SubscriberState ParseState(string value) => value switch
-    {
-        "active" => SubscriberState.Active,
-        "paused" => SubscriberState.Paused,
-        "blocked" => SubscriberState.Blocked,
-        _ => SubscriberState.Onboarding,
-    };
-
-    private static OnboardingStep ParseStep(string value) => value switch
-    {
-        "categories" => OnboardingStep.Categories,
-        "confirm" => OnboardingStep.Confirm,
-        "complete" => OnboardingStep.Complete,
-        _ => OnboardingStep.Sources,
-    };
-
     private async Task UpdateLedgerAsync(
-        long chatId, string sourceId, string siteProjectId, string sql,
+        TelegramChatId chatId, SourceId sourceId, string siteProjectId, string sql,
         (string Name, object Value) param1, (string Name, object Value)? param2,
         CancellationToken cancellationToken)
     {
         using var connection = factory.CreateConnection();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
-        command.Parameters.AddWithValue("$chat", chatId);
-        command.Parameters.AddWithValue("$src", sourceId);
+        command.Parameters.AddWithValue("$chat", chatId.Primitive.Value);
+        command.Parameters.AddWithValue("$src", sourceId.ToString());
         command.Parameters.AddWithValue("$pid", siteProjectId);
         if (sql.Contains("$now"))
         {

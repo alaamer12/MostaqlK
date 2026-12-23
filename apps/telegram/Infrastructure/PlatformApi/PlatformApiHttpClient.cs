@@ -6,6 +6,8 @@ using MostaqlK.Core;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Infrastructure.PlatformApi;
 
@@ -21,6 +23,10 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     {
         PropertyNameCaseInsensitive = true,
     };
+
+    // Contract fallbacks when the API omits currency metadata (single-origin here).
+    private const string DefaultCurrencyIso = "USD";
+    private const string DefaultCurrencyPlacement = "suffix";
 
     public async Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
         string? pageToken, string? filter, CancellationToken cancellationToken)
@@ -82,7 +88,9 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
 
         var payload = await response.Content.ReadFromJsonAsync<SourcesResponse>(Json, cancellationToken);
         var sources = (payload?.Results ?? payload?.Sources ?? [])
-            .Select(s => new SourceDescriptorDto(s.SourceId, s.DisplayName ?? s.SourceId, s.CurrencyIso ?? "USD", s.CurrencyPlacement ?? "suffix"))
+            .Select(s => (Wire: s.SourceId, Id: TrySourceId(s.SourceId), Display: s.DisplayName, Iso: s.CurrencyIso, Placement: s.CurrencyPlacement))
+            .Where(s => s.Id is not null)
+            .Select(s => new SourceDescriptorDto(s.Id!.Value, s.Display ?? s.Wire!, s.Iso ?? DefaultCurrencyIso, s.Placement ?? DefaultCurrencyPlacement))
             .ToArray();
         return new PlatformApiResult<SourceList>(true, new SourceList(sources), null);
     }
@@ -144,22 +152,26 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         return result;
     }
 
+    private static SourceId? TrySourceId(string? wire) =>
+        !string.IsNullOrWhiteSpace(wire) && SourceId.TryFrom(PlainString.From(wire), out var id) ? id : null;
+
     private static CachedProject? ToCachedProject(ProjectSummaryDto dto)
     {
-        if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Url))
+        if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Url)
+            || !CanonicalProjectUrl.TryFrom(PlainString.From(dto.Url), out var url))
         {
             return null;
         }
 
-        var sourceId = dto.SourceId ?? string.Empty;
+        var sourceId = TrySourceId(dto.SourceId);
         var siteProjectId = dto.SiteProjectId ?? dto.ProjectId ?? string.Empty;
-        if (siteProjectId.Length == 0)
+        if (sourceId is null || siteProjectId.Length == 0)
         {
             return null;
         }
 
         return new CachedProject(
-            sourceId,
+            sourceId.Value,
             siteProjectId,
             dto.Title,
             dto.Description,
@@ -171,7 +183,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             dto.ProposalCount,
             dto.DurationText,
             dto.OwnerRating,
-            dto.Url,
+            url,
             dto.PublishedAtUtc ?? dto.FirstEnrichedAtUtc,
             dto.Skills ?? []);
     }

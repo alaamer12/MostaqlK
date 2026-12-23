@@ -1,3 +1,6 @@
+using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>
@@ -26,7 +29,7 @@ public static class OnboardingStateMachine
         SubscriberSnapshot subscriber,
         BotInput input,
         ITelegramCopyPack copy,
-        IReadOnlyList<string> availableSources,
+        IReadOnlyList<SourceId> availableSources,
         IReadOnlyList<string> availableCategories)
     {
         var command = input.Command?.TrimStart('/').ToLowerInvariant();
@@ -35,9 +38,9 @@ public static class OnboardingStateMachine
             return ReduceCommand(subscriber, command, copy, availableSources, availableCategories);
         }
 
-        if (input.CallbackData is { Length: > 0 } callback)
+        if (input.CallbackData is { } callbackData)
         {
-            return ReduceCallback(subscriber, callback, copy, availableSources, availableCategories);
+            return ReduceCallback(subscriber, callbackData.ToString(), copy, availableSources, availableCategories);
         }
 
         return (subscriber, []);
@@ -47,7 +50,7 @@ public static class OnboardingStateMachine
         SubscriberSnapshot s,
         string command,
         ITelegramCopyPack copy,
-        IReadOnlyList<string> sources,
+        IReadOnlyList<SourceId> sources,
         IReadOnlyList<string> categories)
     {
         switch (command)
@@ -73,7 +76,7 @@ public static class OnboardingStateMachine
                 {
                     State = SubscriberState.Onboarding,
                     OnboardingStep = OnboardingStep.Sources,
-                    Sources = new HashSet<string>(StringComparer.Ordinal),
+                    Sources = new HashSet<SourceId>(),
                     Categories = new HashSet<string>(StringComparer.Ordinal),
                 }, [Message(copy.Stopped())]);
             case "help":
@@ -87,13 +90,15 @@ public static class OnboardingStateMachine
         SubscriberSnapshot s,
         string callback,
         ITelegramCopyPack copy,
-        IReadOnlyList<string> sources,
+        IReadOnlyList<SourceId> sources,
         IReadOnlyList<string> categories)
     {
         if (callback.StartsWith(Callbacks.LangPrefix, StringComparison.Ordinal))
         {
-            var lang = callback[Callbacks.LangPrefix.Length..];
-            var switched = s with { LanguageTag = lang is "ar" or "en" ? lang : "en" };
+            var wire = callback[Callbacks.LangPrefix.Length..];
+            var switched = TelegramLanguages.ParseSupported(wire) is { } lang
+                ? s with { LanguageTag = lang }
+                : s;
             return (switched, [Message(copy.LanguageSet(switched.LanguageTag))]);
         }
 
@@ -112,8 +117,8 @@ public static class OnboardingStateMachine
                 OnboardingStep.Categories =>
                     (s with { OnboardingStep = OnboardingStep.Confirm },
                         [Message(copy.ConfirmPrompt(s.LanguageTag),
-                            [[(copy.ConfirmStep(s.LanguageTag), Callbacks.Confirm)],
-                              [(copy.RestartLabel(s.LanguageTag), Callbacks.Restart)]])]),
+                            [[(copy.ConfirmStep(s.LanguageTag), Callback(Callbacks.Confirm))],
+                              [(copy.RestartLabel(s.LanguageTag), Callback(Callbacks.Restart))]])]),
                 _ => (s, []),
             };
         }
@@ -132,7 +137,12 @@ public static class OnboardingStateMachine
         if (callback.StartsWith(Callbacks.SourceToggle, StringComparison.Ordinal)
             && s.OnboardingStep == OnboardingStep.Sources)
         {
-            var source = callback[Callbacks.SourceToggle.Length..];
+            var wire = callback[Callbacks.SourceToggle.Length..];
+            if (!SourceId.TryFrom(PlainString.From(wire), out var source))
+            {
+                return (s, []);
+            }
+
             var updated = s with { Sources = Toggle(s.Sources, source) };
             return (updated, SourcePickerActions(updated, copy, sources));
         }
@@ -151,13 +161,13 @@ public static class OnboardingStateMachine
     private static (SubscriberSnapshot, IReadOnlyList<BotAction>) BeginOnboarding(
         SubscriberSnapshot s,
         ITelegramCopyPack copy,
-        IReadOnlyList<string> sources)
+        IReadOnlyList<SourceId> sources)
     {
         var next = s with
         {
             State = SubscriberState.Onboarding,
             OnboardingStep = OnboardingStep.Sources,
-            Sources = new HashSet<string>(StringComparer.Ordinal),
+            Sources = new HashSet<SourceId>(),
             Categories = new HashSet<string>(StringComparer.Ordinal),
         };
         return (next, SourcePickerActions(next, copy, sources));
@@ -166,15 +176,15 @@ public static class OnboardingStateMachine
     private static IReadOnlyList<BotAction> SourcePickerActions(
         SubscriberSnapshot s,
         ITelegramCopyPack copy,
-        IReadOnlyList<string> sources)
+        IReadOnlyList<SourceId> sources)
     {
         var keyboard = sources
             .Select(src => new[]
             {
-                (Label: (s.Sources.Contains(src) ? "✅ " : "⬜ ") + src, CallbackData: Callbacks.SourceToggle + src),
+                (Label: (s.Sources.Contains(src) ? "✅ " : "⬜ ") + src, CallbackData: Callback(Callbacks.SourceToggle + src)),
             })
             .ToList();
-        keyboard.Add([(copy.NextStep(s.LanguageTag), Callbacks.Next)]);
+        keyboard.Add([(copy.NextStep(s.LanguageTag), Callback(Callbacks.Next))]);
         return [Message(copy.SourcePickerPrompt(s.LanguageTag, sources.Count), keyboard)];
     }
 
@@ -186,16 +196,16 @@ public static class OnboardingStateMachine
         var keyboard = categories
             .Select(cat => new[]
             {
-                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: Callbacks.CategoryToggle + cat),
+                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: Callback(Callbacks.CategoryToggle + cat)),
             })
             .ToList();
-        keyboard.Add([(copy.NextStep(s.LanguageTag), Callbacks.Next)]);
+        keyboard.Add([(copy.NextStep(s.LanguageTag), Callback(Callbacks.Next))]);
         return [Message(copy.CategoryPickerPrompt(s.LanguageTag, categories.Count), keyboard)];
     }
 
-    private static HashSet<string> Toggle(IReadOnlySet<string> set, string value)
+    private static HashSet<T> Toggle<T>(IReadOnlySet<T> set, T value)
     {
-        var next = new HashSet<string>(set, StringComparer.Ordinal);
+        var next = new HashSet<T>(set);
         if (!next.Add(value))
         {
             next.Remove(value);
@@ -204,6 +214,10 @@ public static class OnboardingStateMachine
         return next;
     }
 
-    private static BotAction Message(string text, IReadOnlyList<IReadOnlyList<(string, string)>>? keyboard = null) =>
+    /// <summary>Builds a validated callback payload — throws only on contract violations (TG-001).</summary>
+    private static TelegramCallbackData Callback(string wire) =>
+        TelegramCallbackData.From(PlainString.From(wire));
+
+    private static BotAction Message(string text, IReadOnlyList<IReadOnlyList<(string, TelegramCallbackData)>>? keyboard = null) =>
         new(BotActionKind.SendMessage, text, keyboard);
 }

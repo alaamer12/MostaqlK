@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>
@@ -7,116 +9,127 @@ namespace MostaqlK.Telegram.Core;
 /// </summary>
 public interface ITelegramCopyPack
 {
-    /// <summary>BCP-47 tag this pack serves ("ar", "en").</summary>
-    string LanguageTag { get; }
+    /// <summary>BCP-47 tag this pack serves.</summary>
+    LanguageTag LanguageTag { get; }
 
-    string SourcePickerPrompt(string languageTag, int sourceCount);
-    string CategoryPickerPrompt(string languageTag, int categoryCount);
-    string NextStep(string languageTag);
-    string ConfirmStep(string languageTag);
-    string ConfirmPrompt(string languageTag);
-    string RestartLabel(string languageTag);
-    string WelcomeActive(string languageTag);
+    string SourcePickerPrompt(LanguageTag languageTag, int sourceCount);
+    string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount);
+    string NextStep(LanguageTag languageTag);
+    string ConfirmStep(LanguageTag languageTag);
+    string ConfirmPrompt(LanguageTag languageTag);
+    string RestartLabel(LanguageTag languageTag);
+    string WelcomeActive(LanguageTag languageTag);
     string Paused();
     string Resumed();
     string Stopped();
-    string Help(string languageTag);
-    string UnknownCommand(string languageTag);
-    string LanguagePicker(string languageTag);
-    string LanguageSet(string languageTag);
+    string Help(LanguageTag languageTag);
+    string UnknownCommand(LanguageTag languageTag);
+    string LanguagePicker(LanguageTag languageTag);
+    string LanguageSet(LanguageTag languageTag);
 
     // --- Alert card labels (formatter consumes these) ---
-    string LabelBudget(string languageTag);
-    string LabelProposals(string languageTag);
-    string LabelDuration(string languageTag);
-    string LabelSkills(string languageTag);
-    string LabelSource(string languageTag);
-    string OpenProject(string languageTag);
-    string DigestHeader(string languageTag, int count);
-    string NewProjectAlert(string languageTag);
+    string LabelBudget(LanguageTag languageTag);
+    string LabelProposals(LanguageTag languageTag);
+    string LabelDuration(LanguageTag languageTag);
+    string LabelSkills(LanguageTag languageTag);
+    string LabelSource(LanguageTag languageTag);
+    string OpenProject(LanguageTag languageTag);
+    string DigestHeader(LanguageTag languageTag, int count);
+    string NewProjectAlert(LanguageTag languageTag);
 }
 
 /// <summary>Built-in ar + en copy packs with BCP-47 fallback (ar-EG → ar → en).</summary>
 public static class BuiltInTelegramCopyPacks
 {
-    /// <summary>Resolves the best pack for <paramref name="languageTag"/>: exact → primary subtag → en.</summary>
-    public static ITelegramCopyPack Resolve(string? languageTag)
+    /// <summary>
+    /// Resolves the best pack for <paramref name="languageTag"/>: walks the
+    /// <see cref="LanguageTag.Parent"/> chain (ar-EG → ar) and falls back to English.
+    /// </summary>
+    public static ITelegramCopyPack Resolve(LanguageTag? languageTag)
     {
-        var primary = (languageTag ?? "en").Split('-')[0].ToLowerInvariant();
-        return primary switch
+        for (var tag = languageTag; tag is { } current; tag = current.Parent)
         {
-            "ar" => Arabic.Instance,
-            _ => English.Instance,
-        };
+            if (current == LanguageTag.Arabic)
+            {
+                return Arabic.Instance;
+            }
+
+            if (current == LanguageTag.English)
+            {
+                return English.Instance;
+            }
+        }
+
+        return English.Instance;
     }
 
     private sealed class Arabic : ITelegramCopyPack
     {
         public static readonly Arabic Instance = new();
-        public string LanguageTag => "ar";
+        public LanguageTag LanguageTag => MostaqlK.Types.Brands.LanguageTag.Arabic;
 
-        public string SourcePickerPrompt(string languageTag, int sourceCount) =>
+        public string SourcePickerPrompt(LanguageTag languageTag, int sourceCount) =>
             "اختر المنصات التي تريد متابعتها (يمكنك اختيار أكثر من واحدة):";
-        public string CategoryPickerPrompt(string languageTag, int categoryCount) =>
+        public string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount) =>
             "اختر التصنيفات التي تهمك (اتركها فارغة لتصلك كل المشاريع):";
-        public string NextStep(string languageTag) => "التالي ←";
-        public string ConfirmStep(string languageTag) => "تأكيد ✓";
-        public string ConfirmPrompt(string languageTag) =>
+        public string NextStep(LanguageTag languageTag) => "التالي ←";
+        public string ConfirmStep(LanguageTag languageTag) => "تأكيد ✓";
+        public string ConfirmPrompt(LanguageTag languageTag) =>
             "هل هذه تفضيلاتك؟ اضغط تأكيد لتفعيل التنبيهات.";
-        public string RestartLabel(string languageTag) => "البدء من جديد";
-        public string WelcomeActive(string languageTag) =>
+        public string RestartLabel(LanguageTag languageTag) => "البدء من جديد";
+        public string WelcomeActive(LanguageTag languageTag) =>
             "تم! ستصلك تنبيهات المشاريع الجديدة المطابقة لتفضيلاتك.\n\nالأوامر: /prefs لتعديل التفضيلات · /pause للإيقاف المؤقت · /lang للغة · /stop لإلغاء الاشتراك";
         public string Paused() => "تم إيقاف التنبيهات مؤقتاً. /resume للاستئناف.";
         public string Resumed() => "تم استئناف التنبيهات.";
         public string Stopped() => "تم إيقاف البوت. /start لإعادة التفعيل.";
-        public string Help(string languageTag) =>
+        public string Help(LanguageTag languageTag) =>
             "الأوامر:\n/start — بدء أو إعادة الإعداد\n/prefs — تعديل التفضيلات\n/pause — إيقاف مؤقت\n/resume — استئناف\n/lang — تغيير اللغة\n/stop — إيقاف\n/help — هذه الرسالة";
-        public string UnknownCommand(string languageTag) => "أمر غير معروف. /help لعرض الأوامر.";
-        public string LanguagePicker(string languageTag) => "اختر اللغة / Choose language:";
-        public string LanguageSet(string languageTag) => "تم تغيير اللغة.";
+        public string UnknownCommand(LanguageTag languageTag) => "أمر غير معروف. /help لعرض الأوامر.";
+        public string LanguagePicker(LanguageTag languageTag) => "اختر اللغة / Choose language:";
+        public string LanguageSet(LanguageTag languageTag) => "تم تغيير اللغة.";
 
-        public string LabelBudget(string languageTag) => "الميزانية";
-        public string LabelProposals(string languageTag) => "العروض";
-        public string LabelDuration(string languageTag) => "المدة";
-        public string LabelSkills(string languageTag) => "المهارات";
-        public string LabelSource(string languageTag) => "المنصة";
-        public string OpenProject(string languageTag) => "فتح المشروع";
-        public string DigestHeader(string languageTag, int count) => $"📋 {count} مشاريع جديدة";
-        public string NewProjectAlert(string languageTag) => "🔔 مشروع جديد";
+        public string LabelBudget(LanguageTag languageTag) => "الميزانية";
+        public string LabelProposals(LanguageTag languageTag) => "العروض";
+        public string LabelDuration(LanguageTag languageTag) => "المدة";
+        public string LabelSkills(LanguageTag languageTag) => "المهارات";
+        public string LabelSource(LanguageTag languageTag) => "المنصة";
+        public string OpenProject(LanguageTag languageTag) => "فتح المشروع";
+        public string DigestHeader(LanguageTag languageTag, int count) => $"📋 {count} مشاريع جديدة";
+        public string NewProjectAlert(LanguageTag languageTag) => "🔔 مشروع جديد";
     }
 
     private sealed class English : ITelegramCopyPack
     {
         public static readonly English Instance = new();
-        public string LanguageTag => "en";
+        public LanguageTag LanguageTag => MostaqlK.Types.Brands.LanguageTag.English;
 
-        public string SourcePickerPrompt(string languageTag, int sourceCount) =>
+        public string SourcePickerPrompt(LanguageTag languageTag, int sourceCount) =>
             "Pick the platforms you want to follow (you can choose more than one):";
-        public string CategoryPickerPrompt(string languageTag, int categoryCount) =>
+        public string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount) =>
             "Pick the categories you care about (leave empty for all projects):";
-        public string NextStep(string languageTag) => "Next →";
-        public string ConfirmStep(string languageTag) => "Confirm ✓";
-        public string ConfirmPrompt(string languageTag) =>
+        public string NextStep(LanguageTag languageTag) => "Next →";
+        public string ConfirmStep(LanguageTag languageTag) => "Confirm ✓";
+        public string ConfirmPrompt(LanguageTag languageTag) =>
             "Are these your preferences? Tap confirm to activate alerts.";
-        public string RestartLabel(string languageTag) => "Start over";
-        public string WelcomeActive(string languageTag) =>
+        public string RestartLabel(LanguageTag languageTag) => "Start over";
+        public string WelcomeActive(LanguageTag languageTag) =>
             "Done! You'll get alerts for new projects matching your preferences.\n\nCommands: /prefs to edit · /pause to pause · /lang for language · /stop to unsubscribe";
         public string Paused() => "Alerts paused. /resume to continue.";
         public string Resumed() => "Alerts resumed.";
         public string Stopped() => "Bot stopped. /start to re-enable.";
-        public string Help(string languageTag) =>
+        public string Help(LanguageTag languageTag) =>
             "Commands:\n/start — start or reconfigure\n/prefs — edit preferences\n/pause — pause alerts\n/resume — resume\n/lang — change language\n/stop — stop\n/help — this message";
-        public string UnknownCommand(string languageTag) => "Unknown command. /help for the list.";
-        public string LanguagePicker(string languageTag) => "Choose language / اختر اللغة:";
-        public string LanguageSet(string languageTag) => "Language updated.";
+        public string UnknownCommand(LanguageTag languageTag) => "Unknown command. /help for the list.";
+        public string LanguagePicker(LanguageTag languageTag) => "Choose language / اختر اللغة:";
+        public string LanguageSet(LanguageTag languageTag) => "Language updated.";
 
-        public string LabelBudget(string languageTag) => "Budget";
-        public string LabelProposals(string languageTag) => "Proposals";
-        public string LabelDuration(string languageTag) => "Duration";
-        public string LabelSkills(string languageTag) => "Skills";
-        public string LabelSource(string languageTag) => "Source";
-        public string OpenProject(string languageTag) => "Open project";
-        public string DigestHeader(string languageTag, int count) => $"📋 {count} new projects";
-        public string NewProjectAlert(string languageTag) => "🔔 New project";
+        public string LabelBudget(LanguageTag languageTag) => "Budget";
+        public string LabelProposals(LanguageTag languageTag) => "Proposals";
+        public string LabelDuration(LanguageTag languageTag) => "Duration";
+        public string LabelSkills(LanguageTag languageTag) => "Skills";
+        public string LabelSource(LanguageTag languageTag) => "Source";
+        public string OpenProject(LanguageTag languageTag) => "Open project";
+        public string DigestHeader(LanguageTag languageTag, int count) => $"📋 {count} new projects";
+        public string NewProjectAlert(LanguageTag languageTag) => "🔔 New project";
     }
 }
