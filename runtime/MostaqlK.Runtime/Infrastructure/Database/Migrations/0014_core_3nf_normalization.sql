@@ -95,10 +95,13 @@ CREATE TABLE project_skills_v14 (
     FOREIGN KEY (project_id) REFERENCES projects(project_id) ON DELETE CASCADE
 );
 
+-- Deterministic dedup: when legacy duplicates disagree, keep the row with a url
+-- (then the lowest rowid) so the survivor never depends on scan order.
 INSERT OR IGNORE INTO project_skills_v14 (project_id, name, url)
 SELECT s.project_id, s.name, s.url
 FROM project_skills s
-INNER JOIN projects p ON p.project_id = s.project_id;
+INNER JOIN projects p ON p.project_id = s.project_id
+ORDER BY s.project_id, s.name, (s.url IS NULL), s.rowid;
 
 DROP TABLE project_skills;
 ALTER TABLE project_skills_v14 RENAME TO project_skills;
@@ -122,7 +125,7 @@ SET display_name = (
       AND b.performer_key = performers.performer_key
       AND b.display_name IS NOT NULL
       AND b.display_name <> ''
-    ORDER BY b.seen_at DESC
+    ORDER BY b.seen_at DESC, b.rowid DESC
     LIMIT 1
 )
 WHERE display_name IS NULL OR display_name = '';

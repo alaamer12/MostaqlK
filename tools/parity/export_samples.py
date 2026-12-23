@@ -44,7 +44,8 @@ PROJECT_IS_UNREAD_EXPR = (
 )
 PROJECT_READ_STATE_JOIN = (
     "LEFT JOIN project_read_state prs "
-    "ON prs.source_id = p.source_id AND prs.site_project_id = p.site_project_id"
+    "ON prs.source_id = projects.source_id "
+    "AND prs.site_project_id = projects.site_project_id"
 )
 
 OWNER_FIELDS = [
@@ -125,10 +126,9 @@ def main() -> int:
         # core v14: display_name left project_bidders (3NF) — join performers.
         projs = rows(con,
                      f"select {proj_cols}, {PROJECT_IS_UNREAD_EXPR} "
-                     f"from projects p {PROJECT_READ_STATE_JOIN} "
-                     f"where p.source_id=? and p.url not like '%example.invalid%' "
-                     "and p.site_project_id not between 900000 and 999999 "
-                     "order by p.discovered_at desc limit ?",
+                     f"from projects {PROJECT_READ_STATE_JOIN} "
+                     f"where source_id=? and {real_where} "
+                     "order by discovered_at desc limit ?",
                      (source_id, args.projects_per_platform))
 
         # Attach skills + assets for the sampled projects
@@ -166,8 +166,11 @@ def main() -> int:
         site_ids = tuple(p["site_project_id"] for p in projs)
         bidders = []
         if site_ids:
-            bid_cols = ", ".join(f'"{c}"' for c in
-                                 BIDDER_FIELDS if c != "site_project_id")
+            # core v14: display_name left project_bidders (3NF) — join performers.
+            # Columns are qualified: performer_key exists on both tables.
+            bid_cols = ", ".join(
+                f'pf."{c}"' if c == "display_name" else f'b."{c}"'
+                for c in BIDDER_FIELDS if c != "site_project_id")
             bidders = rows(con,
                            "select b.site_project_id, " + bid_cols +
                            " from project_bidders b "

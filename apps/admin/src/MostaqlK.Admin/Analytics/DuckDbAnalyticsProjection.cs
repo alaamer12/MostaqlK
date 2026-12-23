@@ -63,10 +63,10 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
 
     // core v14: is_unread left `projects`; the projection keeps the column fed by
     // project_read_state (row exists = read) so analytics schema stays stable.
-    private const string ReadStateJoin =
-        "LEFT JOIN project_read_state prs ON prs.source_id = p.source_id AND prs.site_project_id = p.site_project_id";
-    private const string ReadStateIsUnread =
-        "CASE WHEN prs.site_project_id IS NULL THEN 1 ELSE 0 END";
+    // Fragments are single-sourced from Runtime's ProjectReadStateSql — one owner
+    // for the read-state join + unread expression across both stores.
+    private const string ReadStateJoin = ProjectReadStateSql.Join;
+    private const string ReadStateIsUnread = ProjectReadStateSql.IsUnreadExpression;
 
     private static readonly string CurrentProjectionColumns = $"""
         p.project_id, p.source_id, p.site_project_id, p.title, p.url, p.client_name,
