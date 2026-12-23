@@ -151,6 +151,35 @@ public sealed class PersistenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Ledger_ClaimedRow_IsInvisible_UntilLeaseExpires()
+    {
+        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None);
+        await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
+        await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
+
+        var first = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        Assert.Single(first);
+
+        // Duplicate-send regression: a second cycle while the lease is active
+        // must not re-claim the in-flight row.
+        var second = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        Assert.Empty(second);
+
+        // Simulate lease expiry (worker crash mid-batch): push next_retry to the past.
+        using (var connection = _factory.CreateConnection())
+        using (var expire = connection.CreateCommand())
+        {
+            expire.CommandText = "UPDATE telegram_delivery_ledger SET next_retry_at_utc = $past;";
+            expire.Parameters.AddWithValue("$past", "2000-01-01T00:00:00.0000000+00:00");
+            await expire.ExecuteNonQueryAsync();
+        }
+
+        var third = await _stores.ClaimDueAsync(10, CancellationToken.None);
+        Assert.Single(third);
+        Assert.Equal(1, third[0].AttemptCount); // attempts consumed before this claim
+    }
+
+    [Fact]
     public async Task Ledger_Retryable_ReappearsAfterDue()
     {
         await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None);

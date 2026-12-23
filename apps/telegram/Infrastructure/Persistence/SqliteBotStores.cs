@@ -9,9 +9,10 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Telegram.Infrastructure.Persistence;
 
 /// <summary>
-/// Cache + ledger + cursor persistence over telegram.sv1.db. Delivery claims are atomic:
-/// a single UPDATE...RETURNING-style select-then-update inside one connection keeps the
-/// ledger the single source of truth for "what still needs sending".
+/// Cache + ledger + cursor persistence over telegram.sv1.db. Delivery claims are lease-based:
+/// claiming stamps <c>next_retry_at_utc</c> with <see cref="DeliverySchedulerPolicy.ClaimLease"/>
+/// so an in-flight row cannot be re-claimed by the next dispatch cycle; outcome writers
+/// (<c>MarkSent/Retryable/Permanent</c>) overwrite the lease with the real verdict.
 /// </summary>
 public sealed class SqliteBotStores(SqliteConnectionFactory factory)
     : ICachedProjectRepository, IDeliveryLedgerRepository, IFeedCursorRepository
@@ -129,17 +130,22 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
     {
         using var connection = factory.CreateConnection();
         var now = CanonicalTimestamp.NowUtcIso();
+        var leaseUntil = CanonicalTimestamp.FormatUtc(
+            DateTimeOffset.UtcNow.Add(DeliverySchedulerPolicy.ClaimLease).UtcDateTime);
         var claimed = new List<DeliveryRow>();
 
         using (var select = connection.CreateCommand())
         {
+            // Due = claimable status AND (no lease or lease expired). The claim
+            // stamps next_retry_at_utc with the lease, so a row being dispatched
+            // right now cannot be re-claimed by the next 1s cycle — that was the
+            // duplicate-send bug: 'pending' ignored next_retry entirely.
             select.CommandText = """
                 SELECT l.chat_id, l.source_id, l.site_project_id, l.attempt_count
                 FROM telegram_delivery_ledger l
                 JOIN telegram_subscribers s ON s.chat_id = l.chat_id AND s.state = 'active'
-                WHERE (l.status = 'pending'
-                       OR (l.status = 'failed_retryable'
-                           AND (l.next_retry_at_utc IS NULL OR l.next_retry_at_utc <= $now)))
+                WHERE l.status IN ('pending', 'failed_retryable')
+                  AND (l.next_retry_at_utc IS NULL OR l.next_retry_at_utc <= $now)
                 ORDER BY l.created_at_utc
                 LIMIT $limit;
                 """;
@@ -170,9 +176,10 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                     continue;
                 }
 
-                // Per-chat courtesy: skip if last send was < 1s ago.
+                // Per-chat courtesy: skip if last send was < PerChatInterval ago.
                 var lastSent = await LastSentAtAsync(connection, chatId, cancellationToken);
-                if (lastSent is not null && lastSent.Value + TimeSpan.FromSeconds(1) > DateTimeOffset.UtcNow)
+                if (lastSent is not null
+                    && DeliverySchedulerPolicy.EarliestPerChatSend(lastSent.Value) > DateTimeOffset.UtcNow)
                 {
                     continue;
                 }
@@ -184,13 +191,17 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 using var mark = connection.CreateCommand();
                 mark.CommandText = """
                     UPDATE telegram_delivery_ledger
-                    SET status = 'pending', attempt_count = attempt_count + 1
+                    SET status = 'pending', attempt_count = attempt_count + 1,
+                        next_retry_at_utc = $lease
                     WHERE chat_id = $chat AND source_id = $src AND site_project_id = $pid
-                      AND status IN ('pending', 'failed_retryable');
+                      AND status IN ('pending', 'failed_retryable')
+                      AND (next_retry_at_utc IS NULL OR next_retry_at_utc <= $now);
                     """;
                 mark.Parameters.AddWithValue("$chat", chatId);
                 mark.Parameters.AddWithValue("$src", sourceWire);
                 mark.Parameters.AddWithValue("$pid", siteProjectId);
+                mark.Parameters.AddWithValue("$lease", leaseUntil);
+                mark.Parameters.AddWithValue("$now", now);
                 await mark.ExecuteNonQueryAsync(cancellationToken);
             }
         }

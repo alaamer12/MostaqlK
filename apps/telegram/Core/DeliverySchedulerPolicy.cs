@@ -18,6 +18,14 @@ public static class DeliverySchedulerPolicy
     public const int MaxAttempts = 5;
 
     /// <summary>
+    /// Claim lease: how long a claimed ledger row stays invisible to the next
+    /// dispatch cycle. Must comfortably exceed one batch drain (batch × global
+    /// interval + send latency); if the worker crashes mid-batch the lease
+    /// expires and the rows re-queue — no separate in-flight status needed.
+    /// </summary>
+    public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(2);
+
+    /// <summary>
     /// Computes the next retry instant for a failed send. Honors an explicit
     /// <paramref name="retryAfterSeconds"/> (Telegram 429) verbatim, else exponential
     /// backoff 2^attempt seconds capped at 15 minutes, plus deterministic jitter in
@@ -39,11 +47,14 @@ public static class DeliverySchedulerPolicy
     public static DateTimeOffset EarliestPerChatSend(DateTimeOffset lastSentAtUtc) =>
         lastSentAtUtc + PerChatInterval;
 
-    /// <summary>Whether a ledger row is due for dispatch.</summary>
+    /// <summary>
+    /// Whether a ledger row is due for dispatch. Pending rows carry the claim
+    /// lease in <c>next_retry_at_utc</c>, so a future timestamp means "in flight"
+    /// — not due until it expires.
+    /// </summary>
     public static bool IsDue(DeliveryStatus status, DateTimeOffset? nextRetryAtUtc, DateTimeOffset now) =>
-        status == DeliveryStatus.Pending
-        || (status == DeliveryStatus.FailedRetryable
-            && (nextRetryAtUtc is null || nextRetryAtUtc <= now));
+        (status == DeliveryStatus.Pending || status == DeliveryStatus.FailedRetryable)
+        && (nextRetryAtUtc is null || nextRetryAtUtc <= now);
 
     /// <summary>Deterministic [0,1) jitter from (instant, attempt) — no Random, test-stable.</summary>
     private static double DeterministicJitter(DateTimeOffset now, int attemptCount)
