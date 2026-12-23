@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,26 +10,12 @@ using MostaqlK.Telegram.Infrastructure.Persistence;
 using MostaqlK.Telegram.Infrastructure.PlatformApi;
 using MostaqlK.Telegram.Infrastructure.Telegram;
 using MostaqlK.Telegram.Ports;
+using MostaqlK.Types.Primitives;
 
 var builder = Host.CreateApplicationBuilder(args);
 
-// ---- configuration: MOSTAQLK_TG_* + MOSTAQLK_FF_* env overrides ----
-builder.Configuration.AddEnvironmentVariables(prefix: "MOSTAQLK_TG_");
-var options = new TelegramOptions
-{
-    BotToken = Environment.GetEnvironmentVariable("MOSTAQLK_TG_BOT_TOKEN"),
-    PlatformApiUrl = Environment.GetEnvironmentVariable("MOSTAQLK_TG_PLATFORM_API_URL")
-        ?? builder.Configuration["Telegram:PlatformApiUrl"] ?? "http://localhost:5000",
-    ApiKey = Environment.GetEnvironmentVariable("MOSTAQLK_TG_API_KEY") ?? string.Empty,
-    DataRoot = Environment.GetEnvironmentVariable("MOSTAQLK_TG_DATA_ROOT")
-        ?? Path.Combine(builder.Environment.ContentRootPath, "data"),
-    PollIntervalSeconds = int.TryParse(Environment.GetEnvironmentVariable("MOSTAQLK_TG_POLL_INTERVAL_SECONDS"), out var poll) ? poll : 30,
-    FeedSyncIntervalSeconds = 60,
-    DeliveryIntervalMilliseconds = 1000,
-    MaxFeedPagesPerCycle = 10,
-    DeliveryBatchSize = 50,
-    FeedFilter = Environment.GetEnvironmentVariable("MOSTAQLK_TG_FEED_FILTER"),
-};
+// ---- configuration: single env seam (process env > .env > defaults, boot-validated) ----
+var options = TelegramEnvironment.Load(PlainString.From(builder.Environment.ContentRootPath));
 
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(TimeProvider.System);

@@ -4,6 +4,16 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 
 ## [Unreleased]
 
+### Added
+
+- `/environment` SSOT: `TelegramEnvironment` is now the single env seam — auto-loads
+  `apps/telegram/.env` (process env wins), reads every `MOSTAQLK_TG_*` variable once,
+  and validates eagerly at boot (missing `BOT_TOKEN`/`API_KEY` or a non-absolute
+  `PLATFORM_API_URL` fails startup naming variables, never values). `MOSTAQLK_TG_FEED_FILTER`
+  is now env-bound. New `TelegramEnvSeamGate` ParserTests rule confines raw env access
+  to the seam; `TelegramEnvironmentTests` (7 tests) cover parsing, precedence, and
+  validation.
+
 ### Changed
 
 - `/typing` remediation: branded ids throughout — `TelegramChatId`, `TelegramMessageId`,

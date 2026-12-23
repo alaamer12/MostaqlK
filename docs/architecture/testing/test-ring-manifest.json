@@ -137,6 +137,7 @@
     "apps/admin/tools/ParserTests/SchemaParityGate.cs": "GATES",
     "apps/admin/tools/ParserTests/SessionProbeContract.cs": "GATES",
     "apps/admin/tools/ParserTests/SingleAxisFilenameGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/TelegramEnvSeamGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TelegramSdkImportWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TestDataLiteralGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TopologyBoundaryGate.cs": "GATES",
@@ -172,7 +173,8 @@
     "apps/telegram/tests/MostaqlK.Telegram.Tests/ApplicationFlowTests.cs": "R4",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/CorePolicyTests.cs": "R1",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/FaultInjectionTests.cs": "R3",
-    "apps/telegram/tests/MostaqlK.Telegram.Tests/PersistenceTests.cs": "R3"
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/PersistenceTests.cs": "R3",
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/TelegramEnvironmentTests.cs": "R3"
   },
   "bands": {
     "apps/admin/tests/MostaqlK.Admin.Tests": {
@@ -269,7 +271,7 @@
       ],
       "R3": [
         1,
-        2
+        3
       ],
       "R4": [
         1,

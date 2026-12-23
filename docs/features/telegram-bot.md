@@ -179,20 +179,29 @@ Tables: `telegram_subscribers` (chat_id PK, display_name, language_tag, state
 site_project_id)`, status `pending|sent|failed_retryable|failed_permanent`) ·
 `telegram_feed_cursors`. Enum↔TEXT mapping lives once in `SubscriberStateCodec`.
 
-## 10. Configuration (`TelegramBotOptions` — fail-fast 3-bucket)
+## 10. Configuration (`TelegramEnvironment` seam — boot-validated)
+
+All `MOSTAQLK_TG_*` reads live in `apps/telegram/Configuration/TelegramEnvironment.cs` —
+the single seam (enforced by the `TelegramEnvSeamGate` ParserTests rule). Precedence:
+**process environment > `apps/telegram/.env` > defaults**. `.env` is auto-loaded at boot
+(copy `.env.example` → `.env`); `MOSTAQLK_FF_*` overrides are owned by
+`FeatureFlagEvaluator`, not this seam.
 
 | Variable | Bound to | Purpose |
 |---|---|---|
-| `MOSTAQLK_TG_BOT_TOKEN` | `TelegramOptions.BotToken` | Bot API token (secret; `.env.example` template only) |
-| `MOSTAQLK_TG_PLATFORM_API_URL` | `TelegramOptions.PlatformApiUrl` | Platform API v1 base, e.g. `http://localhost:5000` |
-| `MOSTAQLK_TG_API_KEY` | `TelegramOptions.ApiKey` | Consumer key (`projects:read`, `sources:read`) |
-| `MOSTAQLK_TG_DATA_ROOT` | `TelegramOptions.DataRoot` | `telegram.sv1.db` root |
+| `MOSTAQLK_TG_BOT_TOKEN` | `TelegramOptions.BotToken` | Bot API token (secret; **required**, boot fails without it) |
+| `MOSTAQLK_TG_PLATFORM_API_URL` | `TelegramOptions.PlatformApiUrl` | Platform API v1 base (absolute http(s); default `http://localhost:5000`) |
+| `MOSTAQLK_TG_API_KEY` | `TelegramOptions.ApiKey` | Consumer key (`projects:read`, `sources:read`; **required**) |
+| `MOSTAQLK_TG_DATA_ROOT` | `TelegramOptions.DataRoot` | `telegram.sv1.db` root (default `<contentRoot>/data`) |
 | `MOSTAQLK_TG_POLL_INTERVAL_SECONDS` | `TelegramOptions.PollIntervalSeconds` | GetUpdates long-poll timeout (default 30) |
+| `MOSTAQLK_TG_FEED_FILTER` | `TelegramOptions.FeedFilter` | Optional hermetic feed filter forwarded to `GET /api/v1/projects` |
 | `MOSTAQLK_FF_*` | `FeatureFlagEvaluator` env layer | flag overrides (`MOSTAQLK_FF_TELEGRAM_*`, `MOSTAQLK_FF_PLATFORM_API_V1`) |
 
+Boot validation is eager and fail-fast: missing `BOT_TOKEN`/`API_KEY` or a non-absolute
+`PLATFORM_API_URL` throws at startup naming the missing variables (never their values).
+
 Fixed cadence/bounds (code constants, not env): feed sync 60 s, delivery drain 1 s,
-`MaxFeedPagesPerCycle=10`, `DeliveryBatchSize=50`. `TelegramOptions.FeedFilter` exists for an
-operator-supplied hermetic feed filter but is not yet env-bound.
+`MaxFeedPagesPerCycle=10`, `DeliveryBatchSize=50`.
 
 ## 11. Verification Surface
 
