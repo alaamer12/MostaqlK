@@ -146,7 +146,8 @@ emits `application/problem+json` via the shared `PlatformApiProblemMapper`:
 resource ID (bad checksum/format) · `API-008` resource not found or masked · `API-009` unsupported
 method (`405` + `Allow`) · `API-010` rate limited (`429`) · `API-011` payload too large (`413`) ·
 `API-012` idempotency conflict (`409`) · `API-013` precondition failed (`412`) · `API-014` upstream
-store unavailable (`503`) · `API-015` internal error (`500`, sanitized).
+store unavailable (`503`) · `API-015` internal error (`500`, sanitized) · `API-016` saved query
+rejected by the source's live listing (`422`).
 
 `TG-001`..`TG-010` are owned by `apps/telegram` — see
 [`../features/telegram-bot.md`](../features/telegram-bot.md#error-codes).
@@ -209,6 +210,39 @@ and consumer caching safe.
   from it, so a consumer picking a slug here can actually match projects. `/categories` is the
   query-filter facet axis — the two vocabularies are deliberately different.
 
+### `POST /api/v1/queries` — saved-search registration
+
+Scope: `queries:write`. `Idempotency-Key` honored like every mutating route.
+
+Request body: `{ "text": string (required, ≤4096 chars), "sourceId": string? }`.
+`text` is either a full projects URL (`https://<source-domain>/…?<query>`) or a bare query
+string — consumers never parse query grammar themselves; the admin's
+`SavedQueryCanonicalizer` is the single origin. Canonicalization collapses cosmetic drift
+(parameter order, key case, `True`/`true` boolean literals, `%d8`/`%D8`, `+`/`%20`,
+leading `?`) into one form; the dedup hash is `SHA-256(sourceId + '\n' + canonical)`.
+Comma-separated value lists keep internal order deliberately.
+
+Guards, in order: shape/length → host must equal a registered `ISourceDescriptor.Domain`
+exactly (SSRF — foreign hosts and non-http(s) schemes never reach a fetch) → `sourceId`
+hint must agree with the URL's host-derived source → param keys must be slug-like
+(`IsValidKey`) → canonical ≤ 2048 chars.
+
+Flow: dedup lookup by hash → an `active` row returns immediately (`cached: true`, **no**
+live ping) → otherwise ONE validation ping through the source's own pipeline
+(`SourceAccessPolicy.PrepareAsync` + `runtime.Rate.WaitForDiscoveryAsync` +
+`ISourceDiscovery.DiscoverAsync`) → `UpsertAsync` → `200` with the registration, or
+`422 API-016` when the site cannot serve the query. A failed validation still upserts the
+row (status reflects rejection) so retries re-ping rather than replay a stale failure.
+
+Response: `{ queryId, sourceId, query, status, projectCount, subscriberCount, validated, cached }`.
+
+### `POST /api/v1/queries/{queryId}/subscribers` — subscriber delta
+
+Scope: `queries:write`. Body `{ "delta": int }` — non-zero, |delta| ≤ 100. Adjusts the
+query's global subscriber count (the P2 scheduler's "is this worth polling" signal);
+returns `{ queryId, subscriberCount }` or `404 API-008` for an unknown id. Consumers
+report attach/detach deltas; chat identity never reaches the admin store.
+
 ---
 
 ## 8. Security Model — 4 Pillars
@@ -218,7 +252,8 @@ and consumer caching safe.
    (dual-key rotation, zero downtime). Completely isolated from the `"Administrator"` cookie scheme
    (OWASP API5/BFLA).
 2. **Authorization.** Scope policies `Scope:projects:read`, `Scope:sources:read`,
-   `Scope:consumers:manage`, `Scope:webhooks:manage` backed by `api_consumer_scopes` rows.
+   `Scope:queries:write`, `Scope:consumers:manage`, `Scope:webhooks:manage` backed by
+   `api_consumer_scopes` rows.
 3. **Object/property safety.** BOLA: resources resolve only through the feed join; masked fields
    never serialize (`additionalProperties: false` response schemas). BOPLA: `fieldMask` allowlist.
    Strict OpenAPI response validation — zero leaked DB columns.

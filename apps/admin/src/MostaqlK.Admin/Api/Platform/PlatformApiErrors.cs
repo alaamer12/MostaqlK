@@ -96,6 +96,19 @@ public static class PlatformApiErrors
     public static PlatformApiProblem Internal(string? detail = null) =>
         new(500, "API-015", "Internal error", detail ?? "An unexpected error occurred.", null);
 
+    /// <summary>API-016 — the source's own listing fetch rejected the saved query.</summary>
+    public static PlatformApiProblem QueryRejected(string? detail = null) =>
+        new(422, "API-016", "Query rejected", detail ?? "The source could not serve this query.", null);
+
+    /// <summary>API-004 variant — saved-query text failed shape validation.</summary>
+    public static PlatformApiProblem InvalidQuery(string? detail = null,
+        IReadOnlyList<PlatformApiErrorInfo>? errors = null) =>
+        new(400, "API-004", "Invalid query", detail ?? "The query text is invalid.", null, errors);
+
+    /// <summary>API-004 variant — pasted URL host or sourceId is not a registered source.</summary>
+    public static PlatformApiProblem UnknownQuerySource(string? detail = null) =>
+        new(400, "API-004", "Unknown source", detail ?? "The query does not belong to a monitored source.", null);
+
     /// <summary>Non-NFC string ingress rejection (contract §5.3).</summary>
     public static PlatformApiProblem NonNfcString(string field) =>
         new(400, "API-004", "Invalid string", $"Field '{field}' must be UTF-8 NFC normalized.", null,

@@ -333,4 +333,110 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
         using var sourcesDoc = JsonDocument.Parse(await sources.Content.ReadAsStringAsync());
         Assert.Equal(JsonValueKind.Array, sourcesDoc.RootElement.GetProperty("sources").ValueKind);
     }
+
+    // ---------- H-queries: saved-search registration ----------
+
+    private static string MostaqlProjectsUrl => UrlFixtureGenerator.MostaqlProjectsUrl;
+
+    private async Task<string> ProvisionQueriesKeyAsync(string consumerId)
+    {
+        return (await fixture.Store().ProvisionAsync(
+            ApiConsumerId.From(PlainString.From(consumerId)),
+            NonEmptyString.From(PlainString.From($"queries consumer {consumerId}")),
+            new HashSet<string>(StringComparer.Ordinal) { ApiConsumerScopes.QueriesWrite },
+            PositiveInt.From(PlainInt.From(600)), null)).PlaintextKey;
+    }
+
+    private static HttpRequestMessage PostJson(string url, string key, string json)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-Api-Key", key);
+        return request;
+    }
+
+    [Fact]
+    public async Task Queries_Unauthenticated_AndScopeIsolation()
+    {
+        var anonymous = await Client.SendAsync(
+            PostJson("/api/v1/queries", "irrelevant", """{"text":"category=design"}"""));
+        // anonymous carries a garbage key → 401 before scope is even evaluated.
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        // Read-only consumer (fixture FullKey: projects:read + sources:read) → 403 API-003.
+        var denied = await Client.SendAsync(PostJson(
+            "/api/v1/queries", fixture.FullKey, """{"text":"category=design","sourceId":"mostaql"}"""));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        var problem = await ReadProblemAsync(denied);
+        Assert.Equal("API-003", problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Queries_InvalidShapes_RejectedBeforeAnyFetch()
+    {
+        var key = await ProvisionQueriesKeyAsync("hostile-queries-shape");
+
+        foreach (var (name, body) in new (string, string)[]
+        {
+            ("empty text", """{"text":"  "}"""),
+            ("missing text", """{"sourceId":"mostaql"}"""),
+            ("foreign host", $$"""{"text":"{{UrlFixtureGenerator.ExampleInvalidUrl}}?x=1"}"""),
+            ("bare query no source", """{"text":"category=design"}"""),
+            ("unknown source", """{"text":"category=design","sourceId":"freelancer"}"""),
+            ("non-http scheme", $$"""{"text":"{{UrlFixtureGenerator.MostaqlBaseUrl.Replace("https", "ftp")}}/x?a=b","sourceId":"mostaql"}"""),
+            ("url source mismatch", $$"""{"text":"{{MostaqlProjectsUrl}}?category=design","sourceId":"nafezly"}"""),
+            ("url no query", $$"""{"text":"{{MostaqlProjectsUrl}}"}"""),
+            ("not json", """this is not json"""),
+        })
+        {
+            var response = await Client.SendAsync(PostJson("/api/v1/queries", key, body));
+            Assert.True(response.StatusCode == HttpStatusCode.BadRequest,
+                $"{name}: expected 400, got {(int)response.StatusCode}");
+            var problem = await ReadProblemAsync(response);
+            Assert.Equal("API-004", problem.GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Queries_PlatformsDisabled_ValidShape_ReturnsQueryRejected()
+    {
+        // The fixture disables mostaql+nafezly — a well-formed query passes canonicalization
+        // but the live validation ping cannot run, so the endpoint must fail closed with
+        // API-016 (never store an unvalidated query as active).
+        var key = await ProvisionQueriesKeyAsync("hostile-queries-disabled");
+        var response = await Client.SendAsync(PostJson(
+            "/api/v1/queries", key,
+            $$"""{"text":"{{MostaqlProjectsUrl}}?category=development&sort=latest"}"""));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = await ReadProblemAsync(response);
+        Assert.Equal("API-016", problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task QuerySubscribers_ScopeAndDeltaValidation()
+    {
+        var key = await ProvisionQueriesKeyAsync("hostile-queries-delta");
+
+        // Read-only consumer denied.
+        var denied = await Client.SendAsync(PostJson(
+            "/api/v1/queries/q1/subscribers", fixture.FullKey, """{"delta":1}"""));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        // delta=0 and oversized deltas are contract violations.
+        foreach (var delta in new[] { "0", "101", "-101", "\"one\"" })
+        {
+            var response = await Client.SendAsync(PostJson(
+                "/api/v1/queries/q1/subscribers", key, $$"""{"delta":{{delta}}}"""));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        // Unknown query id → API-008.
+        var missing = await Client.SendAsync(PostJson(
+            "/api/v1/queries/no-such-query/subscribers", key, """{"delta":1}"""));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        var problem = await ReadProblemAsync(missing);
+        Assert.Equal("API-008", problem.GetProperty("code").GetString());
+    }
 }

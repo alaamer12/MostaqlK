@@ -29,6 +29,7 @@
     "apps/admin/tests/MostaqlK.Admin.Tests/ResourceBoundTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Admin.Tests/RuntimeRecoveryTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/RuntimeSettingsTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Admin.Tests/SavedQueryCanonicalizerTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Admin.Tests/SchemaMigrationTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/SettingsPersistenceTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Admin.Tests/SnapshotFactsTests.cs": "R3",

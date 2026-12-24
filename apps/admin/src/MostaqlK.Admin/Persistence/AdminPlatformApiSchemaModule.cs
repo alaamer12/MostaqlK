@@ -75,6 +75,31 @@ public sealed class AdminPlatformApiSchemaModule : ISchemaModule
         WHERE enrichment_status = 'Enriched';
         """;
 
+    private const string MigrationV2Sql = """
+        -- Saved-search queries: consumer-pasted listing filters validated once, then polled
+        -- on cadence by the query-discovery scheduler (P2). query_hash is SHA-256 over
+        -- "source_id + canonical query" so cosmetic variants dedup to one row.
+        CREATE TABLE IF NOT EXISTS api_saved_queries (
+            query_id              TEXT PRIMARY KEY,
+            source_id             TEXT NOT NULL,
+            query_text            TEXT NOT NULL,
+            query_hash            TEXT NOT NULL,
+            status                TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
+            project_count         INTEGER NOT NULL DEFAULT 0 CHECK (project_count >= 0),
+            subscriber_count      INTEGER NOT NULL DEFAULT 0 CHECK (subscriber_count >= 0),
+            last_validated_at_utc TEXT NULL,
+            last_polled_at_utc    TEXT NULL,
+            consecutive_failures  INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0),
+            created_at_utc        TEXT NOT NULL,
+            updated_at_utc        TEXT NOT NULL
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_api_saved_queries_source_hash
+            ON api_saved_queries (source_id, query_hash);
+        CREATE INDEX IF NOT EXISTS ix_api_saved_queries_due
+            ON api_saved_queries (status, subscriber_count, last_polled_at_utc);
+        """;
+
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
         new SchemaMigration(
@@ -82,11 +107,16 @@ public sealed class AdminPlatformApiSchemaModule : ISchemaModule
             NonEmptyString.From(PlainString.From("platform_api_v1_init")),
             NonEmptyString.From(PlainString.From(MigrationV1Sql)),
             EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV1Sql))),
+        new SchemaMigration(
+            PositiveInt.From(PlainInt.From(2)),
+            NonEmptyString.From(PlainString.From("platform_api_saved_queries")),
+            NonEmptyString.From(PlainString.From(MigrationV2Sql)),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV2Sql))),
     ]);
 
     public SchemaModuleId ModuleId => PlatformApiModuleId;
 
-    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(1));
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(2));
 
     public IReadOnlyList<SchemaModuleId> DependsOn { get; } =
     [

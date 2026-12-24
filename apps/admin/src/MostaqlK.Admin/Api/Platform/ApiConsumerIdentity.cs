@@ -9,6 +9,8 @@ public static class ApiConsumerScopes
 {
     public const string ProjectsRead = "projects:read";
     public const string SourcesRead = "sources:read";
+    public const string QueriesRead = "queries:read";
+    public const string QueriesWrite = "queries:write";
     public const string ConsumersManage = "consumers:manage";
     public const string WebhooksManage = "webhooks:manage";
 
@@ -17,6 +19,8 @@ public static class ApiConsumerScopes
     {
         ProjectsRead,
         SourcesRead,
+        QueriesRead,
+        QueriesWrite,
         ConsumersManage,
         WebhooksManage,
     };

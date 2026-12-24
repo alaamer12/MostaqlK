@@ -17,6 +17,8 @@ public static class V1ApiRoutes
     public const string Sources = "/sources";
     public const string Categories = "/categories";
     public const string Skills = "/skills";
+    public const string Queries = "/queries";
+    public const string QuerySubscribers = "/queries/{queryId}/subscribers";
 
     /// <summary>Builds the canonical <c>/api/v1/projects/{id}</c> path with an escaped segment.</summary>
     public static string ProjectDetail(string projectId) =>

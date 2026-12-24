@@ -296,6 +296,8 @@ public sealed class Program
         // enrichment commit transaction — no hook needed here.
         builder.Services.AddSingleton<ApiConsumerStore>();
         builder.Services.AddSingleton<PlatformFeedStore>();
+        builder.Services.AddSingleton<SavedQueryStore>();
+        builder.Services.AddSingleton<SavedQueryValidator>();
         builder.Services.AddSingleton<EncryptedPageTokenService>();
         builder.Services.AddSingleton<ApiConsumerRateLimiter>();
         builder.Services.AddSingleton<IRequestSignatureVerifier, NoOpRequestSignatureVerifier>();
@@ -303,6 +305,7 @@ public sealed class Program
         builder.Services.AddSingleton<IPlatformApiModule, SourcesApiModule>();
         builder.Services.AddSingleton<IPlatformApiModule, CategoriesApiModule>();
         builder.Services.AddSingleton<IPlatformApiModule, SkillsApiModule>();
+        builder.Services.AddSingleton<IPlatformApiModule, SavedQueriesApiModule>();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.UnmappedMemberHandling =
                 System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);

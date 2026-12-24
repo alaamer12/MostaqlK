@@ -16,6 +16,7 @@ tags:
   - name: sources
   - name: categories
   - name: skills
+  - name: queries
 paths:
   /projects:
     get:
@@ -181,6 +182,88 @@ paths:
         "429": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /queries:
+    post:
+      tags: [queries]
+      operationId: registerQuery
+      summary: >-
+        Register a saved-search query (full projects URL or bare query string +
+        sourceId). The text is canonicalized once, deduplicated by hash, and —
+        unless an active row already exists — validated by one live listing fetch
+        through the source's own pipeline. Scope: queries:write.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, maxLength: 255 }
+          description: Retries with the same key replay the first response (API-012 on conflict).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedQueryRegisterRequest"
+      responses:
+        "200":
+          description: Registered (or deduplicated) saved query.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedQueryRegistration"
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    get:
+      responses:
+        "405": { $ref: "#/components/responses/Problem" }
+  /queries/{queryId}/subscribers:
+    post:
+      tags: [queries]
+      operationId: adjustQuerySubscribers
+      summary: >-
+        Adjust a saved query's global subscriber count by delta (non-zero, ±100).
+        Drives which queries the scheduler keeps polling. Scope: queries:write.
+      parameters:
+        - name: queryId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, maxLength: 255 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscriberDeltaRequest"
+      responses:
+        "200":
+          description: New subscriber count.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriberCount"
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    get:
+      responses:
+        "405": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     ApiConsumerKey:
@@ -358,6 +441,62 @@ components:
           properties:
             ar: { type: string, description: "Same as slug — skill names are single-script." }
             en: { type: string, description: "Same as slug — skill names are single-script." }
+    SavedQueryRegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 4096
+          description: >-
+            Full projects URL (https://<source-domain>/…?query) or a bare query
+            string. Required unless sourceId accompanies a bare query.
+        sourceId:
+          type: string
+          description: Required for bare query strings; must agree with a URL's host-derived source.
+    SavedQueryRegistration:
+      type: object
+      additionalProperties: false
+      required: [queryId, sourceId, query, status, projectCount, subscriberCount, validated, cached]
+      properties:
+        queryId: { type: string, description: "Crockford Base32 id of the saved query." }
+        sourceId: { type: string, example: "mostaql" }
+        query:
+          type: string
+          description: Canonical query text — what the scheduler re-polls on the site.
+        status:
+          type: string
+          enum: [active, disabled]
+        projectCount:
+          type: integer
+          description: Projects the validation ping saw under this query.
+        subscriberCount:
+          type: integer
+          description: Global subscriber count reported via /queries/{id}/subscribers.
+        validated:
+          type: boolean
+          description: True when this response comes from a completed validation (live or cached).
+        cached:
+          type: boolean
+          description: True when an active row already existed — no live ping was performed.
+    SubscriberDeltaRequest:
+      type: object
+      additionalProperties: false
+      required: [delta]
+      properties:
+        delta:
+          type: integer
+          minimum: -100
+          maximum: 100
+          description: Non-zero adjustment to the query's global subscriber count.
+    SubscriberCount:
+      type: object
+      additionalProperties: false
+      required: [queryId, subscriberCount]
+      properties:
+        queryId: { type: string }
+        subscriberCount: { type: integer }
     Problem:
       type: object
       additionalProperties: false

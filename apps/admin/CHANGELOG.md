@@ -34,6 +34,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   match projects. `/categories` remains the canonical `SharedFilterVocabulary`
   query-filter axis; the two vocabularies are deliberately different. OpenAPI contract
   and `API-CONTRACT.md` updated; field-mask default `skills → [slug, labels]`.
+- Platform API v1 saved-search registration (`queries:write` scope):
+  `POST /api/v1/queries` accepts a pasted projects URL or bare query string,
+  canonicalizes it once (`SavedQueryCanonicalizer` — `QueryHelpers`-backed:
+  param order, key case, `True`/`true` literals, percent-encoding case, and
+  `+`/`%20` all collapse to one dedup hash `SHA-256(sourceId + canonical)`),
+  and validates via ONE live listing ping through the source's own pipeline
+  (`SourceAccessPolicy` + shared rate budget + `ISourceDiscovery`) — skipped
+  entirely when an `active` row already exists. SSRF-guarded: URL hosts must
+  equal a registered `ISourceDescriptor.Domain`; param keys are slug-validated.
+  `POST /api/v1/queries/{id}/subscribers` adjusts the global subscriber count
+  (±100, non-zero) that the P2 query scheduler will use. New `api_saved_queries`
+  table (schema v2) + problem codes `API-004`/`API-016` (`422` on site
+  rejection). OpenAPI + `API-CONTRACT.md` updated.
 
 ### Fixed
 
