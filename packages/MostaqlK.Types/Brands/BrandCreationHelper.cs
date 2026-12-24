@@ -67,6 +67,39 @@ internal static class BrandCreationHelper
     public static bool TryParseTrimmedNonEmpty(PlainString input, out NonEmptyString result) =>
         NonEmptyString.TryFrom(input.Trim(), out result);
 
+    /// <summary>
+    /// UTF-16 well-formedness: unpaired surrogates are not valid Unicode —
+    /// <c>Uri.TryCreate</c> accepts them, but every downstream sink (SQLite UTF-8 binding,
+    /// JSON, HTML) either rejects or silently rewrites them, so URL brands refuse them.
+    /// </summary>
+    public static PlainBool IsWellFormedUtf16(PlainString value)
+    {
+        var text = value.Value;
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (char.IsHighSurrogate(text[i]))
+            {
+                if (i + 1 >= text.Length || !char.IsLowSurrogate(text[i + 1]))
+                {
+                    return PlainBool.False;
+                }
+
+                i += 2;
+            }
+            else if (char.IsLowSurrogate(text[i]))
+            {
+                return PlainBool.False;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return PlainBool.True;
+    }
+
     public static NonEmptyString ParseTrimmedNonEmpty(PlainString input, NonEmptyString label)
     {
         if (!NonEmptyString.TryFrom(input.Trim(), out NonEmptyString nonEmpty))

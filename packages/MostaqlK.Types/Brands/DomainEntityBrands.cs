@@ -284,6 +284,7 @@ public readonly record struct ProjectUrl
     public static bool TryFrom(PlainString input, out ProjectUrl url)
     {
         if (!BrandCreationHelper.TryParseTrimmedNonEmpty(input, out NonEmptyString nonEmpty)
+            || !BrandCreationHelper.IsWellFormedUtf16(nonEmpty.AsPlain()).Value
             || !Uri.TryCreate(nonEmpty.Value, UriKind.Absolute, out Uri? uri)
             || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal) && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
         {

@@ -36,6 +36,7 @@ public readonly record struct HttpUrl
     public static bool TryFrom(PlainString input, out HttpUrl url)
     {
         if (!BrandCreationHelper.TryParseTrimmedNonEmpty(input, out NonEmptyString nonEmpty)
+            || !BrandCreationHelper.IsWellFormedUtf16(nonEmpty.AsPlain()).Value
             || !Uri.TryCreate(nonEmpty.Value, UriKind.Absolute, out Uri? uri)
             || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal) && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
         {

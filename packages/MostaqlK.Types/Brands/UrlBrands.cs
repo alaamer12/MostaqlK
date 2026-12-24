@@ -178,13 +178,14 @@ public readonly record struct CanonicalProjectUrl
 
     /// <summary>
     /// Attempts to parse an absolute HTTP/HTTPS URL in canonical project shape.
-    /// Total over the input: malformed URIs, non-http schemes, and slugless or
-    /// mistyped paths all return false.
+    /// Total over the input: malformed URIs, non-http schemes, unpaired surrogates,
+    /// and slugless or mistyped paths all return false.
     /// </summary>
     public static bool TryFrom(PlainString input, out CanonicalProjectUrl url)
     {
         url = default;
         if (!BrandCreationHelper.TryParseTrimmedNonEmpty(input, out NonEmptyString nonEmpty)
+            || !BrandCreationHelper.IsWellFormedUtf16(nonEmpty.AsPlain()).Value
             || !Uri.TryCreate(nonEmpty.Value, UriKind.Absolute, out Uri? uri)
             || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
                 && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
