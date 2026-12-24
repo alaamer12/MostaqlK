@@ -47,6 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (±100, non-zero) that the P2 query scheduler will use. New `api_saved_queries`
   table (schema v2) + problem codes `API-004`/`API-016` (`422` on site
   rejection). OpenAPI + `API-CONTRACT.md` updated.
+  **Amended:** validation is now asynchronous — `POST /queries` answers
+  `202 { status: "validating" }` (empty `queryId`) while
+  `SavedQueryValidationCoordinator` runs the ping off-request, because the live
+  fetch can queue ~2 min behind the source's serialized request gate under
+  ingestion load (measured live) — far past any client timeout. Consumers
+  re-POST with a fresh `Idempotency-Key` per poll; refusals are cached per hash
+  for ~5 min, infra failures never are.
 - Platform API v1 saved-search P2 — query polling + per-query feed:
   `GET /api/v1/queries/{queryId}/projects` (`projects:read`) serves the projects a
   saved query's listing surfaced that reached the enriched feed, keyset-paginated

@@ -403,13 +403,26 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
     public async Task Queries_PlatformsDisabled_ValidShape_ReturnsQueryRejected()
     {
         // The fixture disables mostaql+nafezly — a well-formed query passes canonicalization
-        // but the live validation ping cannot run, so the endpoint must fail closed with
-        // API-016 (never store an unvalidated query as active).
+        // and gets an immediate 202 while the off-request ping runs; the ping fails closed
+        // (source disabled) and the coordinator's refused cache turns the NEXT poll into
+        // API-016. Never store an unvalidated query as active.
         var key = await ProvisionQueriesKeyAsync("hostile-queries-disabled");
-        var response = await Client.SendAsync(PostJson(
-            "/api/v1/queries", key,
-            $$"""{"text":"{{MostaqlProjectsUrl}}?category=development&sort=latest"}"""));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var body = $$"""{"text":"{{MostaqlProjectsUrl}}?category=development&sort=latest"}""";
+
+        HttpResponseMessage? response = null;
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            response = await Client.SendAsync(PostJson("/api/v1/queries", key, body));
+            if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
+            {
+                break;
+            }
+
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            await Task.Delay(250);
+        }
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response!.StatusCode);
         var problem = await ReadProblemAsync(response);
         Assert.Equal("API-016", problem.GetProperty("code").GetString());
     }

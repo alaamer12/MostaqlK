@@ -51,6 +51,19 @@ pipeline today only matches the global enriched feed against source/category pre
 6. **Failure policy**: per-query `consecutive_failures++`, auto-`disabled` at 5;
    rate-limit responses feed the shared `runtime.Rate` backoff exactly like
    `DiscoverOnceAsync`.
+7. **Async validation (amended 2026-12-24 after live E2E)**: the registration ping
+   initially ran synchronously inside `POST /queries` — live measurement showed it
+   queueing ~120 s behind the source's serialized request gate under ingestion load,
+   far past the bot's 30 s HTTP timeout (surfaced as `TG-004`/"service unavailable").
+   Validation now runs in `SavedQueryValidationCoordinator` (in-memory, per-hash
+   dedup): the endpoint answers `202 { status: "validating" }` immediately, the ping
+   completes off-request through the same guarded path, and consumers re-POST with a
+   FRESH `Idempotency-Key` per poll (the middleware caches 2xx per key — reuse would
+   replay the stale 202). Refusals live in a 5-minute per-hash cache so a genuinely
+   rejected query cannot hammer the site; infra failures are never cached, so they
+   self-heal on the next poll. Chosen over Hangfire/a new `validating` schema status:
+   validation is ephemeral user-facing work — a restart simply re-validates, and no
+   migration or job plumbing was owed.
 
 ## Consequences
 

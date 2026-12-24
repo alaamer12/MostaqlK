@@ -188,15 +188,21 @@ paths:
       operationId: registerQuery
       summary: >-
         Register a saved-search query (full projects URL or bare query string +
-        sourceId). The text is canonicalized once, deduplicated by hash, and —
-        unless an active row already exists — validated by one live listing fetch
-        through the source's own pipeline. Scope: queries:write.
+        sourceId). The text is canonicalized once and deduplicated by hash. New or
+        re-activated queries are validated by one live listing fetch through the
+        source's own pipeline OFF the request path — the endpoint answers
+        202 { status: "validating" } immediately and consumers re-poll with a FRESH
+        Idempotency-Key per attempt until the response is 200 (active) or 422
+        (refused). Scope: queries:write.
       parameters:
         - name: Idempotency-Key
           in: header
           required: false
           schema: { type: string, maxLength: 255 }
-          description: Retries with the same key replay the first response (API-012 on conflict).
+          description: >-
+            Retries with the same key replay the first response (API-012 on conflict).
+            Polling a validating query MUST use a new key per attempt — a reused key
+            replays the stale 202 forever.
       requestBody:
         required: true
         content:
@@ -205,7 +211,15 @@ paths:
               $ref: "#/components/schemas/SavedQueryRegisterRequest"
       responses:
         "200":
-          description: Registered (or deduplicated) saved query.
+          description: Registered (or deduplicated) saved query — validation already active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedQueryRegistration"
+        "202":
+          description: >-
+            Validation ping in flight. Body carries status "validating" and an empty
+            queryId until the row materializes; re-POST to poll.
           content:
             application/json:
               schema:
@@ -513,7 +527,10 @@ components:
           description: Canonical query text — what the scheduler re-polls on the site.
         status:
           type: string
-          enum: [active, disabled]
+          enum: [active, disabled, validating]
+          description: >-
+            "validating" appears only on 202 responses while the off-request ping runs;
+            queryId is empty until the row materializes as active.
         projectCount:
           type: integer
           description: Projects the validation ping saw under this query.

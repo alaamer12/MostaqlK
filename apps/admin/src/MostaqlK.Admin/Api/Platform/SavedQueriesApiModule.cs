@@ -21,7 +21,7 @@ namespace MostaqlK.Admin.Api.Platform;
 /// </summary>
 public sealed class SavedQueriesApiModule(
     SavedQueryStore store,
-    SavedQueryValidator validator,
+    SavedQueryValidationCoordinator validations,
     PlatformFeedStore feed,
     EncryptedPageTokenService pageTokens,
     SourceRegistry registry) : IPlatformApiModule
@@ -84,20 +84,25 @@ public sealed class SavedQueriesApiModule(
                 return PlatformApiModuleSupport.Json(Project(existing, validated: true, cached: true));
             }
 
-            var validation = await validator.ValidateAsync(query, cancellationToken).ConfigureAwait(false);
-            var queryId = await store.UpsertAsync(
-                query, validation.Accepted, validation.ProjectCount, cancellationToken).ConfigureAwait(false);
-
-            if (!validation.Accepted.Value)
+            // The validation ping queues behind the source's serialized request gate and can
+            // take minutes under ingestion load — never run it on the request path. Answer
+            // 202 immediately; consumers re-poll (fresh Idempotency-Key per attempt) until the
+            // row flips active or the hash lands in the coordinator's refused cache.
+            switch (validations.GetState(query.QueryHash))
             {
-                await PlatformApiProblemMapper.WriteAsync(http,
-                    PlatformApiErrors.QueryRejected("The source could not serve this query."));
-                return Results.Empty;
+                case SavedQueryValidationCoordinator.QueryValidationState.Rejected:
+                    await PlatformApiProblemMapper.WriteAsync(http,
+                        PlatformApiErrors.QueryRejected("The source could not serve this query."));
+                    return Results.Empty;
+
+                case SavedQueryValidationCoordinator.QueryValidationState.None:
+                    _ = validations.EnsureStarted(query);
+                    break;
             }
 
-            var row = await store.FindByIdAsync(queryId, cancellationToken).ConfigureAwait(false);
-            return PlatformApiModuleSupport.Json(
-                Project(row ?? ToRow(queryId, query, validation), validated: true, cached: false));
+            return Results.Json(
+                Pending(query, existing), PlatformApiJson.Options,
+                statusCode: StatusCodes.Status202Accepted);
         }
         catch (Exception exception)
         {
@@ -246,15 +251,22 @@ public sealed class SavedQueriesApiModule(
         return PlatformApiModuleSupport.Json(payload);
     }
 
-    private static SavedQueryStore.SavedQueryRow ToRow(
-        string queryId, SavedQueryInput query, SavedQueryValidation validation) => new(
-        queryId,
-        query.Source.AsPlain().ToString(),
-        query.CanonicalQuery,
-        "active",
-        validation.ProjectCount.Value,
-        0,
-        0);
+    /// <summary>
+    /// The 202 body while a validation ping is in flight. <c>queryId</c> is empty until the
+    /// first successful validation materializes the row — consumers must treat it as opaque
+    /// and only read it from the terminal <c>active</c> response.
+    /// </summary>
+    private static JsonObject Pending(SavedQueryInput query, SavedQueryStore.SavedQueryRow? existing) => new()
+    {
+        ["queryId"] = existing?.QueryId ?? string.Empty,
+        ["sourceId"] = query.Source.AsPlain().ToString(),
+        ["query"] = query.CanonicalQuery,
+        ["status"] = "validating",
+        ["projectCount"] = existing?.ProjectCount ?? 0,
+        ["subscriberCount"] = existing?.SubscriberCount ?? 0,
+        ["validated"] = false,
+        ["cached"] = false,
+    };
 
     private static JsonObject Project(SavedQueryStore.SavedQueryRow row, bool validated, bool cached) => new()
     {

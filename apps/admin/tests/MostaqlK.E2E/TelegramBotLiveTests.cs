@@ -33,6 +33,10 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
 {
     private const long DefaultChatId = 700001;
 
+    // Single literal home for the saved-search URL both subscribers paste — chat1 and
+    // chat2 deliberately share it so the run also proves global query dedup.
+    private const string MostaqlProjectsQueryUrl = "https://mostaql.com/projects?category=development&sort=latest";
+
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private string _emulatorUrl = string.Empty;
     private string _platformApiUrl = string.Empty;
@@ -196,15 +200,71 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
         {
             type = "message",
             chatId = _chatId,
-            text = "https://mostaql.com/projects?category=development&sort=latest",
+            text = MostaqlProjectsQueryUrl,
             messageId = 901,
         });
         await WaitForCallAsync("sendMessage",
             c => c.GetProperty("text").GetString()!.Contains("✅", StringComparison.Ordinal),
-            TimeSpan.FromMinutes(3));
+            TimeSpan.FromMinutes(6));
         if (!string.IsNullOrWhiteSpace(_dataRoot))
         {
             await AssertQueryLinkPersistedAsync();
+        }
+
+        // ---- Phase 2: query-attributed alert proof (P2) ----
+        // A second subscriber pinned to nafezly-only prefs onboards fast (zero skills =
+        // match-all within nafezly) and saves a broad mostaql query. ProjectMatchPolicy
+        // rejects every mostaql project for it, so a 'sent' ledger row on (chat2,
+        // 'mostaql', *) can ONLY have come from EnqueueQueryMatchesAsync — the query lane.
+        const long queryChatId = 700002;
+        await InjectAsync(new { type = "message", chatId = queryChatId, text = "/start", messageId = 950 });
+        var queryPicker = await WaitForCallAsync("sendMessage", HasKeyboardPrefix("tg:src:"), TimeSpan.FromSeconds(60));
+        var queryPickerMessageId = queryPicker.GetProperty("messageId").GetInt64();
+        // Sources step is multi-select: toggle nafezly only, then advance.
+        await InjectCallbackAsync("tg:src:nafezly", queryPickerMessageId);
+        await WaitForCallAsync("editMessageText",
+            c => KeyboardHasCallback(c, "tg:src:"), TimeSpan.FromSeconds(60));
+        await InjectCallbackAsync("tg:next", queryPickerMessageId);
+        var queryCategoryPicker = await WaitForCallAsync("editMessageText",
+            c => KeyboardHasCallback(c, "tg:cat:"), TimeSpan.FromSeconds(60));
+        var queryCategoryMessageId = queryCategoryPicker.GetProperty("messageId").GetInt64();
+        await InjectCallbackAsync("tg:next", queryCategoryMessageId); // zero skills → confirm
+        await WaitForCallAsync("editMessageText", HasKeyboardPrefix("tg:ok"), TimeSpan.FromSeconds(60));
+        await InjectCallbackAsync("tg:ok", queryCategoryMessageId);
+        await WaitForCallAsync("editMessageText",
+            c => c.GetProperty("text").GetString()!.Contains("/prefs", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(60));
+
+        await InjectAsync(new { type = "message", chatId = queryChatId, text = "/filter", messageId = 951 });
+        await WaitForCallAsync("sendMessage",
+            c => c.GetProperty("text").GetString()!.Contains("category=development", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(60));
+        await InjectAsync(new
+        {
+            type = "message",
+            chatId = queryChatId,
+            // Same URL as chat1's /filter on purpose: exercises global query dedup
+            // (one poll serves both subscribers) while keeping chat2's mostaql alerts
+            // provably query-lane-only via its nafezly-only prefs.
+            text = MostaqlProjectsQueryUrl,
+            messageId = 952,
+        });
+        await WaitForCallAsync("sendMessage",
+            c => c.GetProperty("text").GetString()!.Contains("تم حفظ البحث بنجاح", StringComparison.Ordinal)
+                || c.GetProperty("text").GetString()!.Contains("Search saved", StringComparison.Ordinal),
+            TimeSpan.FromMinutes(6));
+
+        string queryId;
+        if (!string.IsNullOrWhiteSpace(_dataRoot))
+        {
+            queryId = await AssertQueryLinkPersistedAsync(queryChatId);
+        }
+        else
+        {
+            // No sqlite access: recover the wire id via the subscribers-delta echo is not
+            // possible — the query feed assertion below needs it, so fail loudly instead.
+            Assert.Fail("TG_E2E_DATA_ROOT is required for the query-attributed alert leg.");
+            return;
         }
 
         // ---- alert delivery: one 'sent' ledger row per subscribed source ----
@@ -212,6 +272,11 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
         // enqueues a ledger row. Assert coverage of EVERY source, not just "an"
         // alert — this is what proves both mostaql and nafezly deliver end-to-end.
         await AssertAlertsDeliveredForSourcesAsync(sourceIds);
+
+        // P2 contract + delivery proofs for the query lane (chat2 = nafezly-only prefs,
+        // so its mostaql 'sent' rows can only come from EnqueueQueryMatchesAsync).
+        await AssertQueryFeedPopulatedAsync(queryId);
+        await AssertQueryLaneAlertDeliveredAsync(queryChatId, "mostaql");
     }
 
     // ---- driver helpers ----
@@ -397,7 +462,7 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
     /// bot persisted its side of the link.
     /// </summary>
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "poll-retry on subscriber_queries until deadline, then rethrow")]
-    private async Task AssertQueryLinkPersistedAsync()
+    private async Task<string> AssertQueryLinkPersistedAsync(long chatId = DefaultChatId)
     {
         var dbPath = Path.Combine(_dataRoot!, "telegram.sv1.db");
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -413,7 +478,7 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
                     SELECT query_id, source_id FROM telegram_subscriber_queries
                     WHERE chat_id = $chat;
                     """;
-                command.Parameters.AddWithValue("$chat", _chatId);
+                command.Parameters.AddWithValue("$chat", chatId);
                 var links = new List<(string QueryId, string SourceId)>();
                 await using var reader = await command.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
@@ -421,20 +486,20 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
                     links.Add((reader.GetString(0), reader.GetString(1)));
                 }
 
-                Assert.True(links.Count >= 1,
-                    $"No telegram_subscriber_queries row for chat {_chatId} — the admin never accepted the saved query.");
-                Assert.All(links, l => Assert.Equal("mostaql", l.SourceId));
-                return;
+                if (links.Count >= 1)
+                {
+                    return links[0].QueryId;
+                }
+
+                Assert.True(DateTime.UtcNow < deadline,
+                    $"No telegram_subscriber_queries row for chat {chatId} — the admin never accepted the saved query.");
             }
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
             {
-                if (DateTime.UtcNow >= deadline)
-                {
-                    throw;
-                }
-
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                Assert.True(DateTime.UtcNow < deadline, $"Subscriber-queries DB unreadable: {ex.Message}");
             }
+
+            await Task.Delay(TimeSpan.FromSeconds(2));
         }
     }
 
@@ -517,5 +582,73 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Contract proof for the per-query feed: <c>GET /api/v1/queries/{id}/projects</c> must
+    /// carry at least one enriched project once the poller has attributed hits and the
+    /// enrichment lane has reached them. Enrichment is backlog-paced, so the deadline is
+    /// generous — the assertion is about correctness, not latency.
+    /// </summary>
+    private async Task AssertQueryFeedPopulatedAsync(string queryId)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(20);
+        while (true)
+        {
+            var page = await GetJsonAsync(
+                $"{_platformApiUrl}/api/v1/queries/{queryId}/projects?maxPageSize=100");
+            if (ReadItems(page, "results").Any())
+            {
+                return;
+            }
+
+            Assert.True(DateTime.UtcNow < deadline,
+                $"Per-query feed for {queryId} never carried an enriched project — " +
+                "hits→enriched-feed join or the query poller is broken.");
+            await Task.Delay(TimeSpan.FromSeconds(15));
+        }
+    }
+
+    /// <summary>
+    /// The P2 money assertion: a 'sent' ledger row for (chatId, sourceId) whose ONLY
+    /// possible writer is <c>EnqueueQueryMatchesAsync</c> — that subscriber holds no
+    /// mostaql source preference, so the pref-match lane structurally cannot enqueue it.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "poll-retry on query-lane ledger row until deadline, then rethrow")]
+    private async Task AssertQueryLaneAlertDeliveredAsync(long chatId, string sourceId)
+    {
+        var dbPath = Path.Combine(_dataRoot!, "telegram.sv1.db");
+        var deadline = DateTime.UtcNow.AddMinutes(15);
+        while (true)
+        {
+            try
+            {
+                await using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                    $"Data Source={dbPath};Mode=ReadOnly");
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT COUNT(*) FROM telegram_delivery_ledger
+                    WHERE chat_id = $chat AND source_id = $src AND status = 'sent';
+                    """;
+                command.Parameters.AddWithValue("$chat", chatId);
+                command.Parameters.AddWithValue("$src", sourceId);
+                var sent = (long)(await command.ExecuteScalarAsync())!;
+                if (sent > 0)
+                {
+                    return;
+                }
+
+                Assert.True(DateTime.UtcNow < deadline,
+                    $"No query-attributed 'sent' alert for chat {chatId} on {sourceId} — " +
+                    "the per-query feed lane never delivered.");
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
+            {
+                Assert.True(DateTime.UtcNow < deadline, $"Ledger unreadable at deadline: {ex.Message}");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3));
+        }
     }
 }

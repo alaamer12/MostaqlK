@@ -298,6 +298,7 @@ public sealed class Program
         builder.Services.AddSingleton<PlatformFeedStore>();
         builder.Services.AddSingleton<SavedQueryStore>();
         builder.Services.AddSingleton<SavedQueryValidator>();
+        builder.Services.AddSingleton<SavedQueryValidationCoordinator>();
         builder.Services.AddSingleton<SavedQueryPoller>();
         builder.Services.AddSingleton<EncryptedPageTokenService>();
         builder.Services.AddSingleton<ApiConsumerRateLimiter>();

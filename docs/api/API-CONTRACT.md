@@ -228,13 +228,20 @@ hint must agree with the URL's host-derived source → param keys must be slug-l
 (`IsValidKey`) → canonical ≤ 2048 chars.
 
 Flow: dedup lookup by hash → an `active` row returns immediately (`cached: true`, **no**
-live ping) → otherwise ONE validation ping through the source's own pipeline
-(`SourceAccessPolicy.PrepareAsync` + `runtime.Rate.WaitForDiscoveryAsync` +
-`ISourceDiscovery.DiscoverAsync`) → `UpsertAsync` → `200` with the registration, or
-`422 API-016` when the site cannot serve the query. A failed validation still upserts the
-row (status reflects rejection) so retries re-ping rather than replay a stale failure.
+live ping) → otherwise the endpoint answers **`202`** with `status: "validating"` and an
+empty `queryId`, and ONE validation ping runs off the request path
+(`SavedQueryValidationCoordinator` → `SourceAccessPolicy.PrepareAsync` +
+`runtime.Rate.WaitForDiscoveryAsync` + `ISourceDiscovery.DiscoverAsync` — the same
+guards as discovery, but the ping can legitimately queue behind the source's request
+gate for minutes, far beyond any client timeout). Consumers **re-POST the same body
+with a FRESH `Idempotency-Key` per attempt** (a reused key replays the cached 202
+forever) until the response is `200` (row materialized `active`) or `422 API-016`
+(the coordinator's refused cache — same hash, ~5 min TTL, so a transient site
+failure self-heals). A successful validation upserts the row `active`; a refused one
+upserts nothing and leaves the hash refused until the TTL lapses.
 
-Response: `{ queryId, sourceId, query, status, projectCount, subscriberCount, validated, cached }`.
+Response (`200`/`202`): `{ queryId, sourceId, query, status, projectCount, subscriberCount, validated, cached }`.
+`status` is `active` on 200, `validating` on 202; `queryId` is empty until active.
 
 ### `POST /api/v1/queries/{queryId}/subscribers` — subscriber delta
 
