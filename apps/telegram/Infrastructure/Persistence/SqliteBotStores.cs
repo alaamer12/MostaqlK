@@ -108,18 +108,8 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 continue;
             }
 
-            using var insert = connection.CreateCommand();
-            insert.Transaction = transaction;
-            insert.CommandText = """
-                INSERT OR IGNORE INTO telegram_delivery_ledger
-                    (chat_id, source_id, site_project_id, status, attempt_count, created_at_utc)
-                VALUES ($chat, $src, $pid, 'pending', 0, $now);
-                """;
-            insert.Parameters.AddWithValue("$chat", subscriber.ChatId.Primitive.Value);
-            insert.Parameters.AddWithValue("$src", project.SourceId.ToString());
-            insert.Parameters.AddWithValue("$pid", project.SiteProjectId);
-            insert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
-            enqueued += await insert.ExecuteNonQueryAsync(cancellationToken);
+            enqueued += await EnqueueLedgerRowAsync(
+                connection, transaction, subscriber.ChatId.Primitive.Value, project, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -152,22 +142,38 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
         foreach (var chatId in chatIds)
         {
-            using var insert = connection.CreateCommand();
-            insert.Transaction = transaction;
-            insert.CommandText = """
-                INSERT OR IGNORE INTO telegram_delivery_ledger
-                    (chat_id, source_id, site_project_id, status, attempt_count, created_at_utc)
-                VALUES ($chat, $src, $pid, 'pending', 0, $now);
-                """;
-            insert.Parameters.AddWithValue("$chat", chatId);
-            insert.Parameters.AddWithValue("$src", project.SourceId.ToString());
-            insert.Parameters.AddWithValue("$pid", project.SiteProjectId);
-            insert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
-            enqueued += await insert.ExecuteNonQueryAsync(cancellationToken);
+            enqueued += await EnqueueLedgerRowAsync(
+                connection, transaction, chatId, project, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
         return enqueued;
+    }
+
+    /// <summary>
+    /// The single ledger-enqueue decision: <c>INSERT OR IGNORE</c> on the
+    /// (chat_id, source_id, site_project_id) PK with 'pending'/attempt 0 — shared by the
+    /// pref-match and saved-query lanes so the row shape can never drift between them.
+    /// </summary>
+    private static async Task<int> EnqueueLedgerRowAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long chatId,
+        CachedProject project,
+        CancellationToken cancellationToken)
+    {
+        using var insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = """
+            INSERT OR IGNORE INTO telegram_delivery_ledger
+                (chat_id, source_id, site_project_id, status, attempt_count, created_at_utc)
+            VALUES ($chat, $src, $pid, 'pending', 0, $now);
+            """;
+        insert.Parameters.AddWithValue("$chat", chatId);
+        insert.Parameters.AddWithValue("$src", project.SourceId.ToString());
+        insert.Parameters.AddWithValue("$pid", project.SiteProjectId);
+        insert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
+        return await insert.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<DeliveryRow>> ClaimDueAsync(int limit, CancellationToken cancellationToken)

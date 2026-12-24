@@ -16,7 +16,7 @@ All declared features are **UP (`true`) by default** across every surface (`Maui
 | `telegram.new_signups` | `FeatureFlags.TelegramNewSignups` | `true` | telegram | ops | 2027-06-01 | `/start` for unknown chats — OFF: `TG-008` paused notice; active subscribers unaffected |
 | `telegram.digest_batching` | `FeatureFlags.TelegramDigestBatching` | `false` | telegram | release | 2027-06-01 | Declared, consumer deferred — digest burst collapsing not yet implemented |
 | `telegram.webhook_mode` | `FeatureFlags.TelegramWebhookMode` | `false` | telegram | release | 2027-06-01 | Declared, consumer deferred — signed webhook transport lands in a later phase |
-| `telegram.saved_queries` | `FeatureFlags.TelegramSavedQueries` | `false` | telegram | release | 2027-06-01 | `/filter` saved-search registration — ships dark until P2 query discovery + alerts land |
+| `telegram.saved_queries` | `FeatureFlags.TelegramSavedQueries` | `false` | telegram | release | 2027-06-01 | `/filter` saved-search registration + per-query feed sync/alerts — ships dark until the live lane is verified |
 
 ## Evaluation & Overrides
 

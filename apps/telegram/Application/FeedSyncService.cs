@@ -41,43 +41,12 @@ public sealed class FeedSyncService(
         return seen;
     }
 
-    private async Task<int> SyncGlobalFeedAsync(CancellationToken cancellationToken)
-    {
-        var token = await cursors.GetTokenAsync(ProjectsFeedName, cancellationToken);
-        var seen = 0;
-
-        for (var page = 0; page < options.MaxFeedPagesPerCycle; page++)
-        {
-            var result = await platformApi.FetchProjectsPageAsync(token, options.FeedFilter, cancellationToken);
-            if (!result.Success || result.Value is null)
-            {
-                return seen;
-            }
-
-            var projects = result.Value.Projects;
-            if (projects.Count > 0)
-            {
-                await cache.UpsertProjectsAsync(projects, cancellationToken);
-                foreach (var project in projects)
-                {
-                    await ledger.EnqueueMatchesAsync(project, cancellationToken);
-                }
-
-                seen += projects.Count;
-            }
-
-            var next = result.Value.NextPageToken;
-            if (string.IsNullOrEmpty(next) || string.Equals(next, token, StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            token = next;
-            await cursors.SaveTokenAsync(ProjectsFeedName, token, cancellationToken);
-        }
-
-        return seen;
-    }
+    private Task<int> SyncGlobalFeedAsync(CancellationToken cancellationToken) =>
+        SyncFeedPagesAsync(
+            ProjectsFeedName,
+            (token, ct) => platformApi.FetchProjectsPageAsync(token, options.FeedFilter, ct),
+            (project, ct) => ledger.EnqueueMatchesAsync(project, ct),
+            cancellationToken);
 
     /// <summary>Cursor feed-name for one saved query's project feed.</summary>
     public static string QueryFeedName(string queryId) => $"query:{queryId}";
@@ -94,15 +63,32 @@ public sealed class FeedSyncService(
         return seen;
     }
 
-    private async Task<int> SyncQueryFeedAsync(string queryId, CancellationToken cancellationToken)
+    private Task<int> SyncQueryFeedAsync(string queryId, CancellationToken cancellationToken) =>
+        SyncFeedPagesAsync(
+            QueryFeedName(queryId),
+            (token, ct) => platformApi.FetchQueryProjectsPageAsync(queryId, token, ct),
+            (project, ct) => ledger.EnqueueQueryMatchesAsync(project, queryId, ct),
+            cancellationToken);
+
+    /// <summary>
+    /// The single feed-paging engine shared by the global and per-query lanes: page until the
+    /// token terminates (empty or repeated), cache each page, enqueue each project, and persist
+    /// the cursor per page so a crash replays at most one page. Lane differences are only the
+    /// fetch delegate and the enqueue delegate — paging/termination/cursor decisions live here
+    /// once.
+    /// </summary>
+    private async Task<int> SyncFeedPagesAsync(
+        string feedName,
+        Func<string?, CancellationToken, Task<PlatformApiResult<ProjectPage>>> fetchPage,
+        Func<CachedProject, CancellationToken, Task<int>> enqueueProject,
+        CancellationToken cancellationToken)
     {
-        var feedName = QueryFeedName(queryId);
         var token = await cursors.GetTokenAsync(feedName, cancellationToken);
         var seen = 0;
 
         for (var page = 0; page < options.MaxFeedPagesPerCycle; page++)
         {
-            var result = await platformApi.FetchQueryProjectsPageAsync(queryId, token, cancellationToken);
+            var result = await fetchPage(token, cancellationToken);
             if (!result.Success || result.Value is null)
             {
                 return seen;
@@ -114,7 +100,7 @@ public sealed class FeedSyncService(
                 await cache.UpsertProjectsAsync(projects, cancellationToken);
                 foreach (var project in projects)
                 {
-                    await ledger.EnqueueQueryMatchesAsync(project, queryId, cancellationToken);
+                    await enqueueProject(project, cancellationToken);
                 }
 
                 seen += projects.Count;

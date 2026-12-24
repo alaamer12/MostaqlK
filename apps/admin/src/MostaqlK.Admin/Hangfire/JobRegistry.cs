@@ -1,6 +1,7 @@
 ﻿using Hangfire;
 using Hangfire.Common;
 using Microsoft.Extensions.Logging;
+using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Jobs;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
@@ -31,7 +32,7 @@ public static class JobRegistry
     private static readonly int[] HourSteps = [1, 2, 3, 4, 6, 8, 12, 24];
 
     /// <summary>Default cadence for the saved-search query poller (per-query floor is 5 min).</summary>
-    public const string DefaultQueryPollCron = "*/5 * * * *";
+    public const string DefaultQueryPollCron = AdminOptions.DefaultQueryPollCron;
 
     public static void RegisterRecurringJobs(
         IRecurringJobManager recurringJobs,
