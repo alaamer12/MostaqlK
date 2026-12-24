@@ -216,8 +216,18 @@ Fixed cadence/bounds (code constants, not env): feed sync 60 s, delivery drain 1
 
 ## 11. Verification Surface
 
-Shipped verification: Ring 1 pure-core unit tests, Ring 2 real-engine SQLite tests, and an
-application flow suite (fake transport + fake Platform API + real `telegram.sv1.db`) —
-**all green** (see `apps/telegram/tests/` for the live count). Planned-but-not-yet-built: `H1`–`H6` hostile suites against
-`WebApplicationFactory` + real temp `admin_live.db`, and the full `TG-E2E-01`..`TG-E2E-16`
-matrix from `telegram-bot-plan.md` §7.
+Shipped verification: Ring 1 pure-core unit tests, Ring 2 real-engine SQLite tests, an
+application flow suite (fake transport + fake Platform API + real `telegram.sv1.db`),
+and `FaultInjectionTests` (hostile Platform API statuses/network faults, kill-switch
+drains, transport failures, crafted-callback rejection) — **all green** (see
+`apps/telegram/tests/` for the live count).
+
+Live E2E lane (shipped): `tools/e2e-telegram.ps1` orchestrates three processes — the
+admin host ingesting mostaql/nafezly for real, `apps/telegram/tools/TelegramBotApiEmulator`
+(a zero-auth local Bot API with `/__control/*` inspection endpoints), and the real
+`MostaqlK.Telegram` host pointed at it via `MOSTAQLK_TG_BOT_API_URL`. The
+`TelegramBotLiveTests` live-lane test waits for the Platform API feed to carry BOTH
+sites (`/api/v1/sources` only advertises sources with enriched rows, and enrichment is
+backlog-paced), drives `/start` → all-sources → all-skills → confirm against the
+emulator, and asserts a `sent` row per subscribed source in `telegram_delivery_ledger`.
+Requires `MOSTAQLK_LIVE_INGESTION=1`; expect ~10–20 min end to end.

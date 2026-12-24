@@ -24,8 +24,9 @@ public sealed class TelegramE2eFactAttribute : FactAttribute
 /// <summary>
 /// Live-lane E2E for the Telegram bot: a real <c>MostaqlK.Telegram</c> host polls a local
 /// Bot API emulator while the admin host ingests mostaql/nafezly for real. The test drives
-/// the full user session — /start → source pick → category pick → confirm — then proves a
-/// live-ingested project reaches the chat as an alert. Orchestrated by tools/e2e-telegram.ps1.
+/// the full user session — /start → all-sources pick → all-skills pick → confirm —
+/// then proves live-ingested projects reach the chat as alerts on EVERY subscribed
+/// source. Orchestrated by tools/e2e-telegram.ps1.
 /// </summary>
 [Trait("Lane", "live")]
 public sealed class TelegramBotLiveTests : IAsyncLifetime
@@ -70,16 +71,16 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
         // ---- Platform API sanity: consumer key + live catalog ----
         // Sources/categories appear only after the admin's first discovery tick.
         var catalogDeadline = DateTime.UtcNow.AddMinutes(5);
-        string?[] sourceIds;
-        string?[] categorySlugs;
+        string[] sourceIds;
+        string[] categorySlugs;
         while (true)
         {
             var sources = await GetJsonAsync($"{_platformApiUrl}/api/v1/sources");
             sourceIds = ReadItems(sources, "results", "sources")
-                .Select(item => ReadField(item, "sourceId", "id")).Where(s => s is not null).ToArray();
+                .Select(item => ReadField(item, "sourceId", "id")).Where(s => s is not null).Select(s => s!).ToArray();
             var skills = await GetJsonAsync($"{_platformApiUrl}/api/v1/skills");
             categorySlugs = ReadItems(skills, "results", "skills", "categories")
-                .Select(item => ReadField(item, "slug")).Where(s => s is not null).ToArray();
+                .Select(item => ReadField(item, "slug")).Where(s => s is not null).Select(s => s!).ToArray();
             if (sourceIds.Length >= 1 && categorySlugs.Length >= 1)
             {
                 break;
@@ -90,48 +91,81 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
             await Task.Delay(TimeSpan.FromSeconds(15));
         }
 
-        // Pick a target project that exposes a category — subscribe to ITS source and
-        // category so ProjectMatchPolicy guarantees an alert (categories[0] may belong
-        // to no current project, and a category from another source never matches).
-        var projectsPayload = await GetJsonAsync(
-            $"{_platformApiUrl}/api/v1/projects?maxPageSize=100&fieldMask=*");
-        var target = ReadItems(projectsPayload, "results")
-            .Select(item => new
+        // ---- live ingestion → Platform API feed, per source ----
+        // /api/v1/sources only advertises sources that already have enriched feed
+        // rows, and enrichment is backlog-paced (mostaql detail fetches run ~60s
+        // each at a 2 rpm budget). Wait until the feed carries BOTH live sites —
+        // only then does the source picker offer them and /skills carry their
+        // vocabulary. This is the proof that live scraping reached the API for
+        // both mostaql and nafezly before the user session even starts.
+        var feedDeadline = DateTime.UtcNow.AddMinutes(15);
+        var expectedSources = new[] { "mostaql", "nafezly" };
+        while (true)
+        {
+            var projects = await GetJsonAsync(
+                $"{_platformApiUrl}/api/v1/projects?maxPageSize=100&fieldMask=*");
+            var feedSources = ReadItems(projects, "results")
+                .Select(item => ReadField(item, "sourceId"))
+                .Where(s => s is not null)
+                .ToHashSet(StringComparer.Ordinal);
+            if (expectedSources.All(feedSources.Contains))
             {
-                SourceId = ReadField(item, "sourceId"),
-                Category = ReadField(item, "categorySlug") ?? ReadSkills(item).FirstOrDefault(),
-            })
-            .FirstOrDefault(p => p.SourceId is not null
-                && !string.IsNullOrWhiteSpace(p.Category));
-        Assert.NotNull(target);
-        var targetSourceId = target.SourceId!;
-        var targetCategory = target.Category!;
+                break;
+            }
+
+            Assert.True(DateTime.UtcNow < feedDeadline,
+                $"Feed never carried every source (have: {string.Join(", ", feedSources.OrderBy(s => s, StringComparer.Ordinal))}).");
+            await Task.Delay(TimeSpan.FromSeconds(15));
+        }
+
+        // Re-read the catalog now that both sources are consumer-visible: the
+        // picker and the /skills vocabulary are derived from these lists.
+        var sourcesReload = await GetJsonAsync($"{_platformApiUrl}/api/v1/sources");
+        sourceIds = ReadItems(sourcesReload, "results", "sources")
+            .Select(item => ReadField(item, "sourceId", "id")).Where(s => s is not null).Select(s => s!).ToArray();
+        var skillsReload = await GetJsonAsync($"{_platformApiUrl}/api/v1/skills");
+        categorySlugs = ReadItems(skillsReload, "results", "skills", "categories")
+            .Select(item => ReadField(item, "slug")).Where(s => s is not null).Select(s => s!).ToArray();
+        Assert.True(sourceIds.Length >= expectedSources.Length,
+            $"/sources advertised {sourceIds.Length} source(s) after both sites had feed rows: [{string.Join(", ", sourceIds)}].");
+        Assert.True(categorySlugs.Length > 0, "/skills vocabulary empty after feed rows existed.");
 
         // ---- session step 1: /start → source picker ----
         await InjectAsync(new { type = "message", chatId = _chatId, text = "/start", messageId = 1 });
         var picker = await WaitForCallAsync("sendMessage", HasKeyboardPrefix("tg:src:"), TimeSpan.FromSeconds(60));
         var pickerMessageId = picker.GetProperty("messageId").GetInt64();
-        var sourceCallback = CallbackData(picker, $"tg:src:{targetSourceId}") ?? FirstCallbackData(picker, "tg:src:");
-        Assert.False(string.IsNullOrEmpty(sourceCallback), "Source picker keyboard carried no tg:src:* callback.");
 
-        // ---- session step 2: pick a source, then "next" → category picker ----
-        // Sources step is multi-select: the pick toggles, tg:next advances.
-        await InjectCallbackAsync(sourceCallback, pickerMessageId);
-        await WaitForCallAsync("editMessageText",
-            c => KeyboardHasCallback(c, sourceCallback), TimeSpan.FromSeconds(60));
+        // ---- session step 2: toggle EVERY source (multi-select), then next ----
+        // Sources step is multi-select: each pick toggles, tg:next advances.
+        foreach (var sourceId in sourceIds)
+        {
+            var sourceCallback = $"tg:src:{sourceId}";
+            await InjectCallbackAsync(sourceCallback, pickerMessageId);
+            await WaitForCallAsync("editMessageText",
+                c => KeyboardHasCallback(c, "tg:src:"), TimeSpan.FromSeconds(60));
+        }
 
         await InjectCallbackAsync("tg:next", pickerMessageId);
         var categoryPicker = await WaitForCallAsync("editMessageText", HasKeyboardPrefix("tg:cat:"), TimeSpan.FromSeconds(60));
         var categoryMessageId = categoryPicker.GetProperty("messageId").GetInt64();
         Assert.Equal(pickerMessageId, categoryMessageId); // edit-in-place: same message evolves
 
-        // ---- session step 3: toggle the matched category → next → confirm ----
-        // Category callbacks carry the ordinal into the /skills vocabulary (64-byte cap).
-        var categoryIndex = Array.FindIndex(categorySlugs, s => string.Equals(s, targetCategory, StringComparison.Ordinal));
-        Assert.True(categoryIndex >= 0, $"Target category '{targetCategory}' absent from /skills vocabulary.");
-        var categoryCallback = $"tg:cat:{categoryIndex}";
-        await InjectCallbackAsync(categoryCallback, categoryMessageId);
-        await WaitForCallAsync("editMessageText", c => KeyboardHasCallback(c, categoryCallback), TimeSpan.FromSeconds(60));
+        // ---- session step 3: toggle EVERY known skill, then next → confirm ----
+        // Category callbacks carry the ordinal into the /skills vocabulary (64-byte
+        // cap). Subscribing the whole vocabulary makes the alert assertion
+        // deterministic: any subsequently-enriched project on a subscribed source
+        // matches (EnqueueMatchesAsync evaluates subscribers at feed-sync time, so
+        // only projects enriched AFTER confirmation can alert — the enrichment
+        // backlog guarantees a steady stream for ~30+ min).
+        Assert.True(categorySlugs.Length <= 100,
+            $"/skills vocabulary ({categorySlugs.Length}) exceeds the inline-keyboard button cap.");
+        for (var index = 0; index < categorySlugs.Length; index++)
+        {
+            var categoryCallback = $"tg:cat:{index}";
+            await InjectCallbackAsync(categoryCallback, categoryMessageId);
+            await WaitForCallAsync("editMessageText",
+                c => KeyboardHasCallback(c, "tg:cat:"), TimeSpan.FromSeconds(60));
+        }
 
         await InjectCallbackAsync("tg:next", categoryMessageId);
         await WaitForCallAsync("editMessageText", HasKeyboardPrefix("tg:ok"), TimeSpan.FromSeconds(60));
@@ -146,33 +180,14 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
         // ---- ACID: subscriber row persisted as active with prefs ----
         if (!string.IsNullOrWhiteSpace(_dataRoot))
         {
-            await AssertSubscriberPersistedAsync();
+            await AssertSubscriberPersistedAsync(sourceIds.Length);
         }
 
-        // ---- live ingestion → Platform API feed ----
-        var projectsDeadline = DateTime.UtcNow.AddMinutes(10);
-        var projectCount = 0;
-        while (DateTime.UtcNow < projectsDeadline)
-        {
-            var projects = await GetJsonAsync($"{_platformApiUrl}/api/v1/projects?pageSize=1");
-            projectCount = ReadItems(projects, "results").Count();
-            if (projectCount > 0)
-            {
-                break;
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(15));
-        }
-
-        Assert.True(projectCount > 0,
-            "Live ingestion never produced a project visible via /api/v1/projects within 10 minutes.");
-
-        // ---- alert delivery: feed sync → ledger → transport ----
-        var alert = await WaitForCallAsync(
-            "sendMessage",
-            c => c.GetProperty("text").GetString()!.Contains("http", StringComparison.Ordinal),
-            TimeSpan.FromMinutes(10));
-        Assert.Equal(_chatId, alert.GetProperty("chatId").GetInt64());
+        // ---- alert delivery: one 'sent' ledger row per subscribed source ----
+        // Feed sync runs every few seconds; each newly-enriched matching project
+        // enqueues a ledger row. Assert coverage of EVERY source, not just "an"
+        // alert — this is what proves both mostaql and nafezly deliver end-to-end.
+        await AssertAlertsDeliveredForSourcesAsync(sourceIds);
     }
 
     // ---- driver helpers ----
@@ -276,21 +291,6 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
             .FirstOrDefault(data => string.Equals(data, exactData, StringComparison.Ordinal));
     }
 
-    private static string? FirstCallbackData(JsonElement call, string prefix)
-    {
-        var markup = call.TryGetProperty("replyMarkup", out var inner) ? inner : call;
-        if (markup.ValueKind != JsonValueKind.Object
-            || !markup.TryGetProperty("inline_keyboard", out var rows))
-        {
-            return null;
-        }
-
-        return rows.EnumerateArray()
-            .SelectMany(row => row.EnumerateArray())
-            .Select(button => button.TryGetProperty("callback_data", out var data) ? data.GetString() : null)
-            .FirstOrDefault(data => data?.StartsWith(prefix, StringComparison.Ordinal) == true);
-    }
-
     private static IEnumerable<JsonElement> ReadItems(JsonElement root, params string[] arrayProperties)
     {
         foreach (var property in arrayProperties)
@@ -303,22 +303,6 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
                 }
 
                 yield break;
-            }
-        }
-    }
-
-    private static IEnumerable<string> ReadSkills(JsonElement item)
-    {
-        if (item.ValueKind == JsonValueKind.Object
-            && item.TryGetProperty("skills", out var skills)
-            && skills.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var skill in skills.EnumerateArray())
-            {
-                if (skill.ValueKind == JsonValueKind.String && skill.GetString() is { Length: > 0 } s)
-                {
-                    yield return s;
-                }
             }
         }
     }
@@ -346,7 +330,7 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
     // Poll-retry on the subscriber row: sqlite/busy races while the bot writes are
     // retried until the deadline, then rethrown — the catch is a wait, not a swallow.
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "poll-retry on subscriber row until deadline, then rethrow")]
-    private async Task AssertSubscriberPersistedAsync()
+    private async Task AssertSubscriberPersistedAsync(int expectedSources)
     {
         var dbPath = Path.Combine(_dataRoot!, "telegram.sv1.db");
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -359,7 +343,8 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
                 await connection.OpenAsync();
                 await using var command = connection.CreateCommand();
                 command.CommandText = """
-                    SELECT s.state, s.onboarding_step
+                    SELECT s.state, s.onboarding_step,
+                        (SELECT COUNT(*) FROM telegram_subscriber_sources ss WHERE ss.chat_id = s.chat_id)
                     FROM telegram_subscribers s WHERE s.chat_id = $chat;
                     """;
                 command.Parameters.AddWithValue("$chat", _chatId);
@@ -367,6 +352,7 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
                 Assert.True(await reader.ReadAsync(), $"No telegram_subscribers row for chat {_chatId}.");
                 Assert.Equal("active", reader.GetString(0));
                 Assert.Equal("complete", reader.GetString(1));
+                Assert.Equal(expectedSources, reader.GetInt64(2));
                 return;
             }
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
@@ -379,5 +365,86 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
                 await Task.Delay(TimeSpan.FromSeconds(2));
             }
         }
+    }
+
+    /// <summary>
+    /// Polls the delivery ledger until every subscribed source has a 'sent' row —
+    /// the authoritative proof that a live-ingested project alerted the chat on
+    /// EACH source (mostaql AND nafezly), not just "an" alert happened.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "poll-retry on delivery ledger until deadline, then rethrow")]
+    private async Task AssertAlertsDeliveredForSourcesAsync(IReadOnlyCollection<string> sourceIds)
+    {
+        if (string.IsNullOrWhiteSpace(_dataRoot))
+        {
+            // No sqlite access: fall back to counting transport-level alert messages.
+            var calls = await WaitForCallCountAsync(
+                "sendMessage",
+                c => c.GetProperty("text").GetString()!.Contains("http", StringComparison.Ordinal),
+                sourceIds.Count, TimeSpan.FromMinutes(15));
+            Assert.True(calls >= sourceIds.Count,
+                $"Expected >= {sourceIds.Count} alert sendMessage calls, saw {calls}.");
+            return;
+        }
+
+        var dbPath = Path.Combine(_dataRoot, "telegram.sv1.db");
+        var deadline = DateTime.UtcNow.AddMinutes(15);
+        while (true)
+        {
+            try
+            {
+                await using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                    $"Data Source={dbPath};Mode=ReadOnly");
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT DISTINCT source_id FROM telegram_delivery_ledger
+                    WHERE chat_id = $chat AND status = 'sent';
+                    """;
+                command.Parameters.AddWithValue("$chat", _chatId);
+                var delivered = new HashSet<string>(StringComparer.Ordinal);
+                await using var reader = await command.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    delivered.Add(reader.GetString(0));
+                }
+
+                if (sourceIds.All(delivered.Contains))
+                {
+                    return;
+                }
+
+                Assert.True(DateTime.UtcNow < deadline,
+                    $"Alerts never delivered for every source. Delivered: [{string.Join(", ", delivered.OrderBy(s => s, StringComparer.Ordinal))}]; " +
+                    $"expected: [{string.Join(", ", sourceIds.OrderBy(s => s, StringComparer.Ordinal))}].");
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
+            {
+                Assert.True(DateTime.UtcNow < deadline, $"Ledger unreadable at deadline: {ex.Message}");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3));
+        }
+    }
+
+    private async Task<int> WaitForCallCountAsync(
+        string method, Func<JsonElement, bool> predicate, int count, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            var calls = await GetSentCallsAsync();
+            var matched = calls.Count(c =>
+                string.Equals(c.GetProperty("method").GetString(), method, StringComparison.Ordinal)
+                && predicate(c));
+            if (matched >= count)
+            {
+                return matched;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+        }
+
+        return 0;
     }
 }

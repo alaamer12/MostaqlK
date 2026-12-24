@@ -51,8 +51,10 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 - Live E2E lane: `tools/e2e-telegram.ps1` orchestrates admin (live mostaql/nafezly
   ingestion) + `apps/telegram/tools/TelegramBotApiEmulator` (zero-auth Bot API with
   `/__control/*`) + the real bot host, then drives `TelegramBotLiveTests` in
-  `MostaqlK.E2E` — /start → source → category → confirm → asserts the sqlite
-  subscriber row and a live-ingested project alert.
+  `MostaqlK.E2E` — waits for the feed to carry BOTH sites (sources are only
+  advertised once enriched rows exist), runs /start → all-sources → all-skills →
+  confirm, and asserts a `sent` delivery-ledger row per subscribed source. Verified
+  live: `(mostaql, …)` and `(nafezly, …)` alerts in the same run.
 - `ITelegramTransport.SetMyCommandsAsync` added (adapter maps to Bot API
   `SetMyCommands`); `CapabilityFieldSupportResolver` cache is now a
   `ConcurrentDictionary` (singleton safety).

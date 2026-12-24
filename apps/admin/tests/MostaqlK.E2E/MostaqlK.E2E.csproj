@@ -22,4 +22,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj" />
+  </ItemGroup>
+
 </Project>
