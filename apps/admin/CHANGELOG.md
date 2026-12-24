@@ -67,7 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feeding results into `SaveDiscoveryBatchAsync` so enrichment is unchanged.
   Failures stamp `consecutive_failures` per query (auto-disable at threshold);
   operator-disabled sources skip without a failure stamp; hits-attribution
-  failures are self-healing and never fail the poll.
+  failures are self-healing and never fail the poll. Attributed projects get
+  `WorkPriority.Expedited` on their pending enrichment items
+  (`ExpeditePendingEnrichmentAsync`) so subscriber-waited query results do not
+  queue behind the entire discovery backlog — re-ordering only, rate budgets
+  and lease fencing still apply.
 
 ### Fixed
 

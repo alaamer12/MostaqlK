@@ -179,6 +179,7 @@ public sealed class SavedQueryPoller(
             return;
         }
 
+        var hitsRecorded = false;
         try
         {
             await queries.RecordHitsAsync(
@@ -186,6 +187,7 @@ public sealed class SavedQueryPoller(
                 source,
                 summaries.Select(summary => summary.ProjectId.Primitive.Value).ToArray(),
                 cancellationToken).ConfigureAwait(false);
+            hitsRecorded = true;
         }
         catch (Exception exception)
         {
@@ -194,9 +196,29 @@ public sealed class SavedQueryPoller(
             logger.LogWarning(exception, "Saved-query {QueryId} hit attribution failed; will retry next poll.", queryId);
         }
 
+        var expedited = NonNegativeInt.Zero;
+        if (hitsRecorded)
+        {
+            // Subscribers are waiting on these projects: expedite their enrichment so query
+            // alerts do not queue behind the entire discovery backlog. Re-ordering only —
+            // the items still pass through lane scheduling and the shared rate budget.
+            try
+            {
+                expedited = await ingestion.ExpeditePendingEnrichmentAsync(
+                    source,
+                    summaries.Select(summary => summary.ProjectId).ToArray(),
+                    WorkPriority.Expedited,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Saved-query {QueryId} enrichment expedite failed; hits are already attributed.", queryId);
+            }
+        }
+
         await RecordOutcomeAsync(queryId, succeeded: true, cancellationToken).ConfigureAwait(false);
         runtime.Rate.OnSuccess(UtcTimestamp.Now(_clock));
-        if (batch.New.Value > 0 || batch.Reopened.Value > 0)
+        if (batch.New.Value > 0 || batch.Reopened.Value > 0 || expedited.Value > 0)
         {
             signal.Pulse(runtimes.ConfiguredWorkers);
         }

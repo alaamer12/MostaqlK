@@ -57,6 +57,30 @@ public sealed class SavedQueryPollerTests
     }
 
     [Fact]
+    public async Task Poll_ExpeditesEnrichment_ForAttributedProjects()
+    {
+        using var fixture = new PollerFixture();
+        await fixture.SeedQueryAsync(subscriberCount: 1);
+        fixture.MostaqlDiscovery.ReturnSummaries(2);
+
+        await fixture.Poller.PollDueAsync(CancellationToken.None);
+
+        // Subscribers wait on query hits: their enrichment items must claim ahead of the
+        // normal backlog (priority = WorkPriority.Expedited) without being re-queued.
+        var expedited = await fixture.CountAsync("""
+            SELECT COUNT(*) FROM admin_work_items
+            WHERE source_id = 'mostaql' AND kind = 'enrichment'
+              AND status = 'pending' AND priority = 1;
+            """);
+        Assert.Equal(2, expedited);
+        var untouched = await fixture.CountAsync("""
+            SELECT COUNT(*) FROM admin_work_items
+            WHERE source_id = 'mostaql' AND kind = 'enrichment' AND priority = 0;
+            """);
+        Assert.Equal(0, untouched);
+    }
+
+    [Fact]
     public async Task Poll_DisabledSource_SkipsWithoutFailureStamp()
     {
         using var fixture = new PollerFixture();

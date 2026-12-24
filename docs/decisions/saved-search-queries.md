@@ -71,6 +71,11 @@ pipeline today only matches the global enriched feed against source/category pre
   the shared rate budget; a disabled/zero-subscriber query is never fetched.
 - Query-discovered projects flow through the existing `SaveDiscoveryBatchAsync` →
   enrichment → `api_enriched_feed` lanes unchanged — no parallel pipeline.
+- Hit-attributed projects are expedited (`WorkPriority.Expedited` via
+  `AdminIngestionStore.ExpeditePendingEnrichmentAsync`, pending/retryable items
+  only): a saved query represents a subscriber actively waiting, so its projects
+  must not sit behind the whole discovery backlog. This re-orders claims inside
+  the lane — rate budgets, lane scheduling, and lease fencing are untouched.
 - A query whose listing returns only already-known projects still refreshes hits
   cheaply; new projects alert on the next bot feed-sync cycle.
 

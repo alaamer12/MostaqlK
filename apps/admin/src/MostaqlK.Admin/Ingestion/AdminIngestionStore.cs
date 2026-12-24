@@ -1395,6 +1395,49 @@ public sealed class AdminIngestionStore
         return EnrichmentRequestOutcome.Requested;
     }
 
+    /// <summary>
+    /// Bulk expedite for lanes that learn a whole batch at once (saved-query hits): raises
+    /// <c>priority</c> on still-claimable enrichment items without re-queueing completed or
+    /// in-flight work. Like <see cref="RequestEnrichmentAsync"/> this only re-orders the next
+    /// claim inside the lane — lane scheduling, rate budgets, and lease fencing still apply.
+    /// </summary>
+    public async Task<NonNegativeInt> ExpeditePendingEnrichmentAsync(
+        SourceId source,
+        IReadOnlyCollection<SiteProjectId> projectIds,
+        WorkPriority priority,
+        CancellationToken cancellationToken)
+    {
+        if (projectIds.Count == 0)
+        {
+            return NonNegativeInt.Zero;
+        }
+
+        var expedited = 0;
+        using var connection = OpenConnection();
+        using var transaction = (SqliteTransaction)await connection
+            .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var projectId in projectIds)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE admin_work_items
+                SET priority = MAX(COALESCE(priority, 0), @priority)
+                WHERE source_id = @source
+                  AND site_project_id = @project
+                  AND kind = 'enrichment'
+                  AND status IN ('pending', 'retryable');
+                """;
+            command.Parameters.AddWithValue("@source", source.ToString());
+            command.Parameters.AddWithValue("@project", projectId.Primitive.Value);
+            command.Parameters.AddWithValue("@priority", (int)priority);
+            expedited += await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return NonNegativeInt.From(PlainInt.From(expedited));
+    }
+
     private async Task UpsertSummaryAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
