@@ -16,6 +16,7 @@ public static class JobRegistry
     public const string DatabaseMaintenanceKey = "mostaqlk-admin-database-maintenance";
     public const string AnomalyAndRollupKey = "mostaqlk-admin-anomaly-and-rollup";
     public const string HealthAndDiskGuardKey = "mostaqlk-admin-health-and-disk-guard";
+    public const string QueryDiscoveryKey = "mostaqlk-admin-query-discovery";
     public const string PipelineQueue = "pipeline";
     public const string AnalyticsQueue = "analytics";
     public const string MaintenanceQueue = "maintenance";
@@ -29,7 +30,14 @@ public static class JobRegistry
 
     private static readonly int[] HourSteps = [1, 2, 3, 4, 6, 8, 12, 24];
 
-    public static void RegisterRecurringJobs(IRecurringJobManager recurringJobs, SourceRegistry sources, ILogger? logger = null)
+    /// <summary>Default cadence for the saved-search query poller (per-query floor is 5 min).</summary>
+    public const string DefaultQueryPollCron = "*/5 * * * *";
+
+    public static void RegisterRecurringJobs(
+        IRecurringJobManager recurringJobs,
+        SourceRegistry sources,
+        ILogger? logger = null,
+        string? queryPollCron = null)
     {
         ArgumentNullException.ThrowIfNull(recurringJobs);
         ArgumentNullException.ThrowIfNull(sources);
@@ -74,6 +82,10 @@ public static class JobRegistry
             HealthAndDiskGuardKey,
             Job.FromExpression<AnalyticsJobs>(job => job.CheckHealthAndDiskAsync(CancellationToken.None), MaintenanceQueue),
             "*/30 * * * *");
+        Register(
+            QueryDiscoveryKey,
+            Job.FromExpression<QueryDiscoveryJobs>(job => job.QueryDiscoveryDispatcher(null!, CancellationToken.None), PipelineQueue),
+            string.IsNullOrWhiteSpace(queryPollCron) ? DefaultQueryPollCron : queryPollCron);
 
         void Register(string key, Job job, string cron)
         {

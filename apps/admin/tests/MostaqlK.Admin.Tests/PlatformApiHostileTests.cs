@@ -439,4 +439,24 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
         var problem = await ReadProblemAsync(missing);
         Assert.Equal("API-008", problem.GetProperty("code").GetString());
     }
+
+    [Fact]
+    public async Task QueryProjects_ScopeIsolation_AndUnknownQuery()
+    {
+        // queries:write alone does NOT imply projects:read — the feed stays scope-bound.
+        var writeOnly = await ProvisionQueriesKeyAsync("hostile-query-feed-scope");
+        var denied = await Client.SendAsync(Authed(HttpMethod.Get,
+            "/api/v1/queries/q1/projects", writeOnly));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        var deniedProblem = await ReadProblemAsync(denied);
+        Assert.Equal("API-003", deniedProblem.GetProperty("code").GetString());
+
+        // projects:read consumer, unknown query id → API-008 (not an empty page — the
+        // consumer must be able to tell "no such search" from "search with no hits").
+        var missing = await Client.SendAsync(Authed(HttpMethod.Get,
+            "/api/v1/queries/no-such-query/projects"));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        var problem = await ReadProblemAsync(missing);
+        Assert.Equal("API-008", problem.GetProperty("code").GetString());
+    }
 }

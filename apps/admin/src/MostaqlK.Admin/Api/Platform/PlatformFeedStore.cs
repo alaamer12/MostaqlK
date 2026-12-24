@@ -95,6 +95,50 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
         return rows;
     }
 
+    /// <summary>
+    /// Per-saved-query feed: hits attributed to <paramref name="queryId"/> joined through
+    /// <c>projects</c> into the immutable enriched feed, keyset-ordered by <c>f.seq</c> exactly
+    /// like <see cref="QueryFeedAsync"/>. Hits are unique per (query, project) so no row can
+    /// duplicate; projects not yet enriched simply do not appear until they reach the feed.
+    /// </summary>
+    public async Task<IReadOnlyList<FeedRow>> QuerySavedQueryFeedAsync(
+        string queryId,
+        long afterSeq,
+        int pageSize,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT f.seq, p.project_id, p.source_id, p.site_project_id, p.title, p.url,
+                   p.description, p.client_name, p.project_status, p.project_type,
+                   p.renewal_period, p.delivery_days, p.executor_name,
+                   p.proposal_count, p.proposal_count_text, p.budget,
+                   f.first_enriched_at_utc, p.discovered_at, p.enriched_at,
+                   f.budget_min, f.budget_max
+            FROM api_project_query_hits h
+            JOIN projects p ON p.source_id = h.source_id AND p.site_project_id = h.site_project_id
+            JOIN api_enriched_feed f ON f.project_id = p.project_id
+            WHERE h.query_id = $queryId AND f.seq > $afterSeq
+            ORDER BY f.seq ASC
+            LIMIT $limit;
+            """;
+
+        using var connection = connectionFactory.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$queryId", queryId);
+        command.Parameters.AddWithValue("$afterSeq", afterSeq);
+        command.Parameters.AddWithValue("$limit", pageSize + 1);
+
+        var rows = new List<FeedRow>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(await ReadFeedRowAsync(reader, cancellationToken).ConfigureAwait(false));
+        }
+
+        return rows;
+    }
+
     /// <summary>Fetches one feed row by internal project id (null when absent from the feed).</summary>
     public async Task<FeedRow?> GetFeedRowAsync(long internalProjectId, CancellationToken cancellationToken)
     {

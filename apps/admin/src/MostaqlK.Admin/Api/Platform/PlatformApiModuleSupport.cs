@@ -1,5 +1,8 @@
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
+using MostaqlK.Core.Primitives;
+using MostaqlK.Core.Sources;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Api.Platform;
@@ -153,6 +156,69 @@ public static class PlatformApiModuleSupport
     /// <summary>Applies the field mask to a projected <see cref="JsonObject"/> at <paramref name="path"/>.</summary>
     public static JsonNode? Masked(JsonObject full, string path, FieldMask? mask) =>
         mask is null ? full : PlatformApiJson.ApplyMask(full, path, mask);
+
+    /// <summary>
+    /// Builds the contract ProjectSummary (+ detail extensions) as a JsonObject — the single
+    /// projection shared by <c>/projects</c> and <c>/queries/{id}/projects</c> so both feeds
+    /// emit byte-identical item shape.
+    /// </summary>
+    public static JsonObject ProjectSummaryJson(
+        PlatformFeedStore.FeedRow row,
+        IReadOnlyList<string> skills,
+        bool detail,
+        SourceRegistry sources)
+    {
+        var (currencyIso, placement) = ResolveCurrency(row.SourceId, sources);
+        var obj = new JsonObject
+        {
+            ["projectId"] = CrockfordBase32Id.Encode(row.InternalProjectId),
+            ["sourceId"] = row.SourceId,
+            ["siteProjectId"] = row.SiteProjectId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["title"] = row.Title,
+            ["url"] = row.Url,
+            ["publishedAtUtc"] = row.EnrichedAtUtc ?? row.DiscoveredAtUtc,
+            ["description"] = row.Description,
+            ["categorySlug"] = skills.Count > 0 ? skills[0] : null,
+            ["budgetText"] = row.Budget,
+            ["budgetMin"] = row.BudgetMin,
+            ["budgetMax"] = row.BudgetMax,
+            ["currencyIso"] = currencyIso,
+            ["currencyPlacement"] = placement,
+            ["proposalCount"] = row.ProposalCount,
+            ["proposalCountText"] = row.ProposalCountText,
+            ["durationText"] = row.DeliveryDays?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["ownerRating"] = null,
+            ["skills"] = new JsonArray([.. skills.Select(s => (JsonNode?)JsonValue.Create(s))]),
+            ["firstEnrichedAtUtc"] = row.FirstEnrichedAtUtc,
+        };
+
+        if (detail)
+        {
+            obj["clientName"] = row.ClientName;
+            obj["projectStatus"] = row.ProjectStatus;
+            obj["projectType"] = row.ProjectType;
+            obj["renewalPeriod"] = row.RenewalPeriod;
+            obj["deliveryDays"] = row.DeliveryDays;
+            obj["executorName"] = row.ExecutorName;
+            obj["discoveredAtUtc"] = row.DiscoveredAtUtc;
+            obj["enrichedAtUtc"] = row.EnrichedAtUtc;
+        }
+
+        return obj;
+    }
+
+    /// <summary>Resolves display currency from the source descriptor; USD/suffix fallback.</summary>
+    private static (string Iso, string Placement) ResolveCurrency(string sourceId, SourceRegistry sources)
+    {
+        if (SourceId.TryFrom(PlainString.From(sourceId), out var id)
+            && sources.TryGet(id, out var descriptor).Value)
+        {
+            return (descriptor.CurrencyIsoCode.Value,
+                descriptor.CurrencyPlacement == CurrencyPlacement.Prefix ? "prefix" : "suffix");
+        }
+
+        return ("USD", "suffix");
+    }
     private static PlatformApiProblem InvalidPageSizeProblem() =>
         PlatformApiErrors.BadRequest("API-004", "Invalid page size",
             $"{V1ApiRoutes.Query.MaxPageSize} must be an integer between 1 and {PlatformFeedStore.MaxPageSize}.");

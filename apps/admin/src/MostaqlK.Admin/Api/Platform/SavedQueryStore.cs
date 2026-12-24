@@ -115,7 +115,156 @@ public sealed class SavedQueryStore(SqliteConnectionFactory connectionFactory)
     }
 
     /// <summary>
-    /// Applies a subscriber-count delta, clamped at zero, and returns the new count.
+    /// Candidates for the query poller: active queries with at least one subscriber whose
+    /// <c>last_polled_at_utc</c> is older than <paramref name="dueBeforeUtc"/> (or never set),
+    /// oldest-first so a backlog rotates fairly. Claiming is a separate atomic step —
+    /// <see cref="TryClaimPollAsync"/> — so concurrent ticks cannot double-fetch.
+    /// </summary>
+    public async Task<IReadOnlyList<SavedQueryRow>> ListDueAsync(
+        string dueBeforeUtc,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        using var connection = connectionFactory.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT query_id, source_id, query_text, status, project_count, subscriber_count, consecutive_failures
+            FROM api_saved_queries
+            WHERE status = 'active'
+              AND subscriber_count > 0
+              AND (last_polled_at_utc IS NULL OR last_polled_at_utc <= $dueBefore)
+            ORDER BY last_polled_at_utc ASC, query_id ASC
+            LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$dueBefore", dueBeforeUtc);
+        command.Parameters.AddWithValue("$limit", limit);
+        var rows = new List<SavedQueryRow>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(ReadRow(reader));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Atomically claims one poll slot: stamps <c>last_polled_at_utc</c> only while the row is
+    /// still due, so an overlapping scheduler tick loses the race instead of double-fetching.
+    /// The stamp doubles as the next-due marker — no separate lease column needed.
+    /// </summary>
+    public async Task<bool> TryClaimPollAsync(
+        string queryId,
+        string dueBeforeUtc,
+        string nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        using var connection = connectionFactory.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE api_saved_queries
+            SET last_polled_at_utc = $now, updated_at_utc = $now
+            WHERE query_id = $queryId
+              AND status = 'active'
+              AND subscriber_count > 0
+              AND (last_polled_at_utc IS NULL OR last_polled_at_utc <= $dueBefore);
+            """;
+        command.Parameters.AddWithValue("$queryId", queryId);
+        command.Parameters.AddWithValue("$dueBefore", dueBeforeUtc);
+        command.Parameters.AddWithValue("$now", nowUtc);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    /// <summary>
+    /// Records one poll outcome. Success resets the failure counter; failure increments it and
+    /// auto-disables the query at <see cref="MaxConsecutivePollFailures"/> so a permanently broken
+    /// listing stops costing rate budget. <c>project_count</c> is owned by
+    /// <see cref="RecordHitsAsync"/>, not here. Returns the row's new status.
+    /// </summary>
+    public async Task<string?> RecordPollOutcomeAsync(
+        string queryId,
+        bool succeeded,
+        CancellationToken cancellationToken = default)
+    {
+        var now = CanonicalTimestamp.NowUtcIso();
+        using var connection = connectionFactory.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE api_saved_queries
+            SET consecutive_failures = CASE WHEN $succeeded = 1 THEN 0 ELSE consecutive_failures + 1 END,
+                status = CASE
+                    WHEN $succeeded = 0 AND consecutive_failures + 1 >= $maxFailures THEN 'disabled'
+                    ELSE status
+                END,
+                updated_at_utc = $now
+            WHERE query_id = $queryId
+            RETURNING status;
+            """;
+        command.Parameters.AddWithValue("$queryId", queryId);
+        command.Parameters.AddWithValue("$succeeded", succeeded ? 1 : 0);
+        command.Parameters.AddWithValue("$maxFailures", MaxConsecutivePollFailures);
+        command.Parameters.AddWithValue("$now", now);
+        var result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return result as string;
+    }
+
+    /// <summary>
+    /// Upserts hit rows for every project one poll surfaced and refreshes
+    /// <c>project_count</c> to the true hit total. Hits are per (query, project) — a project
+    /// satisfying N queries gets N rows, which is what makes per-query feeds possible.
+    /// </summary>
+    public async Task RecordHitsAsync(
+        string queryId,
+        SourceId source,
+        IReadOnlyList<long> siteProjectIds,
+        CancellationToken cancellationToken = default)
+    {
+        var now = CanonicalTimestamp.NowUtcIso();
+        var sourceWire = source.AsPlain().ToString();
+        using var connection = connectionFactory.CreateConnection();
+        using var transaction = (SqliteTransaction)await connection
+            .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var siteProjectId in siteProjectIds.Distinct())
+        {
+            using var upsert = connection.CreateCommand();
+            upsert.Transaction = transaction;
+            upsert.CommandText = """
+                INSERT INTO api_project_query_hits
+                    (query_id, source_id, site_project_id, first_seen_at_utc, last_seen_at_utc)
+                VALUES ($queryId, $sourceId, $siteProjectId, $now, $now)
+                ON CONFLICT(query_id, source_id, site_project_id) DO UPDATE SET
+                    last_seen_at_utc = excluded.last_seen_at_utc;
+                """;
+            upsert.Parameters.AddWithValue("$queryId", queryId);
+            upsert.Parameters.AddWithValue("$sourceId", sourceWire);
+            upsert.Parameters.AddWithValue("$siteProjectId", siteProjectId);
+            upsert.Parameters.AddWithValue("$now", now);
+            await upsert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        using (var recount = connection.CreateCommand())
+        {
+            recount.Transaction = transaction;
+            recount.CommandText = """
+                UPDATE api_saved_queries
+                SET project_count = (
+                        SELECT COUNT(*) FROM api_project_query_hits WHERE query_id = $queryId),
+                    updated_at_utc = $now
+                WHERE query_id = $queryId;
+                """;
+            recount.Parameters.AddWithValue("$queryId", queryId);
+            recount.Parameters.AddWithValue("$now", now);
+            await recount.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Consecutive poll failures before a query auto-disables (rate-budget quarantine).</summary>
+    public const int MaxConsecutivePollFailures = 5;
+
+    /// <summary>Applies a subscriber-count delta, clamped at zero, and returns the new count.
     /// Returns <see langword="null"/> when the query id is unknown.
     /// </summary>
     public async Task<int?> AdjustSubscribersAsync(

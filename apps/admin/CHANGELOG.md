@@ -47,6 +47,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (±100, non-zero) that the P2 query scheduler will use. New `api_saved_queries`
   table (schema v2) + problem codes `API-004`/`API-016` (`422` on site
   rejection). OpenAPI + `API-CONTRACT.md` updated.
+- Platform API v1 saved-search P2 — query polling + per-query feed:
+  `GET /api/v1/queries/{queryId}/projects` (`projects:read`) serves the projects a
+  saved query's listing surfaced that reached the enriched feed, keyset-paginated
+  like `/projects` with page tokens digest-bound to `savedquery:{queryId}`.
+  `api_project_query_hits` (schema v3) attributes every surfaced project to its
+  query. The `mostaqlk-admin-query-discovery` Hangfire job (`Admin:QueryPollCron`,
+  default `*/5 * * * *`) claims up to 10 due rows per tick — `active`,
+  `subscriber_count>0`, `last_polled_at_utc` older than the 5-minute floor,
+  oldest-first — and polls each through the SAME guards as primary discovery
+  (`SourceAccessPolicy` + shared `runtime.Rate` budget + `ISourceDiscovery`),
+  feeding results into `SaveDiscoveryBatchAsync` so enrichment is unchanged.
+  Failures stamp `consecutive_failures` per query (auto-disable at threshold);
+  operator-disabled sources skip without a failure stamp; hits-attribution
+  failures are self-healing and never fail the poll.
 
 ### Fixed
 

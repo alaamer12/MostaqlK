@@ -13,6 +13,13 @@ public sealed class AdminOptions
     public long MaxAttachmentBytes { get; set; } = 25L * 1024 * 1024;
     public string[] TrustedProxyCidrs { get; set; } = (string[])DefaultTrustedProxyCidrs.Clone();
 
+    /// <summary>
+    /// Cron for the saved-search query poller (<c>mostaqlk-admin-query-discovery</c>). Per-query
+    /// spacing is enforced by <c>last_polled_at_utc</c>, so this only bounds scheduler granularity;
+    /// tests/dev can tighten it (e.g. <c>* * * * *</c>) without touching the 5-minute poll floor.
+    /// </summary>
+    public string QueryPollCron { get; set; } = "*/5 * * * *";
+
     public string LiveDatabasePath => Path.Combine(DataRoot, "admin_live.db");
     public string IdentityDatabasePath => Path.Combine(DataRoot, "identity.db");
     public string HangfireDatabasePath => Path.Combine(DataRoot, "hangfire.db");
@@ -44,6 +51,10 @@ public sealed class AdminOptions
         }
 
         HangfireWorkerCount = Math.Clamp(HangfireWorkerCount, 1, 4);
+        if (string.IsNullOrWhiteSpace(QueryPollCron))
+        {
+            QueryPollCron = "*/5 * * * *";
+        }
         if (MaxAttachmentBytes <= 0)
         {
             throw new InvalidOperationException("Admin:MaxAttachmentBytes must be positive.");

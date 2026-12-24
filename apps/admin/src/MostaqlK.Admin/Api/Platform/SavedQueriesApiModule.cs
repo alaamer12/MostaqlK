@@ -22,6 +22,8 @@ namespace MostaqlK.Admin.Api.Platform;
 public sealed class SavedQueriesApiModule(
     SavedQueryStore store,
     SavedQueryValidator validator,
+    PlatformFeedStore feed,
+    EncryptedPageTokenService pageTokens,
     SourceRegistry registry) : IPlatformApiModule
 {
     /// <inheritdoc />
@@ -29,6 +31,7 @@ public sealed class SavedQueriesApiModule(
     {
         group.MapPost(V1ApiRoutes.Queries, (Delegate)RegisterQueryAsync).WithName("RegisterQuery");
         group.MapPost(V1ApiRoutes.QuerySubscribers, (Delegate)AdjustSubscribersAsync).WithName("AdjustQuerySubscribers");
+        group.MapGet(V1ApiRoutes.QueryProjects, (Delegate)ListQueryProjectsAsync).WithName("ListQueryProjects");
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "validation/store failures are logged and mapped to sanitized problems")]
@@ -153,6 +156,94 @@ public sealed class SavedQueriesApiModule(
         {
             return await PlatformFailure(http, exception);
         }
+    }
+
+    /// <summary>
+    /// <c>GET /api/v1/queries/{queryId}/projects</c> — the per-saved-query feed: projects the
+    /// query's listing surfaced (<c>api_project_query_hits</c>) that have reached the immutable
+    /// enriched feed, keyset-paginated exactly like <c>/projects</c>. Scope:
+    /// <see cref="ApiConsumerScopes.ProjectsRead"/>; page tokens are digest-bound to
+    /// <c>savedquery:{queryId}</c> so a cursor cannot be replayed across queries or endpoints.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "store failure is logged and mapped to a sanitized problem")]
+    private async Task<IResult> ListQueryProjectsAsync(
+        HttpContext http, string queryId, CancellationToken cancellationToken)
+    {
+        if (!PlatformApiModuleSupport.HasScope(http, ApiConsumerScopes.ProjectsRead))
+        {
+            await PlatformApiModuleSupport.WriteScopeDeniedAsync(http);
+            return Results.Empty;
+        }
+
+        try
+        {
+            if (await store.FindByIdAsync(queryId, cancellationToken).ConfigureAwait(false) is null)
+            {
+                await PlatformApiProblemMapper.WriteAsync(http,
+                    PlatformApiErrors.NotFound("The saved query does not exist."));
+                return Results.Empty;
+            }
+        }
+        catch (Exception exception)
+        {
+            return await PlatformFailure(http, exception);
+        }
+
+        if (!PlatformApiModuleSupport.TryReadPageSize(http, out var pageSize, out var sizeProblem))
+        {
+            await PlatformApiProblemMapper.WriteAsync(http, sizeProblem!);
+            return Results.Empty;
+        }
+
+        var cursorScope = $"savedquery:{queryId}";
+        if (!PlatformApiModuleSupport.TryReadPageToken(http, pageTokens, cursorScope, out var afterSeq, out var tokenProblem))
+        {
+            await PlatformApiProblemMapper.WriteAsync(http, tokenProblem!);
+            return Results.Empty;
+        }
+
+        if (!PlatformApiModuleSupport.TryReadMask(http, "projects", PlatformApiModuleSupport.ProjectFields,
+                out var mask, out var maskProblem))
+        {
+            await PlatformApiProblemMapper.WriteAsync(http, maskProblem!);
+            return Results.Empty;
+        }
+
+        IReadOnlyList<PlatformFeedStore.FeedRow> rows;
+        try
+        {
+            rows = await feed.QuerySavedQueryFeedAsync(queryId, afterSeq, pageSize, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            return await PlatformFailure(http, exception);
+        }
+
+        var hasMore = rows.Count > pageSize;
+        var page = hasMore ? rows.Take(pageSize).ToArray() : rows;
+        var results = new JsonArray();
+        foreach (var row in page)
+        {
+            var skills = await feed.GetProjectSkillsAsync(row.InternalProjectId, cancellationToken).ConfigureAwait(false);
+            var projected = PlatformApiModuleSupport.ProjectSummaryJson(row, skills, detail: false, registry);
+            var masked = PlatformApiModuleSupport.Masked(projected, string.Empty, mask);
+            if (masked is JsonObject obj)
+            {
+                results.Add(obj);
+            }
+        }
+
+        var nextToken = hasMore && page.Count > 0
+            ? pageTokens.Encode(page[^1].Seq, EncryptedPageTokenService.FilterDigest(cursorScope))
+            : string.Empty;
+
+        var payload = new JsonObject
+        {
+            ["results"] = results,
+            ["nextPageToken"] = nextToken,
+        };
+        return PlatformApiModuleSupport.Json(payload);
     }
 
     private static SavedQueryStore.SavedQueryRow ToRow(

@@ -22,6 +22,7 @@
 | [`maui-split-leftover-cleanup.md`](maui-split-leftover-cleanup.md) | Post-split leftover decisions (2026-12-18): orphan `apps/maui` csproj deletion, stale doc-claim corrections |
 | [`platform-api-and-telegram-bot-architecture.md`](platform-api-and-telegram-bot-architecture.md) | Platform API v1 in `apps/admin` + `apps/telegram` consumer #1: `api_enriched_feed`, autonomous `telegram.sv{N}.db`, `Telegram.Bot` import wall, auth tiers |
 | [`environment-ssot.md`](environment-ssot.md) | **Environment SSOT:** canonical `MOSTAQLK_ENV` mode, capability matrix, per-surface seams, strict boot validation, `EnvironmentSeamGate`/`EnvironmentHygieneGate` enforcement |
+| [`saved-search-queries.md`](saved-search-queries.md) | Consumer-pasted listing queries as alert channels: verbatim-query saved search, dedup+live-validation, hits attribution, per-query feed, query alerts bypass prefs |
 
 ## Execution Ledger
 

@@ -264,6 +264,52 @@ paths:
     get:
       responses:
         "405": { $ref: "#/components/responses/Problem" }
+  /queries/{queryId}/projects:
+    get:
+      tags: [queries]
+      operationId: listQueryProjects
+      summary: >-
+        List projects surfaced by one saved query's listing (api_project_query_hits)
+        that have reached the enriched feed — keyset-paginated exactly like
+        /projects. Page tokens are digest-bound to the query, so a cursor cannot
+        be replayed across queries or endpoints. Scope: projects:read.
+      parameters:
+        - name: queryId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: maxPageSize
+          in: query
+          schema: { type: integer, default: 25, minimum: 1, maximum: 100 }
+          description: Page size; values outside 1..100 are rejected with 400.
+        - name: pageToken
+          in: query
+          schema: { type: string }
+          description: Opaque AES-GCM cursor from a previous nextPageToken; "" terminates.
+        - name: fieldMask
+          in: query
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string } }
+          description: Repeated field selectors; unknown fields resolve to absent.
+      responses:
+        "200":
+          description: Page of projects attributed to the saved query.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectPage"
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "405": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    post:
+      responses:
+        "405": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     ApiConsumerKey:

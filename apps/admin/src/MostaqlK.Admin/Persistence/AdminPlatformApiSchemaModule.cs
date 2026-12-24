@@ -100,6 +100,26 @@ public sealed class AdminPlatformApiSchemaModule : ISchemaModule
             ON api_saved_queries (status, subscriber_count, last_polled_at_utc);
         """;
 
+    private const string MigrationV3Sql = """
+        -- Query→project attribution: which saved-search listings surfaced which project.
+        -- Written by the query poller for EVERY surfaced project (not only new ones) so the
+        -- per-query feed can join hits → projects → api_enriched_feed; last_seen refreshes
+        -- each poll, first_seen is immutable. site_project_id mirrors projects.site_project_id
+        -- (INTEGER, ux_projects_source_site).
+        CREATE TABLE IF NOT EXISTS api_project_query_hits (
+            query_id        TEXT    NOT NULL,
+            source_id       TEXT    NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            first_seen_at_utc TEXT  NOT NULL,
+            last_seen_at_utc  TEXT  NOT NULL,
+            PRIMARY KEY (query_id, source_id, site_project_id),
+            FOREIGN KEY (query_id) REFERENCES api_saved_queries(query_id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_api_project_query_hits_feed
+            ON api_project_query_hits (query_id, source_id, site_project_id);
+        """;
+
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
         new SchemaMigration(
@@ -112,11 +132,16 @@ public sealed class AdminPlatformApiSchemaModule : ISchemaModule
             NonEmptyString.From(PlainString.From("platform_api_saved_queries")),
             NonEmptyString.From(PlainString.From(MigrationV2Sql)),
             EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV2Sql))),
+        new SchemaMigration(
+            PositiveInt.From(PlainInt.From(3)),
+            NonEmptyString.From(PlainString.From("platform_api_query_hits")),
+            NonEmptyString.From(PlainString.From(MigrationV3Sql)),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV3Sql))),
     ]);
 
     public SchemaModuleId ModuleId => PlatformApiModuleId;
 
-    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(2));
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(3));
 
     public IReadOnlyList<SchemaModuleId> DependsOn { get; } =
     [

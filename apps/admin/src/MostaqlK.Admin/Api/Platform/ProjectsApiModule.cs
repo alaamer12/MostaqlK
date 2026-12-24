@@ -82,7 +82,7 @@ public sealed class ProjectsApiModule(
         foreach (var row in page)
         {
             var skills = await feed.GetProjectSkillsAsync(row.InternalProjectId, cancellationToken).ConfigureAwait(false);
-            var projected = ProjectSummaryJson(row, skills, detail: false);
+            var projected = PlatformApiModuleSupport.ProjectSummaryJson(row, skills, detail: false, sources);
             var masked = PlatformApiModuleSupport.Masked(projected, string.Empty, mask);
             if (masked is JsonObject obj)
             {
@@ -151,66 +151,9 @@ public sealed class ProjectsApiModule(
         }
 
         var skills = await feed.GetProjectSkillsAsync(row.InternalProjectId, cancellationToken).ConfigureAwait(false);
-        var projected = ProjectSummaryJson(row, skills, detail: true);
+        var projected = PlatformApiModuleSupport.ProjectSummaryJson(row, skills, detail: true, sources);
         var masked = PlatformApiModuleSupport.Masked(projected, string.Empty, mask);
         return PlatformApiModuleSupport.Json(masked);
-    }
-
-    /// <summary>Builds the contract ProjectSummary (+ detail extensions) as a JsonObject.</summary>
-    internal JsonObject ProjectSummaryJson(
-        PlatformFeedStore.FeedRow row,
-        IReadOnlyList<string> skills,
-        bool detail)
-    {
-        var currency = ResolveCurrency(row.SourceId);
-        var obj = new JsonObject
-        {
-            ["projectId"] = CrockfordBase32Id.Encode(row.InternalProjectId),
-            ["sourceId"] = row.SourceId,
-            ["siteProjectId"] = row.SiteProjectId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["title"] = row.Title,
-            ["url"] = row.Url,
-            ["publishedAtUtc"] = row.EnrichedAtUtc ?? row.DiscoveredAtUtc,
-            ["description"] = row.Description,
-            ["categorySlug"] = skills.Count > 0 ? skills[0] : null,
-            ["budgetText"] = row.Budget,
-            ["budgetMin"] = row.BudgetMin,
-            ["budgetMax"] = row.BudgetMax,
-            ["currencyIso"] = currency.Iso,
-            ["currencyPlacement"] = currency.Placement,
-            ["proposalCount"] = row.ProposalCount,
-            ["proposalCountText"] = row.ProposalCountText,
-            ["durationText"] = row.DeliveryDays?.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["ownerRating"] = null,
-            ["skills"] = new JsonArray([.. skills.Select(s => (JsonNode?)JsonValue.Create(s))]),
-            ["firstEnrichedAtUtc"] = row.FirstEnrichedAtUtc,
-        };
-
-        if (detail)
-        {
-            obj["clientName"] = row.ClientName;
-            obj["projectStatus"] = row.ProjectStatus;
-            obj["projectType"] = row.ProjectType;
-            obj["renewalPeriod"] = row.RenewalPeriod;
-            obj["deliveryDays"] = row.DeliveryDays;
-            obj["executorName"] = row.ExecutorName;
-            obj["discoveredAtUtc"] = row.DiscoveredAtUtc;
-            obj["enrichedAtUtc"] = row.EnrichedAtUtc;
-        }
-
-        return obj;
-    }
-
-    private (string Iso, string Placement) ResolveCurrency(string sourceId)
-    {
-        if (SourceId.TryFrom(PlainString.From(sourceId), out var id)
-            && sources.TryGet(id, out var descriptor).Value)
-        {
-            return (descriptor.CurrencyIsoCode.Value,
-                descriptor.CurrencyPlacement == CurrencyPlacement.Prefix ? "prefix" : "suffix");
-        }
-
-        return ("USD", "suffix");
     }
 
     private static PlatformApiProblem StoreUnavailableProblem() => PlatformApiErrors.StoreUnavailable();

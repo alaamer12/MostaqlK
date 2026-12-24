@@ -298,6 +298,7 @@ public sealed class Program
         builder.Services.AddSingleton<PlatformFeedStore>();
         builder.Services.AddSingleton<SavedQueryStore>();
         builder.Services.AddSingleton<SavedQueryValidator>();
+        builder.Services.AddSingleton<SavedQueryPoller>();
         builder.Services.AddSingleton<EncryptedPageTokenService>();
         builder.Services.AddSingleton<ApiConsumerRateLimiter>();
         builder.Services.AddSingleton<IRequestSignatureVerifier, NoOpRequestSignatureVerifier>();
@@ -387,7 +388,11 @@ public sealed class Program
         app.Logger.LogInformation("Registering Hangfire recurring jobs.");
         var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
         app.Logger.LogInformation("Hangfire recurring-job manager resolved.");
-        JobRegistry.RegisterRecurringJobs(recurringJobs, app.Services.GetRequiredService<SourceRegistry>(), app.Logger);
+        JobRegistry.RegisterRecurringJobs(
+            recurringJobs,
+            app.Services.GetRequiredService<SourceRegistry>(),
+            app.Logger,
+            options.QueryPollCron);
         app.Logger.LogInformation("Hangfire recurring jobs registered; starting the host.");
 
         app.UseForwardedHeaders();

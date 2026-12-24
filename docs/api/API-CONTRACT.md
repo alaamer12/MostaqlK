@@ -243,6 +243,28 @@ query's global subscriber count (the P2 scheduler's "is this worth polling" sign
 returns `{ queryId, subscriberCount }` or `404 API-008` for an unknown id. Consumers
 report attach/detach deltas; chat identity never reaches the admin store.
 
+### `GET /api/v1/queries/{queryId}/projects` — per-query feed
+
+Scope: `projects:read`. Returns the projects a saved query's listing surfaced
+(`api_project_query_hits`) that have since reached the immutable enriched feed —
+the alert channel's data source. Ordering, pagination, `fieldMask`, and the
+`nextPageToken == ""` termination rule are identical to `GET /api/v1/projects`;
+`maxPageSize`/`pageToken`/`fieldMask` params apply, `filter` does not (the query
+IS the filter). Page tokens are digest-bound to `savedquery:{queryId}` — a cursor
+minted for one query or for `/projects` fails with `400 API-005` anywhere else.
+Unknown `queryId` → `404 API-008`.
+
+Poll-side contract (admin-internal, documented for operators): the
+`mostaqlk-admin-query-discovery` Hangfire job ticks on `Admin:QueryPollCron`
+(default `*/5 * * * *`) and claims up to 10 due rows per tick
+(`status='active'`, `subscriber_count>0`, `last_polled_at_utc` older than the
+5-minute poll floor, oldest-first). Each poll reuses the discovery guards —
+`SourceAccessPolicy.PrepareAsync` + the shared `runtime.Rate` budget — then
+`ISourceDiscovery.DiscoverAsync(canonicalQuery)`; surfaced projects flow through
+`SaveDiscoveryBatchAsync` (normal enrichment lane) and every hit is upserted
+into `api_project_query_hits`. Consecutive failures are stamped per query and
+auto-disable at the threshold; a disabled source skips without a failure stamp.
+
 ---
 
 ## 8. Security Model — 4 Pillars
