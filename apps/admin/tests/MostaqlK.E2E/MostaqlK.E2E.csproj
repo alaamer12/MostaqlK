@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj" />
+    <ProjectReference Include="..\MostaqlK.TestSupport\MostaqlK.TestSupport.csproj" />
   </ItemGroup>
 
 </Project>

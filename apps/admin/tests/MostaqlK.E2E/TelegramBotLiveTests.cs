@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using MostaqlK.TestSupport.Generators;
 
 namespace MostaqlK.E2E;
 
@@ -33,9 +34,13 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
 {
     private const long DefaultChatId = 700001;
 
-    // Single literal home for the saved-search URL both subscribers paste — chat1 and
-    // chat2 deliberately share it so the run also proves global query dedup.
-    private const string MostaqlProjectsQueryUrl = "https://mostaql.com/projects?category=development&sort=latest";
+    // Query URLs both subscribers paste — chat1/chat2 deliberately share the mostaql
+    // one so the run also proves global query dedup; chat3 carries the nafezly leg.
+    // Hosts/paths come from UrlFixtureGenerator (TestDataLiteralGate: no inline URLs).
+    private const string MostaqlProjectsQueryUrl =
+        UrlFixtureGenerator.MostaqlProjectsUrl + "?category=development&sort=latest";
+    private const string NafezlyProjectsQueryUrl =
+        UrlFixtureGenerator.NafezlyProjectsUrl + "?page=1";
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
     private string _emulatorUrl = string.Empty;
@@ -255,6 +260,7 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
             TimeSpan.FromMinutes(6));
 
         string queryId;
+        string nafezlyQueryId;
         if (!string.IsNullOrWhiteSpace(_dataRoot))
         {
             queryId = await AssertQueryLinkPersistedAsync(queryChatId);
@@ -267,16 +273,61 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
             return;
         }
 
+        // ---- Phase 3: the nafezly mirror of Phase 2 ----
+        // chat3 pins MOSTAQL-only prefs (zero skills = match-all within mostaql) and saves
+        // a nafezly listing URL — host→source resolution for nafezly is exercised here for
+        // the first time. Its nafezly 'sent' ledger rows can then ONLY come from
+        // EnqueueQueryMatchesAsync, the exact mirror of chat2's mostaql proof.
+        const long nafezlyChatId = 700003;
+        await InjectAsync(new { type = "message", chatId = nafezlyChatId, text = "/start", messageId = 960 });
+        var nafezlyPicker = await WaitForCallAsync("sendMessage", HasKeyboardPrefix("tg:src:"), TimeSpan.FromSeconds(60));
+        var nafezlyPickerMessageId = nafezlyPicker.GetProperty("messageId").GetInt64();
+        await InjectCallbackAsync("tg:src:mostaql", nafezlyPickerMessageId, nafezlyChatId);
+        await WaitForCallAsync("editMessageText",
+            c => KeyboardHasCallback(c, "tg:src:"), TimeSpan.FromSeconds(60));
+        await InjectCallbackAsync("tg:next", nafezlyPickerMessageId, nafezlyChatId);
+        var nafezlyCategoryPicker = await WaitForCallAsync("editMessageText",
+            c => KeyboardHasCallback(c, "tg:cat:"), TimeSpan.FromSeconds(60));
+        var nafezlyCategoryMessageId = nafezlyCategoryPicker.GetProperty("messageId").GetInt64();
+        await InjectCallbackAsync("tg:next", nafezlyCategoryMessageId, nafezlyChatId); // zero skills → confirm
+        await WaitForCallAsync("editMessageText", HasKeyboardPrefix("tg:ok"), TimeSpan.FromSeconds(60));
+        await InjectCallbackAsync("tg:ok", nafezlyCategoryMessageId, nafezlyChatId);
+        await WaitForCallAsync("editMessageText",
+            c => c.GetProperty("text").GetString()!.Contains("/prefs", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(60));
+
+        await InjectAsync(new { type = "message", chatId = nafezlyChatId, text = "/filter", messageId = 961 });
+        await WaitForCallAsync("sendMessage",
+            c => c.GetProperty("text").GetString()!.Contains("category=development", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(60));
+        await InjectAsync(new
+        {
+            type = "message",
+            chatId = nafezlyChatId,
+            text = NafezlyProjectsQueryUrl,
+            messageId = 962,
+        });
+        await WaitForCallAsync("sendMessage",
+            c => c.GetProperty("text").GetString()!.Contains("تم حفظ البحث بنجاح", StringComparison.Ordinal)
+                || c.GetProperty("text").GetString()!.Contains("Search saved", StringComparison.Ordinal),
+            TimeSpan.FromMinutes(6));
+        nafezlyQueryId = await AssertQueryLinkPersistedAsync(nafezlyChatId);
+
         // ---- alert delivery: one 'sent' ledger row per subscribed source ----
         // Feed sync runs every few seconds; each newly-enriched matching project
         // enqueues a ledger row. Assert coverage of EVERY source, not just "an"
         // alert — this is what proves both mostaql and nafezly deliver end-to-end.
         await AssertAlertsDeliveredForSourcesAsync(sourceIds);
 
-        // P2 contract + delivery proofs for the query lane (chat2 = nafezly-only prefs,
-        // so its mostaql 'sent' rows can only come from EnqueueQueryMatchesAsync).
-        await AssertQueryFeedPopulatedAsync(queryId);
-        await AssertQueryLaneAlertDeliveredAsync(queryChatId, "mostaql");
+        // P2 contract + delivery proofs for BOTH query lanes, asserted in parallel:
+        // chat2 (nafezly-only prefs) proves mostaql, chat3 (mostaql-only prefs)
+        // proves nafezly — each 'sent' row is reachable only via EnqueueQueryMatchesAsync.
+        var mostaqlFeed = AssertQueryFeedPopulatedAsync(queryId);
+        var nafezlyFeed = AssertQueryFeedPopulatedAsync(nafezlyQueryId);
+        await Task.WhenAll(mostaqlFeed, nafezlyFeed);
+        var mostaqlAlert = AssertQueryLaneAlertDeliveredAsync(queryChatId, "mostaql");
+        var nafezlyAlert = AssertQueryLaneAlertDeliveredAsync(nafezlyChatId, "nafezly");
+        await Task.WhenAll(mostaqlAlert, nafezlyAlert);
     }
 
     // ---- driver helpers ----

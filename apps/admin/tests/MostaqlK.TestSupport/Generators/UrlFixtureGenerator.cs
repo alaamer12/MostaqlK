@@ -16,6 +16,7 @@ public static class UrlFixtureGenerator
 {
     public const string MostaqlBaseUrl = "https://mostaql.com";
     public const string MostaqlProjectsUrl = "https://mostaql.com/projects";
+    public const string NafezlyProjectsUrl = "https://nafezly.com/projects";
     public const string MostaqlFileUrl = "https://mostaql.com/file/1";
     public const string MostaqlFileRedirectUrl = "https://mostaql.com/file/2";
     public const string HttpMostaqlFileUrl = "http://mostaql.com/file/1";
