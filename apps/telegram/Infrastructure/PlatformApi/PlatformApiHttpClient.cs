@@ -175,13 +175,22 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         }
 
         var body = await response.Content.ReadFromJsonAsync<QueryRegistrationResponse>(Json, cancellationToken);
-        if (body?.QueryId is not { Length: > 0 } queryId)
+        if (body is null)
+        {
+            return new PlatformApiResult<SavedQueryRegistration>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
+        // A 202 "validating" response legitimately carries an empty queryId — the row only
+        // materializes after the off-request ping completes. Any other shape without an id
+        // is a contract break and stays transient.
+        if (body.QueryId is not { Length: > 0 }
+            && !string.Equals(body.Status, "validating", StringComparison.Ordinal))
         {
             return new PlatformApiResult<SavedQueryRegistration>(false, null, TelegramErrors.PlatformApiTransient());
         }
 
         return new PlatformApiResult<SavedQueryRegistration>(true, new SavedQueryRegistration(
-            queryId, body.SourceId ?? string.Empty, body.Query ?? string.Empty,
+            body.QueryId ?? string.Empty, body.SourceId ?? string.Empty, body.Query ?? string.Empty,
             body.Status ?? string.Empty, body.ProjectCount, body.SubscriberCount,
             body.Validated, body.Cached), null);
     }

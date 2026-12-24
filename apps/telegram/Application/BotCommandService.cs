@@ -18,10 +18,22 @@ public sealed class BotCommandService(
     ISubscriberQueryRepository subscriberQueries,
     IPlatformApiClient platformApi,
     ITelegramTransport transport,
-    IFeatureFlagEvaluator flags)
+    IFeatureFlagEvaluator flags,
+    TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+
     /// <summary>Per-subscriber cap on saved searches — bounds P2 poll lanes and picker noise.</summary>
     private const int MaxSavedQueries = 10;
+
+    /// <summary>
+    /// Admin contract vocabulary for <c>POST /queries</c>: validation runs off the request
+    /// path (the live ping can queue behind the source's request gate for minutes), so the
+    /// endpoint answers <c>202 { status: "validating" }</c> until the row flips active.
+    /// </summary>
+    private const string QueryStatusValidating = "validating";
+    private static readonly TimeSpan QueryValidationPollInterval = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan QueryValidationTimeout = TimeSpan.FromMinutes(5);
     public async Task HandleUpdateAsync(TelegramUpdate update, CancellationToken cancellationToken)
     {
         if (update.ChatId is not { } chatId)
@@ -163,7 +175,19 @@ public sealed class BotCommandService(
             text, sourceId: null,
             idempotencyKey: $"tgq-{Guid.NewGuid():N}", cancellationToken);
 
-        if (!registration.Success || registration.Value is not { } query)
+        if (registration.Success && registration.Value is { Status: QueryStatusValidating })
+        {
+            // The admin validates off-request (live ping behind the rate gate can take
+            // minutes). Tell the user once, then re-poll with a fresh Idempotency-Key per
+            // attempt — the middleware caches 2xx bodies per key, so reusing one would
+            // replay the stale 202 forever.
+            await transport.SendMessageAsync(
+                chatId, copy.QueryValidating(snapshot.LanguageTag), keyboard: null, cancellationToken);
+            registration = await PollQueryValidationAsync(text, cancellationToken);
+        }
+
+        if (!registration.Success || registration.Value is not { } query
+            || string.Equals(query.Status, QueryStatusValidating, StringComparison.Ordinal))
         {
             var message = registration.Error?.Code.Value switch
             {
@@ -204,6 +228,44 @@ public sealed class BotCommandService(
         await transport.SendMessageAsync(
             chatId, copy.QuerySaved(snapshot.LanguageTag, query.Query, query.ProjectCount),
             keyboard: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Re-POSTs the same query text until validation settles: a non-<c>validating</c> success
+    /// (the row is active), a terminal refusal (rejected/invalid/disabled — polling cannot
+    /// change those), or <see cref="QueryValidationTimeout"/>. Transient transport/API
+    /// failures keep polling — they are the expected shape while the admin is busy.
+    /// Each attempt carries a fresh Idempotency-Key because the admin caches 2xx responses
+    /// per key and would otherwise replay the first 202 indefinitely.
+    /// </summary>
+    private async Task<PlatformApiResult<SavedQueryRegistration>> PollQueryValidationAsync(
+        string text, CancellationToken cancellationToken)
+    {
+        var deadline = _time.GetUtcNow() + QueryValidationTimeout;
+        while (true)
+        {
+            await Task.Delay(QueryValidationPollInterval, _time, cancellationToken);
+            var result = await platformApi.RegisterQueryAsync(
+                text, sourceId: null,
+                idempotencyKey: $"tgq-{Guid.NewGuid():N}", cancellationToken);
+
+            if (result.Success && result.Value is { } registration
+                && !string.Equals(registration.Status, QueryStatusValidating, StringComparison.Ordinal))
+            {
+                return result;
+            }
+
+            if (result.Error?.Code.Value is TelegramErrors.CodeQueryRejected
+                or TelegramErrors.CodePlatformBadRequest or TelegramErrors.CodePlatformDisabled)
+            {
+                return result;
+            }
+
+            if (_time.GetUtcNow() >= deadline)
+            {
+                return result;
+            }
+        }
     }
 
     private async Task<(IReadOnlyList<SourceId> Sources, IReadOnlyList<string> Categories)> LoadCatalogAsync(

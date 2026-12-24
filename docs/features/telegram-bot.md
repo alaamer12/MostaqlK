@@ -107,10 +107,14 @@ DeliveryBackgroundService (MOSTAQLK_TG delivery cadence)
   across a mid-batch fault.
 - **Saved searches (`/filter`, `telegram.saved_queries`):** the bot forwards the pasted
   URL/query verbatim to `POST /api/v1/queries` — the admin owns all query grammar
-  (canonicalization, dedup hash, SSRF host guard, one rate-budgeted live validation ping).
-  On `200` the bot links `(chat_id, query_id)` in `telegram_subscriber_queries` and calls
-  `POST /api/v1/queries/{id}/subscribers` `+1` **only when the link is new** (re-saves never
-  double-count); a failed adjust rolls the local link back. Caps: 10 queries/subscriber.
+  (canonicalization, dedup hash, SSRF host guard). Validation is async admin-side: a new
+  query answers `202 { status: "validating" }` while the live ping runs off-request (it can
+  queue minutes behind the source's rate gate), so the bot sends a "verifying" notice and
+  re-POSTs every ~4 s with a **fresh `Idempotency-Key` per attempt** (a reused key replays
+  the cached 202 forever) for up to 5 min. On `200` the bot links `(chat_id, query_id)` in
+  `telegram_subscriber_queries` and calls `POST /api/v1/queries/{id}/subscribers` `+1`
+  **only when the link is new** (re-saves never double-count); a failed adjust rolls the
+  local link back. Caps: 10 queries/subscriber.
 - **Query-attributed alerts (P2):** `FeedSyncService` runs a second lane beside the global
   feed — for every distinct `query_id` in `telegram_subscriber_queries` (active
   subscribers only) it pages `GET /api/v1/queries/{id}/projects` under its own cursor

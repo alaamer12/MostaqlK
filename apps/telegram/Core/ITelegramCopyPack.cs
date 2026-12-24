@@ -34,6 +34,7 @@ public interface ITelegramCopyPack
     string CancelLabel(LanguageTag languageTag);
     string QueryCancelled();
     string QuerySaved(LanguageTag languageTag, string query, int projectCount);
+    string QueryValidating(LanguageTag languageTag);
     string QueryRejected(LanguageTag languageTag);
     string QueryInvalid(LanguageTag languageTag);
     string QueryUnavailable(LanguageTag languageTag);
@@ -110,6 +111,8 @@ public static class BuiltInTelegramCopyPacks
         public string QueryCancelled() => "تم إلغاء إدخال البحث.";
         public string QuerySaved(LanguageTag languageTag, string query, int projectCount) =>
             $"✅ تم حفظ البحث بنجاح. وجدته يطابق {projectCount} مشروعاً حالياً — ستصلك تنبيهات المشاريع الجديدة المطابقة له.";
+        public string QueryValidating(LanguageTag languageTag) =>
+            "⏳ جارٍ التحقق من البحث على الموقع — قد يستغرق دقيقة أو أكثر في أوقات الذروة.";
         public string QueryRejected(LanguageTag languageTag) =>
             "تعذّر على المنصة تنفيذ هذا البحث. تأكد من صحة الرابط أو المعاملات وحاول مرة أخرى.";
         public string QueryInvalid(LanguageTag languageTag) =>
@@ -172,6 +175,8 @@ public static class BuiltInTelegramCopyPacks
         public string QueryCancelled() => "Query input cancelled.";
         public string QuerySaved(LanguageTag languageTag, string query, int projectCount) =>
             $"✅ Search saved. It currently matches {projectCount} projects — you'll be alerted on new matches.";
+        public string QueryValidating(LanguageTag languageTag) =>
+            "⏳ Verifying your search on the site — this can take a minute or more at peak times.";
         public string QueryRejected(LanguageTag languageTag) =>
             "The platform couldn't run this search. Check the URL or parameters and try again.";
         public string QueryInvalid(LanguageTag languageTag) =>

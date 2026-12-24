@@ -9,8 +9,12 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 - `/filter` saved-search command behind `telegram.saved_queries` (dark by
   default): sets `pending_input='query'`, the next plain-text message is
   forwarded verbatim to `POST /api/v1/queries` (the admin owns all query
-  grammar — canonicalization, dedup, SSRF host guard, one rate-budgeted live
-  validation ping). On success the bot links `(chat_id, query_id)` in the new
+  grammar — canonicalization, dedup, SSRF host guard; validation runs
+  async admin-side). A `202 { status: "validating" }` response triggers a
+  "verifying" notice plus a re-POST poll every ~4 s with a fresh
+  `Idempotency-Key` per attempt (up to 5 min — the live ping can queue
+  minutes behind the source's rate gate). On `200` the bot links
+  `(chat_id, query_id)` in the new
   `telegram_subscriber_queries` table (schema `telegram.sv2`) and calls
   `POST /api/v1/queries/{id}/subscribers` `+1` only for genuinely new links —
   re-saves never double-count, and a failed adjust rolls the local link back.

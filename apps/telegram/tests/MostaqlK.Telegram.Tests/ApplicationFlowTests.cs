@@ -218,6 +218,33 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Filter_ValidatingThenActive_PollsUntilSaved()
+    {
+        var chatId = Chat(9003);
+        // First response is the async contract's 202 shape (empty queryId, status
+        // "validating"); the poll's second attempt returns the materialized active row.
+        _api.RegisterSequence = new Queue<PlatformApiResult<SavedQueryRegistration>>(
+        [
+            new PlatformApiResult<SavedQueryRegistration>(true,
+                new SavedQueryRegistration(string.Empty, "mostaql", "category=design", "validating", 0, 0, false, false), null),
+        ]);
+
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(1, chatId, "Salem", "/filter", null, "/filter", null, MsgId(320)),
+            CancellationToken.None);
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(2, chatId, "Salem", null, null, "category=design&sort=latest", null, MsgId(321)),
+            CancellationToken.None);
+
+        Assert.Equal(2, _api.RegisterCalls);
+        Assert.Contains(_transport.Sent, m => m.Text.Contains("⏳", StringComparison.Ordinal));
+        var links = await _subscriberQueries.ListAsync(chatId, CancellationToken.None);
+        Assert.Single(links);
+        Assert.Equal("q1", links[0].QueryId);
+        Assert.Contains(_transport.Sent, m => m.Text.Contains("✅", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Filter_InvalidRegistration_ReportsError_AndStoresNothing()
     {
         var chatId = Chat(9002);
@@ -447,10 +474,18 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         public int RegisterCalls { get; private set; }
         public int AdjustCalls { get; private set; }
 
+        /// <summary>Optional one-shot results consumed in order before <see cref="RegisterResult"/>.</summary>
+        public Queue<PlatformApiResult<SavedQueryRegistration>>? RegisterSequence { get; set; }
+
         public Task<PlatformApiResult<SavedQueryRegistration>> RegisterQueryAsync(
             string text, string? sourceId, string idempotencyKey, CancellationToken cancellationToken)
         {
             RegisterCalls++;
+            if (RegisterSequence is { Count: > 0 } sequence)
+            {
+                return Task.FromResult(sequence.Dequeue());
+            }
+
             return Task.FromResult(RegisterResult ?? new PlatformApiResult<SavedQueryRegistration>(
                 true, new SavedQueryRegistration("q1", "mostaql", "category=design", "active", 3, 1, true, false), null));
         }
