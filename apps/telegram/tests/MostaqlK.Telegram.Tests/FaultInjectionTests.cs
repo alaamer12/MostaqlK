@@ -45,7 +45,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
 
         _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
-        _sync = new FeedSyncService(_api, _stores, _stores, _stores, options);
+        _sync = new FeedSyncService(_api, _stores, _stores, _stores, subscriberQueries, flags, options);
         _worker = new DeliveryWorkerService(_stores, _transport, new FakeFieldSupport(), options, flags);
         return ValueTask.CompletedTask;
     }
@@ -409,6 +409,10 @@ public sealed class FaultInjectionTests : IAsyncLifetime
                 _ => Task.FromResult(new PlatformApiResult<ProjectPage>(
                     true, new ProjectPage([Project()], string.Empty), null)),
             };
+
+        public Task<PlatformApiResult<ProjectPage>> FetchQueryProjectsPageAsync(
+            string queryId, string? pageToken, CancellationToken cancellationToken) =>
+            FetchProjectsPageAsync(pageToken, null, cancellationToken);
 
         public Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken) =>
             Mode == ApiMode.Down

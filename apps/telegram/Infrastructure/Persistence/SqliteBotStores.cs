@@ -126,6 +126,50 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         return enqueued;
     }
 
+    public async Task<int> EnqueueQueryMatchesAsync(
+        CachedProject project, string queryId, CancellationToken cancellationToken)
+    {
+        using var connection = factory.CreateConnection();
+        var chatIds = new List<long>();
+        using (var select = connection.CreateCommand())
+        {
+            // Saved-search alerts bypass ProjectMatchPolicy — the query IS the filter.
+            // Same 'active' state gate the pref-match path uses via ListActiveSubscribersAsync.
+            select.CommandText = """
+                SELECT q.chat_id FROM telegram_subscriber_queries q
+                JOIN telegram_subscribers s ON s.chat_id = q.chat_id AND s.state = 'active'
+                WHERE q.query_id = $queryId;
+                """;
+            select.Parameters.AddWithValue("$queryId", queryId);
+            await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                chatIds.Add(reader.GetInt64(0));
+            }
+        }
+
+        var enqueued = 0;
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        foreach (var chatId in chatIds)
+        {
+            using var insert = connection.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT OR IGNORE INTO telegram_delivery_ledger
+                    (chat_id, source_id, site_project_id, status, attempt_count, created_at_utc)
+                VALUES ($chat, $src, $pid, 'pending', 0, $now);
+                """;
+            insert.Parameters.AddWithValue("$chat", chatId);
+            insert.Parameters.AddWithValue("$src", project.SourceId.ToString());
+            insert.Parameters.AddWithValue("$pid", project.SiteProjectId);
+            insert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
+            enqueued += await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return enqueued;
+    }
+
     public async Task<IReadOnlyList<DeliveryRow>> ClaimDueAsync(int limit, CancellationToken cancellationToken)
     {
         using var connection = factory.CreateConnection();

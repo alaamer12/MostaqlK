@@ -111,8 +111,14 @@ DeliveryBackgroundService (MOSTAQLK_TG delivery cadence)
   On `200` the bot links `(chat_id, query_id)` in `telegram_subscriber_queries` and calls
   `POST /api/v1/queries/{id}/subscribers` `+1` **only when the link is new** (re-saves never
   double-count); a failed adjust rolls the local link back. Caps: 10 queries/subscriber.
-  Query-attributed discovery + alerts are the P2 phase — until then a saved query validates
-  and stores but produces no alerts.
+- **Query-attributed alerts (P2):** `FeedSyncService` runs a second lane beside the global
+  feed — for every distinct `query_id` in `telegram_subscriber_queries` (active
+  subscribers only) it pages `GET /api/v1/queries/{id}/projects` under its own cursor
+  (`feed_name = "query:{id}"`, so query and global cursors never interfere) and enqueues
+  via `IDeliveryLedgerRepository.EnqueueQueryMatchesAsync`, which resolves recipients by
+  query membership rather than source/skill prefs — the saved query IS the filter.
+  Dedup is unchanged: the same `(chat_id, source_id, site_project_id)` ledger PK means a
+  project alerting through both lanes sends once. Flag-off skips the query lane entirely.
 - **`/fc` degradation:** `CapabilityFieldSupportResolver` maps each `TelegramProjectField` to a
   `CapabilityCatalog` id (`TelegramFieldCapabilities` — single-origin field→capability map in
   the Application layer) and evaluates the
@@ -162,7 +168,7 @@ decimals (`$12.50`), splits on `.`, `؟`, `!`, newlines.
 | `telegram.new_signups` | `FeatureFlags.TelegramNewSignups` | ops | `true` | `BotCommandService.HandleUpdateAsync` | first contact → `SignupsPaused` notice, no row created; existing subscribers unaffected |
 | `telegram.digest_batching` | `FeatureFlags.TelegramDigestBatching` | release | `false` | **declared — consumer deferred** | digest burst assembly not yet implemented |
 | `telegram.webhook_mode` | `FeatureFlags.TelegramWebhookMode` | release | `false` | **declared — consumer deferred** | long polling only until webhook phase |
-| `telegram.saved_queries` | `FeatureFlags.TelegramSavedQueries` | release | `false` | `BotCommandService.HandleUpdateAsync` (`/filter` maps to `Unknown` when OFF) | saved-search registration + `pending_input` capture disabled; menu still lists `/filter` |
+| `telegram.saved_queries` | `FeatureFlags.TelegramSavedQueries` | release | `false` | `BotCommandService.HandleUpdateAsync` (`/filter` → `Unknown` when OFF) + `FeedSyncService` query lane | registration, `pending_input` capture, AND per-query feed sync/alerts all disabled; menu still lists `/filter` |
 
 Env overrides follow `MOSTAQLK_FF_<KEY>` convention; settings key `ff_<key>`.
 

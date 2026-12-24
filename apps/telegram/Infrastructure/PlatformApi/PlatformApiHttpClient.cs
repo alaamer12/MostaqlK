@@ -44,7 +44,28 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             query.Add($"filter={Uri.EscapeDataString(filter)}");
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/projects?{string.Join('&', query)}");
+        var path = $"/api/v1/projects?{string.Join('&', query)}";
+        return await FetchProjectPageAsync(path, cancellationToken);
+    }
+
+    public Task<PlatformApiResult<ProjectPage>> FetchQueryProjectsPageAsync(
+        string queryId, string? pageToken, CancellationToken cancellationToken)
+    {
+        var query = new List<string> { "maxPageSize=100", "fieldMask=*" };
+        if (!string.IsNullOrEmpty(pageToken))
+        {
+            query.Add($"pageToken={Uri.EscapeDataString(pageToken)}");
+        }
+
+        var path = $"/api/v1/queries/{Uri.EscapeDataString(queryId)}/projects?{string.Join('&', query)}";
+        return FetchProjectPageAsync(path, cancellationToken);
+    }
+
+    /// <summary>Shared GET → ProjectPage mapping for every projects-feed endpoint.</summary>
+    private async Task<PlatformApiResult<ProjectPage>> FetchProjectPageAsync(
+        string pathAndQuery, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, pathAndQuery);
         request.Headers.Add("X-Api-Key", options.ApiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 

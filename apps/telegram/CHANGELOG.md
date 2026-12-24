@@ -15,8 +15,17 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   `POST /api/v1/queries/{id}/subscribers` `+1` only for genuinely new links —
   re-saves never double-count, and a failed adjust rolls the local link back.
   `tg:cancelq` cancels; any other command/callback consumes pending without
-  registering. Caps: 10 queries/subscriber. Query-attributed alerts are the
-  follow-up P2 phase — saved queries validate and store but do not alert yet.
+  registering. Caps: 10 queries/subscriber.
+- Saved-search alert delivery (P2, behind `telegram.saved_queries`):
+  `FeedSyncService` now also drains a per-query feed — for every distinct
+  `query_id` held by active subscribers it pages
+  `GET /api/v1/queries/{id}/projects` (cursor `feed_name = "query:{id}"`,
+  independent of the global feed cursor) and enqueues matches through the new
+  `IDeliveryLedgerRepository.EnqueueQueryMatchesAsync`, which resolves
+  subscribers by `telegram_subscriber_queries` membership. Query-attributed
+  alerts bypass source/skill prefs (the saved query IS the filter) while
+  still deduping through the same `(chat_id, source_id, site_project_id)`
+  ledger key; flag-off skips the whole query lane.
 - `/environment` SSOT: `TelegramEnvironment` is now the single env seam — auto-loads
   `apps/telegram/.env` (process env wins), reads every `MOSTAQLK_TG_*` variable once,
   and validates eagerly at boot (missing `BOT_TOKEN`/`API_KEY` or a non-absolute

@@ -49,7 +49,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
                 [FeatureFlags.TelegramSavedQueries] = PlainBool.True,
             });
         _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
-        _sync = new FeedSyncService(_api, stores, stores, stores, options);
+        _sync = new FeedSyncService(_api, stores, stores, stores, subscriberQueries, flags, options);
         _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, flags);
         return ValueTask.CompletedTask;
     }
@@ -294,6 +294,57 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         Assert.Single(await _subscriberQueries.ListAsync(chatId, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task QueryFeed_Sync_EnqueuesAndDelivers_RegardlessOfPrefs()
+    {
+        var chatId = Chat(9100);
+        var subscribers = new SqliteSubscriberRepository(_factory);
+
+        // Active subscriber with EMPTY source/category prefs — only the saved-query link
+        // connects them to alerts; the query IS the filter on this channel.
+        await subscribers.SaveAsync(
+            new SubscriberSnapshot(chatId, "QueryUser", LanguageTag.English, SubscriberState.Active,
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
+                PendingInputKind.None, 1),
+            CancellationToken.None);
+        Assert.True(await _subscriberQueries.AddAsync(chatId,
+            new SavedQueryRef("q1", SourceId.Mostaql, "category=design"), CancellationToken.None));
+
+        _api.QueryProjects["q1"] = [Project()];
+
+        var seen = await _sync.SyncOnceAsync(CancellationToken.None);
+        Assert.Equal(1, seen);
+        Assert.Equal(1, _api.QueryFeedFetches);
+
+        var sent = await _worker.DispatchDueAsync(CancellationToken.None);
+        Assert.Equal(1, sent);
+        Assert.Contains("Build an app", _transport.Sent[^1].Text);
+    }
+
+    [Fact]
+    public async Task QueryFeed_FlagOff_SkipsQuerySync()
+    {
+        var chatId = Chat(9101);
+        var subscribers = new SqliteSubscriberRepository(_factory);
+        var stores = new SqliteBotStores(_factory);
+        var offFlags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
+        var sync = new FeedSyncService(_api, stores, stores, stores, _subscriberQueries, offFlags,
+            new TelegramOptions { DeliveryBatchSize = 50 });
+
+        await subscribers.SaveAsync(
+            new SubscriberSnapshot(chatId, "OffUser", LanguageTag.English, SubscriberState.Active,
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
+                PendingInputKind.None, 1),
+            CancellationToken.None);
+        await _subscriberQueries.AddAsync(chatId,
+            new SavedQueryRef("q1", SourceId.Mostaql, "category=design"), CancellationToken.None);
+        _api.QueryProjects["q1"] = [Project()];
+
+        await sync.SyncOnceAsync(CancellationToken.None);
+
+        Assert.Equal(0, _api.QueryFeedFetches);
+    }
+
     private async Task<SubscriberSnapshot> GetSubscriberSnapshotAsync(TelegramChatId chatId)
     {
         // The command service persists through ISubscriberRepository — read it back
@@ -359,13 +410,24 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     private sealed class FakePlatformApi : IPlatformApiClient
     {
         public List<CachedProject> Projects { get; } = [];
+        public Dictionary<string, List<CachedProject>> QueryProjects { get; } = new(StringComparer.Ordinal);
         public int SourceFetches { get; private set; }
         public int CategoryFetches { get; private set; }
+        public int QueryFeedFetches { get; private set; }
 
         public Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
             string? pageToken, string? filter, CancellationToken cancellationToken) =>
             Task.FromResult(new PlatformApiResult<ProjectPage>(
                 true, new ProjectPage(Projects, string.Empty), null));
+
+        public Task<PlatformApiResult<ProjectPage>> FetchQueryProjectsPageAsync(
+            string queryId, string? pageToken, CancellationToken cancellationToken)
+        {
+            QueryFeedFetches++;
+            var projects = QueryProjects.TryGetValue(queryId, out var list) ? list : [];
+            return Task.FromResult(new PlatformApiResult<ProjectPage>(
+                true, new ProjectPage(projects, string.Empty), null));
+        }
 
         public Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken)
         {

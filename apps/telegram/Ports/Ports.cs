@@ -82,6 +82,16 @@ public interface IPlatformApiClient
     Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken);
 
     /// <summary>
+    /// Fetches one page of a saved query's attributed project feed
+    /// (<c>GET /api/v1/queries/{queryId}/projects</c>) — the projects that query's listing
+    /// surfaced and that reached the enriched feed. Same item shape as the global feed.
+    /// </summary>
+    Task<PlatformApiResult<ProjectPage>> FetchQueryProjectsPageAsync(
+        string queryId,
+        string? pageToken,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Fetches the subscription vocabulary — feed skill names that project
     /// <c>skills</c>/<c>categorySlug</c> values are drawn from (matchable by construction).
     /// </summary>
@@ -157,6 +167,13 @@ public interface IDeliveryLedgerRepository
 {
     /// <summary>Enqueues pending deliveries for every active subscriber matching the project.</summary>
     Task<int> EnqueueMatchesAsync(CachedProject project, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Enqueues pending deliveries for every active subscriber HOLDING
+    /// <paramref name="queryId"/> — saved-search alerts bypass source/category prefs because
+    /// the query IS the filter. Ledger PK dedupes against pref-matched rows for the same project.
+    /// </summary>
+    Task<int> EnqueueQueryMatchesAsync(CachedProject project, string queryId, CancellationToken cancellationToken);
 
     /// <summary>Claims due rows up to <paramref name="limit"/>, marking them in-flight.</summary>
     Task<IReadOnlyList<DeliveryRow>> ClaimDueAsync(int limit, CancellationToken cancellationToken);
