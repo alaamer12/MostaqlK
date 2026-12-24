@@ -28,6 +28,36 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     private const string DefaultCurrencyIso = "USD";
     private const string DefaultCurrencyPlacement = "suffix";
 
+    // Defensive payload caps: the admin API is same-trust but a malformed/hostile
+    // response must never amplify into unbounded SQLite rows or Telegram payloads.
+    private const int MaxProjectsPerPage = 200;
+    private const int MaxSkillsPerProject = 20;
+    private const int MaxFieldChars = 2000;
+    private const int MaxCatalogEntries = 500;
+    private const int MaxPageTokenChars = 2048;
+
+    /// <summary>
+    /// Reads a JSON body tolerantly: malformed payloads (invalid JSON, wrong root shape
+    /// for value types) surface as <c>Ok=false</c> so callers return the typed transient
+    /// error instead of letting <see cref="JsonException"/> escape the Result contract
+    /// and kill the caller's sync/update cycle.
+    /// </summary>
+    private static async Task<(bool Ok, T? Value)> TryReadJsonAsync<T>(
+        HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (true, await response.Content.ReadFromJsonAsync<T>(Json, cancellationToken));
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            return (false, default);
+        }
+    }
+
+    /// <summary>Replaces unpaired UTF-16 surrogates — invalid Unicode that SQLite and Telegram reject.</summary>
+    private static string? Sanitize(string? value) => Utf16Text.Sanitize(value);
+
     public async Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
         string? pageToken, string? filter, CancellationToken cancellationToken)
     {
@@ -57,7 +87,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             query.Add($"pageToken={Uri.EscapeDataString(pageToken)}");
         }
 
-        var path = $"/api/v1/queries/{Uri.EscapeDataString(queryId)}/projects?{string.Join('&', query)}";
+        var path = $"/api/v1/queries/{Uri.EscapeDataString(Sanitize(queryId) ?? string.Empty)}/projects?{string.Join('&', query)}";
         return FetchProjectPageAsync(path, cancellationToken);
     }
 
@@ -81,14 +111,26 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             return new PlatformApiResult<ProjectPage>(false, null, failure.Error, failure.NotFound);
         }
 
-        var payload = await response.Content.ReadFromJsonAsync<ProjectsResponse>(Json, cancellationToken);
+        var (ok, payload) = await TryReadJsonAsync<ProjectsResponse>(response, cancellationToken);
+        if (!ok)
+        {
+            return new PlatformApiResult<ProjectPage>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
+        var nextPageToken = Sanitize(payload?.NextPageToken);
+        if (nextPageToken is { Length: > MaxPageTokenChars })
+        {
+            nextPageToken = nextPageToken[..MaxPageTokenChars];
+        }
+
         var projects = (payload?.Results ?? [])
+            .Take(MaxProjectsPerPage)
             .Select(ToCachedProject)
             .Where(p => p is not null)
             .Select(p => p!)
             .ToArray();
         return new PlatformApiResult<ProjectPage>(
-            true, new ProjectPage(projects, payload?.NextPageToken ?? string.Empty), null);
+            true, new ProjectPage(projects, nextPageToken ?? string.Empty), null);
     }
 
     public async Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken)
@@ -109,8 +151,14 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             return new PlatformApiResult<SourceList>(false, null, failure.Error, failure.NotFound);
         }
 
-        var payload = await response.Content.ReadFromJsonAsync<SourcesResponse>(Json, cancellationToken);
+        var (ok, payload) = await TryReadJsonAsync<SourcesResponse>(response, cancellationToken);
+        if (!ok)
+        {
+            return new PlatformApiResult<SourceList>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
         var sources = (payload?.Results ?? payload?.Sources ?? [])
+            .Take(MaxCatalogEntries)
             .Select(s => (Wire: s.SourceId, Id: TrySourceId(s.SourceId), Display: s.DisplayName, Iso: s.CurrencyIso, Placement: s.CurrencyPlacement))
             .Where(s => s.Id is not null)
             .Select(s => new SourceDescriptorDto(s.Id!.Value, s.Display ?? s.Wire!, s.Iso ?? DefaultCurrencyIso, s.Placement ?? DefaultCurrencyPlacement))
@@ -141,8 +189,14 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             return new PlatformApiResult<CategoryList>(false, null, failure.Error, failure.NotFound);
         }
 
-        var payload = await response.Content.ReadFromJsonAsync<CategoriesResponse>(Json, cancellationToken);
+        var (ok, payload) = await TryReadJsonAsync<CategoriesResponse>(response, cancellationToken);
+        if (!ok)
+        {
+            return new PlatformApiResult<CategoryList>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
         var categories = (payload?.Results ?? payload?.Skills ?? payload?.Categories ?? [])
+            .Take(MaxCatalogEntries)
             .Select(c => c.Slug is { Length: > 0 } slug
                 ? new CategoryDto(slug, c.Labels?.Ar ?? slug, c.Labels?.En ?? slug)
                 : null)
@@ -174,7 +228,12 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             return new PlatformApiResult<SavedQueryRegistration>(false, null, failure.Error, failure.NotFound);
         }
 
-        var body = await response.Content.ReadFromJsonAsync<QueryRegistrationResponse>(Json, cancellationToken);
+        var (ok, body) = await TryReadJsonAsync<QueryRegistrationResponse>(response, cancellationToken);
+        if (!ok)
+        {
+            return new PlatformApiResult<SavedQueryRegistration>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
         if (body is null)
         {
             return new PlatformApiResult<SavedQueryRegistration>(false, null, TelegramErrors.PlatformApiTransient());
@@ -190,8 +249,10 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         }
 
         return new PlatformApiResult<SavedQueryRegistration>(true, new SavedQueryRegistration(
-            body.QueryId ?? string.Empty, body.SourceId ?? string.Empty, body.Query ?? string.Empty,
-            body.Status ?? string.Empty, body.ProjectCount, body.SubscriberCount,
+            Cap(Sanitize(body.QueryId)) ?? string.Empty,
+            Cap(Sanitize(body.SourceId)) ?? string.Empty,
+            Cap(Sanitize(body.Query)) ?? string.Empty,
+            Cap(Sanitize(body.Status)) ?? string.Empty, body.ProjectCount, body.SubscriberCount,
             body.Validated, body.Cached), null);
     }
 
@@ -200,7 +261,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     {
         var payload = JsonSerializer.Serialize(new { delta }, Json);
         using var request = new HttpRequestMessage(
-            HttpMethod.Post, $"/api/v1/queries/{Uri.EscapeDataString(queryId)}/subscribers");
+            HttpMethod.Post, $"/api/v1/queries/{Uri.EscapeDataString(Sanitize(queryId) ?? string.Empty)}/subscribers");
         request.Headers.Add("X-Api-Key", options.ApiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
@@ -217,7 +278,12 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             return new PlatformApiResult<int>(false, 0, failure.Error, failure.NotFound);
         }
 
-        var body = await response.Content.ReadFromJsonAsync<SubscriberCountResponse>(Json, cancellationToken);
+        var (ok, body) = await TryReadJsonAsync<SubscriberCountResponse>(response, cancellationToken);
+        if (!ok)
+        {
+            return new PlatformApiResult<int>(false, 0, TelegramErrors.PlatformApiTransient());
+        }
+
         return body?.SubscriberCount is { } count
             ? new PlatformApiResult<int>(true, count, null)
             : new PlatformApiResult<int>(false, 0, TelegramErrors.PlatformApiTransient());
@@ -280,8 +346,8 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         }
 
         var sourceId = TrySourceId(dto.SourceId);
-        var siteProjectId = dto.SiteProjectId ?? dto.ProjectId ?? string.Empty;
-        if (sourceId is null || siteProjectId.Length == 0)
+        var siteProjectId = Cap(Sanitize(dto.SiteProjectId ?? dto.ProjectId));
+        if (sourceId is null || siteProjectId is not { Length: > 0 })
         {
             return null;
         }
@@ -289,20 +355,29 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         return new CachedProject(
             sourceId.Value,
             siteProjectId,
-            dto.Title,
-            dto.Description,
-            dto.CategorySlug,
-            dto.BudgetText,
-            dto.BudgetMin,
-            dto.BudgetMax,
-            dto.CurrencyIso,
+            Cap(Sanitize(dto.Title))!,
+            Cap(Sanitize(dto.Description)),
+            Cap(Sanitize(dto.CategorySlug)),
+            Cap(Sanitize(dto.BudgetText)),
+            Cap(Sanitize(dto.BudgetMin)),
+            Cap(Sanitize(dto.BudgetMax)),
+            Cap(Sanitize(dto.CurrencyIso)),
             dto.ProposalCount,
-            dto.DurationText,
-            dto.OwnerRating,
+            Cap(Sanitize(dto.DurationText)),
+            Cap(Sanitize(dto.OwnerRating)),
             url,
-            dto.PublishedAtUtc ?? dto.FirstEnrichedAtUtc,
-            dto.Skills ?? []);
+            Cap(Sanitize(dto.PublishedAtUtc ?? dto.FirstEnrichedAtUtc)),
+            (dto.Skills ?? [])
+                .Take(MaxSkillsPerProject)
+                .Select(skill => Cap(Sanitize(skill)))
+                .OfType<string>()
+                .Where(skill => skill.Length > 0)
+                .ToArray());
     }
+
+    /// <summary>Caps a sanitized field at <see cref="MaxFieldChars"/> UTF-16 units.</summary>
+    private static string? Cap(string? value) =>
+        value is { Length: > MaxFieldChars } ? value[..MaxFieldChars] : value;
 
     // ---- wire DTOs (tolerant mirrors of the Platform API contract) ----
 

@@ -48,13 +48,24 @@ public static class TelegramEnvironment
         var mode = ResolveMode(Get(EnvironmentVariableNames.Mode), platformApiUrl);
 
         var botApiUrl = Get(Prefix + "BOT_API_URL");
-        if (!string.IsNullOrWhiteSpace(botApiUrl)
-            && (!Uri.TryCreate(botApiUrl, UriKind.Absolute, out var botApiUri)
-                || (!string.Equals(botApiUri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
-                    && !string.Equals(botApiUri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))))
+        if (!string.IsNullOrWhiteSpace(botApiUrl))
         {
-            throw new InvalidOperationException(
-                $"{Prefix}BOT_API_URL must be an absolute http(s) URL when set; got '{botApiUrl}'.");
+            if (!Uri.TryCreate(botApiUrl, UriKind.Absolute, out var botApiUri)
+                || (!string.Equals(botApiUri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
+                    && !string.Equals(botApiUri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException(
+                    $"{Prefix}BOT_API_URL must be an absolute http(s) URL when set; got '{botApiUrl}'.");
+            }
+
+            // The bot token rides every request — plain http is only tolerable against
+            // loopback emulators; a remote http endpoint would expose it to MITM.
+            if (string.Equals(botApiUri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
+                && !botApiUri.IsLoopback)
+            {
+                throw new InvalidOperationException(
+                    $"{Prefix}BOT_API_URL must use https for non-loopback hosts; got '{botApiUrl}'.");
+            }
         }
 
         var options = new TelegramOptions
@@ -70,6 +81,7 @@ public static class TelegramEnvironment
             FeedSyncIntervalSeconds = 60,
             DeliveryIntervalMilliseconds = 1000,
             MaxFeedPagesPerCycle = 10,
+            MaxQueryFeedsPerCycle = ParseInt(Get(Prefix + "MAX_QUERY_FEEDS_PER_CYCLE"), 25),
             DeliveryBatchSize = 50,
             FeedFilter = Get(Prefix + "FEED_FILTER"),
         };

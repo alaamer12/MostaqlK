@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
@@ -34,6 +36,12 @@ public sealed class BotCommandService(
     private const string QueryStatusValidating = "validating";
     private static readonly TimeSpan QueryValidationPollInterval = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan QueryValidationTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Chats with a background validation poll in flight — a second captured query from
+    /// the same chat joins the "still validating" notice instead of stacking pollers.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, byte> _queryValidationInFlight = new();
     public async Task HandleUpdateAsync(TelegramUpdate update, CancellationToken cancellationToken)
     {
         if (update.ChatId is not { } chatId)
@@ -178,23 +186,40 @@ public sealed class BotCommandService(
         if (registration.Success && registration.Value is { Status: QueryStatusValidating })
         {
             // The admin validates off-request (live ping behind the rate gate can take
-            // minutes). Tell the user once, then re-poll with a fresh Idempotency-Key per
-            // attempt — the middleware caches 2xx bodies per key, so reusing one would
-            // replay the stale 202 forever.
+            // minutes). Tell the user once, then hand the re-poll to a background
+            // tracker — awaiting it here would stall the single update loop for every
+            // other subscriber (F1: one /filter must never become a bot-wide DoS).
             await transport.SendMessageAsync(
                 chatId, copy.QueryValidating(snapshot.LanguageTag), keyboard: null, cancellationToken);
-            registration = await PollQueryValidationAsync(text, cancellationToken);
+            TrackQueryValidation(chatId, snapshot.LanguageTag, text, cancellationToken);
+            return;
         }
 
+        await CompleteQueryRegistrationAsync(chatId, snapshot.LanguageTag, registration, cancellationToken);
+    }
+
+    /// <summary>
+    /// Finishes a query registration once validation settled: maps the outcome onto the
+    /// localized notice, links the query locally, bumps the global subscriber count only
+    /// for a genuinely new link, and rolls the link back if the count bump fails.
+    /// Shared by the synchronous path and the background validation tracker.
+    /// </summary>
+    private async Task CompleteQueryRegistrationAsync(
+        TelegramChatId chatId,
+        LanguageTag languageTag,
+        PlatformApiResult<SavedQueryRegistration> registration,
+        CancellationToken cancellationToken)
+    {
+        var copy = BuiltInTelegramCopyPacks.Resolve(languageTag);
         if (!registration.Success || registration.Value is not { } query
             || string.Equals(query.Status, QueryStatusValidating, StringComparison.Ordinal))
         {
             var message = registration.Error?.Code.Value switch
             {
-                TelegramErrors.CodeQueryRejected => copy.QueryRejected(snapshot.LanguageTag),
+                TelegramErrors.CodeQueryRejected => copy.QueryRejected(languageTag),
                 TelegramErrors.CodePlatformTransient or TelegramErrors.CodePlatformDisabled
-                    or TelegramErrors.CodeTransportTransient => copy.QueryUnavailable(snapshot.LanguageTag),
-                _ => copy.QueryInvalid(snapshot.LanguageTag),
+                    or TelegramErrors.CodeTransportTransient => copy.QueryUnavailable(languageTag),
+                _ => copy.QueryInvalid(languageTag),
             };
             await transport.SendMessageAsync(chatId, message, keyboard: null, cancellationToken);
             return;
@@ -203,7 +228,7 @@ public sealed class BotCommandService(
         if (!SourceId.TryFrom(PlainString.From(query.SourceId), out var sourceId))
         {
             await transport.SendMessageAsync(
-                chatId, copy.QueryUnavailable(snapshot.LanguageTag), keyboard: null, cancellationToken);
+                chatId, copy.QueryUnavailable(languageTag), keyboard: null, cancellationToken);
             return;
         }
 
@@ -220,14 +245,63 @@ public sealed class BotCommandService(
                 // to fail visibly and let the user retry (validation is now cached admin-side).
                 await subscriberQueries.RemoveAsync(chatId, query.QueryId, cancellationToken);
                 await transport.SendMessageAsync(
-                    chatId, copy.QueryUnavailable(snapshot.LanguageTag), keyboard: null, cancellationToken);
+                    chatId, copy.QueryUnavailable(languageTag), keyboard: null, cancellationToken);
                 return;
             }
         }
 
         await transport.SendMessageAsync(
-            chatId, copy.QuerySaved(snapshot.LanguageTag, query.Query, query.ProjectCount),
+            chatId, copy.QuerySaved(languageTag, query.Query, query.ProjectCount),
             keyboard: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs the validation re-poll off the update loop, then delivers the outcome message.
+    /// Deduped per chat; failures degrade to the unavailable notice. The poller's own
+    /// deadline bounds the task's lifetime even if the host never shuts down.
+    /// </summary>
+    private void TrackQueryValidation(
+        TelegramChatId chatId, LanguageTag languageTag, string text, CancellationToken cancellationToken)
+    {
+        var key = chatId.Primitive.Value;
+        if (!_queryValidationInFlight.TryAdd(key, 0))
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var registration = await PollQueryValidationAsync(text, cancellationToken);
+                await CompleteQueryRegistrationAsync(chatId, languageTag, registration, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Host shutdown mid-poll — the query simply stays unregistered; the user
+                // can retry via /filter (admin-side validation is cached by text).
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    var copy = BuiltInTelegramCopyPacks.Resolve(languageTag);
+                    await transport.SendMessageAsync(
+                        chatId, copy.QueryUnavailable(languageTag), keyboard: null,
+                        CancellationToken.None);
+                }
+#pragma warning disable RCS1075 // Deliberate fail-safe: the fallback notice is best-effort only.
+                catch (Exception)
+                {
+                    // Best-effort notice only — never let the tracker fault the host.
+                }
+#pragma warning restore RCS1075
+            }
+            finally
+            {
+                _queryValidationInFlight.TryRemove(key, out _);
+            }
+        }, CancellationToken.None);
     }
 
     /// <summary>

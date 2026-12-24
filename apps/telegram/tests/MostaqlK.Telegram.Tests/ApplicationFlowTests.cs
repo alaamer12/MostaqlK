@@ -236,11 +236,26 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             new TelegramUpdate(2, chatId, "Salem", null, null, "category=design&sort=latest", null, MsgId(321)),
             CancellationToken.None);
 
+        // The validation re-poll runs on a background tracker off the update loop
+        // (4s interval, real clock) — wait for the outcome message + link to land.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            var links = await _subscriberQueries.ListAsync(chatId, CancellationToken.None);
+            if (links.Count == 1
+                && _transport.Sent.Any(m => m.Text.Contains("✅", StringComparison.Ordinal)))
+            {
+                break;
+            }
+
+            await Task.Delay(100);
+        }
+
         Assert.Equal(2, _api.RegisterCalls);
         Assert.Contains(_transport.Sent, m => m.Text.Contains("⏳", StringComparison.Ordinal));
-        var links = await _subscriberQueries.ListAsync(chatId, CancellationToken.None);
-        Assert.Single(links);
-        Assert.Equal("q1", links[0].QueryId);
+        var savedLinks = await _subscriberQueries.ListAsync(chatId, CancellationToken.None);
+        Assert.Single(savedLinks);
+        Assert.Equal("q1", savedLinks[0].QueryId);
         Assert.Contains(_transport.Sent, m => m.Text.Contains("✅", StringComparison.Ordinal));
     }
 

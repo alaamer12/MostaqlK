@@ -232,6 +232,13 @@ public interface ISubscriberQueryRepository
     /// <summary>Detaches a query; returns false when the row did not exist.</summary>
     Task<bool> RemoveAsync(TelegramChatId chatId, string queryId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Detaches <paramref name="queryId"/> from EVERY subscriber — used when the admin
+    /// reports the query feed as gone (404) so dead links stop being polled forever.
+    /// Returns the number of links removed.
+    /// </summary>
+    Task<int> RemoveAllForQueryAsync(string queryId, CancellationToken cancellationToken);
+
     /// <summary>How many queries the subscriber already holds (cap enforcement).</summary>
     Task<int> CountAsync(TelegramChatId chatId, CancellationToken cancellationToken);
 }

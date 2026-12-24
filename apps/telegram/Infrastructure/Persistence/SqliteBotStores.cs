@@ -49,19 +49,19 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                         cached_at_utc = $now;
                     """;
                 upsert.Parameters.AddWithValue("$src", sourceWire);
-                upsert.Parameters.AddWithValue("$pid", project.SiteProjectId);
-                upsert.Parameters.AddWithValue("$title", project.Title);
-                upsert.Parameters.AddWithValue("$desc", (object?)project.Description ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$cat", (object?)project.CategorySlug ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$btext", (object?)project.BudgetText ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$bmin", (object?)project.BudgetMin ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$bmax", (object?)project.BudgetMax ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$cur", (object?)project.CurrencyIso ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$pid", StorageText.Sanitize(project.SiteProjectId));
+                upsert.Parameters.AddWithValue("$title", StorageText.Sanitize(project.Title));
+                upsert.Parameters.AddWithValue("$desc", (object?)StorageText.Sanitize(project.Description) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$cat", (object?)StorageText.Sanitize(project.CategorySlug) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$btext", (object?)StorageText.Sanitize(project.BudgetText) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$bmin", (object?)StorageText.Sanitize(project.BudgetMin) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$bmax", (object?)StorageText.Sanitize(project.BudgetMax) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$cur", (object?)StorageText.Sanitize(project.CurrencyIso) ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$props", (object?)project.ProposalCount ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$dur", (object?)project.DurationText ?? DBNull.Value);
-                upsert.Parameters.AddWithValue("$owner", (object?)project.OwnerRating ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$dur", (object?)StorageText.Sanitize(project.DurationText) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$owner", (object?)StorageText.Sanitize(project.OwnerRating) ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$url", project.Url.ToString());
-                upsert.Parameters.AddWithValue("$pub", (object?)project.PublishedAtUtc ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$pub", (object?)StorageText.Sanitize(project.PublishedAtUtc) ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
                 await upsert.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -78,13 +78,18 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
 
             foreach (var skill in project.Skills)
             {
+                if (string.IsNullOrEmpty(skill))
+                {
+                    continue;
+                }
+
                 using var insertSkill = connection.CreateCommand();
                 insertSkill.Transaction = transaction;
                 insertSkill.CommandText =
                     "INSERT OR IGNORE INTO telegram_cached_project_skills (source_id, site_project_id, skill_name) VALUES ($src, $pid, $skill);";
                 insertSkill.Parameters.AddWithValue("$src", sourceWire);
                 insertSkill.Parameters.AddWithValue("$pid", project.SiteProjectId);
-                insertSkill.Parameters.AddWithValue("$skill", skill);
+                insertSkill.Parameters.AddWithValue("$skill", StorageText.Sanitize(skill));
                 await insertSkill.ExecuteNonQueryAsync(cancellationToken);
             }
         }
@@ -171,7 +176,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             """;
         insert.Parameters.AddWithValue("$chat", chatId);
         insert.Parameters.AddWithValue("$src", project.SourceId.ToString());
-        insert.Parameters.AddWithValue("$pid", project.SiteProjectId);
+        insert.Parameters.AddWithValue("$pid", StorageText.Sanitize(project.SiteProjectId));
         insert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
         return await insert.ExecuteNonQueryAsync(cancellationToken);
     }
@@ -302,7 +307,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 opaque_page_token = $token, last_synced_at_utc = $now;
             """;
         command.Parameters.AddWithValue("$name", feedName);
-        command.Parameters.AddWithValue("$token", token);
+        command.Parameters.AddWithValue("$token", StorageText.Sanitize(token));
         command.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
         await command.ExecuteNonQueryAsync(cancellationToken);
     }

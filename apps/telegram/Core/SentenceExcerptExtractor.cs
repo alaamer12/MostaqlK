@@ -18,7 +18,8 @@ public static class SentenceExcerptExtractor
             return string.Empty;
         }
 
-        var text = description.Trim();
+        // Lone surrogates are invalid Unicode — Telegram rejects them outright.
+        var text = Utf16Text.Sanitize(description.Trim())!;
         var sb = new StringBuilder();
         var sentences = 0;
         var i = 0;
@@ -50,7 +51,9 @@ public static class SentenceExcerptExtractor
         var result = sb.ToString().TrimEnd();
         if (result.Length == 0)
         {
-            result = text.Length <= maxChars ? text : text[..maxChars].TrimEnd() + "…";
+            result = text.Length <= maxChars
+                ? text
+                : CutUtf16Safe(text, maxChars).TrimEnd() + "…";
         }
         else if (i < text.Length && sentences >= maxSentences)
         {
@@ -58,5 +61,17 @@ public static class SentenceExcerptExtractor
         }
 
         return result;
+    }
+
+    /// <summary>Hard cut that never splits a UTF-16 surrogate pair (lone surrogates are invalid Unicode).</summary>
+    private static string CutUtf16Safe(string value, int maxChars)
+    {
+        var cut = Math.Min(maxChars, value.Length);
+        if (cut > 0 && cut < value.Length && char.IsHighSurrogate(value[cut - 1]))
+        {
+            cut--;
+        }
+
+        return value[..cut];
     }
 }

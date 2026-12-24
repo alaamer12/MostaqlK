@@ -178,6 +178,7 @@
     "apps/desktop/tools/ErrorHandlingAudit/Program.cs": "TOOL",
     "apps/desktop/tools/MockupBaselines/Program.cs": "TOOL",
     "apps/desktop/tools/ToastLab/Program.cs": "TOOL",
+    "apps/telegram/tests/MostaqlK.Telegram.Tests/AdversarialFuzzTests.cs": "R3",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/ApplicationFlowTests.cs": "R4",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/CorePolicyTests.cs": "R1",
     "apps/telegram/tests/MostaqlK.Telegram.Tests/FaultInjectionTests.cs": "R3",
@@ -281,7 +282,7 @@
       ],
       "R3": [
         1,
-        3
+        4
       ],
       "R4": [
         1,

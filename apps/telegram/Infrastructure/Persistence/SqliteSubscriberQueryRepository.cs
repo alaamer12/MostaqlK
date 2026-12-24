@@ -45,7 +45,7 @@ public sealed class SqliteSubscriberQueryRepository(
     {
         using var connection = factory.CreateConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT DISTINCT query_id FROM telegram_subscriber_queries;";
+        command.CommandText = "SELECT DISTINCT query_id FROM telegram_subscriber_queries ORDER BY query_id;";
         var ids = new List<string>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -104,7 +104,7 @@ public sealed class SqliteSubscriberQueryRepository(
         command.Parameters.AddWithValue("$chatId", chatId.Primitive.Value);
         command.Parameters.AddWithValue("$queryId", query.QueryId);
         command.Parameters.AddWithValue("$sourceId", query.SourceId.ToString());
-        command.Parameters.AddWithValue("$queryText", query.QueryText);
+        command.Parameters.AddWithValue("$queryText", StorageText.Sanitize(query.QueryText));
         command.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
@@ -121,6 +121,15 @@ public sealed class SqliteSubscriberQueryRepository(
         command.Parameters.AddWithValue("$chatId", chatId.Primitive.Value);
         command.Parameters.AddWithValue("$queryId", queryId);
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
+    public async Task<int> RemoveAllForQueryAsync(string queryId, CancellationToken cancellationToken)
+    {
+        using var connection = factory.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM telegram_subscriber_queries WHERE query_id = $queryId;";
+        command.Parameters.AddWithValue("$queryId", queryId);
+        return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<int> CountAsync(TelegramChatId chatId, CancellationToken cancellationToken)

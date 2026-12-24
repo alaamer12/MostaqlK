@@ -134,28 +134,61 @@ public static class TelegramMessageFormatter
 
     private static string RenderCompactFloor(CachedProject project, ITelegramCopyPack copy, LanguageTag languageTag)
     {
-        var sb = new StringBuilder(256);
-        sb.Append("<b>").Append(TelegramHtmlEscaper.Isolate(project.Title)).Append("</b>\n");
-        sb.Append("<a href=\"").Append(TelegramHtmlEscaper.Escape(project.Url.ToString())).Append("\">")
-            .Append(TelegramHtmlEscaper.Escape(copy.OpenProject(languageTag))).Append("</a>");
-        return TruncateUtf16(sb.ToString());
-    }
+        var escapedTitle = TelegramHtmlEscaper.Escape(Utf16Text.Sanitize(project.Title));
+        var link = "<a href=\"" + TelegramHtmlEscaper.Escape(project.Url.ToString()) + "\">"
+            + TelegramHtmlEscaper.Escape(copy.OpenProject(languageTag)) + "</a>";
 
-    /// <summary>Hard-caps at 4096 UTF-16 units without splitting a surrogate pair.</summary>
-    private static string TruncateUtf16(string value)
-    {
-        if (value.Length <= MaxUtf16Units)
+        // "<b>" + FSI + title + PDI + "</b>\n" + link — the title is the only variable
+        // part, so it gets exactly the remaining budget. Never truncate the composed
+        // HTML: a mid-tag cut produces unbalanced markup Telegram rejects (TG-004 loop).
+        var titleBudget = MaxUtf16Units - (3 + 2 + 5 + link.Length);
+        if (titleBudget > 0)
         {
-            return value;
+            var title = TruncateEscapedField(escapedTitle, titleBudget);
+            return $"<b>{TelegramHtmlEscaper.Fsi}{title}{TelegramHtmlEscaper.Pdi}</b>\n{link}";
         }
 
-        var cut = MaxUtf16Units;
-        if (char.IsHighSurrogate(value[cut - 1]))
+        if (link.Length <= MaxUtf16Units)
+        {
+            return link;
+        }
+
+        // Pathological URL leaves no room for an anchor: bold title + bare URL text.
+        const int fixedOverhead = 3 + 2 + 5; // <b> + FSI + PDI + </b>\n
+        var urlBudget = Math.Max(1, (MaxUtf16Units - fixedOverhead) / 2);
+        var shownUrl = TruncateEscapedField(TelegramHtmlEscaper.Escape(project.Url.ToString()), urlBudget);
+        var spareTitle = MaxUtf16Units - fixedOverhead - shownUrl.Length - 1;
+        var shownTitle = spareTitle > 0
+            ? TruncateEscapedField(escapedTitle, spareTitle)
+            : string.Empty;
+        return $"<b>{TelegramHtmlEscaper.Fsi}{shownTitle}{TelegramHtmlEscaper.Pdi}</b>\n{shownUrl}";
+    }
+
+    /// <summary>
+    /// Cuts an already-escaped field at <paramref name="maxUnits"/> UTF-16 units without
+    /// splitting a surrogate pair or leaving a dangling <c>&amp;</c>/<c>&lt;</c>/<c>&gt;</c>
+    /// entity — both produce invalid Telegram HTML.
+    /// </summary>
+    private static string TruncateEscapedField(string escaped, int maxUnits)
+    {
+        if (escaped.Length <= maxUnits)
+        {
+            return escaped;
+        }
+
+        var cut = maxUnits;
+        if (char.IsHighSurrogate(escaped[cut - 1]))
         {
             cut--;
         }
 
-        return value[..cut];
+        var amp = escaped.LastIndexOf('&', cut - 1, cut);
+        if (amp >= 0 && escaped.IndexOf(';', amp, cut - amp) < 0)
+        {
+            cut = amp;
+        }
+
+        return escaped[..cut];
     }
 
     /// <summary>/fc budget line: Unavailable → null (omit); Full+absent → "—"; else value.</summary>

@@ -74,7 +74,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
                     row_version = row_version + 1, updated_at_utc = $now;
                 """;
             upsert.Parameters.AddWithValue("$chatId", chatKey);
-            upsert.Parameters.AddWithValue("$name", subscriber.DisplayName);
+            upsert.Parameters.AddWithValue("$name", StorageText.Sanitize(subscriber.DisplayName));
             upsert.Parameters.AddWithValue("$lang", subscriber.LanguageTag.ToString());
             upsert.Parameters.AddWithValue("$state", SubscriberStateCodec.ToStorage(subscriber.State));
             upsert.Parameters.AddWithValue("$step", SubscriberStateCodec.ToStorage(subscriber.OnboardingStep));
@@ -203,7 +203,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             insert.Transaction = transaction;
             insert.CommandText = insertSql;
             insert.Parameters.AddWithValue("$chatId", chatId);
-            insert.Parameters.AddWithValue("$value", value);
+            insert.Parameters.AddWithValue("$value", StorageText.Sanitize(value));
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
     }

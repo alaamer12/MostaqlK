@@ -26,9 +26,16 @@ public static class DeliverySchedulerPolicy
     public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(2);
 
     /// <summary>
+    /// Ceiling for an honored Retry-After hint. Telegram's own hints are seconds-scale;
+    /// a hostile or buggy value (up to int.MaxValue ≈ 68 years) must never park a row.
+    /// </summary>
+    public const int MaxHonoredRetryAfterSeconds = 3600;
+
+    /// <summary>
     /// Computes the next retry instant for a failed send. Honors an explicit
-    /// <paramref name="retryAfterSeconds"/> (Telegram 429) verbatim, else exponential
-    /// backoff 2^attempt seconds capped at 15 minutes, plus deterministic jitter in
+    /// <paramref name="retryAfterSeconds"/> (Telegram 429) clamped to
+    /// <see cref="MaxHonoredRetryAfterSeconds"/>, else exponential backoff
+    /// 2^attempt seconds capped at 15 minutes, plus deterministic jitter in
     /// [0, 25%] of the delay so thundering herds decorrelate.
     /// </summary>
     public static DateTimeOffset NextRetryAt(
@@ -36,9 +43,11 @@ public static class DeliverySchedulerPolicy
         int attemptCount,
         int? retryAfterSeconds = null)
     {
-        var baseSeconds = retryAfterSeconds is > 0
-            ? retryAfterSeconds.Value
-            : Math.Min(Math.Pow(2, Math.Min(attemptCount, 10)), 900);
+        var hinted = retryAfterSeconds is > 0
+            ? (double)Math.Min(retryAfterSeconds.Value, MaxHonoredRetryAfterSeconds)
+            : (double?)null;
+        var backoff = Math.Min(Math.Pow(2, Math.Clamp(attemptCount, 0, 10)), 900);
+        var baseSeconds = hinted ?? backoff;
         var jitter = (long)(baseSeconds * 0.25 * DeterministicJitter(now, attemptCount));
         return now.AddSeconds(baseSeconds + jitter);
     }

@@ -48,6 +48,13 @@ public sealed class TelegramOptions
     /// <summary>Max feed pages consumed per sync cycle (safety bound).</summary>
     public int MaxFeedPagesPerCycle { get; set; } = 10;
 
+    /// <summary>
+    /// Max distinct saved-query feeds synced per cycle (safety bound). Cycles rotate
+    /// through the query set so every query is polled within ceil(N / cap) cycles —
+    /// an unbounded fan-out would exceed the cycle interval and the consumer rate limit.
+    /// </summary>
+    public int MaxQueryFeedsPerCycle { get; set; } = 25;
+
     /// <summary>Ledger rows claimed per dispatch cycle.</summary>
     public int DeliveryBatchSize { get; set; } = 50;
 

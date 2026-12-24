@@ -29,10 +29,18 @@ public sealed class FeedSyncService(
 {
     public const string ProjectsFeedName = "projects";
 
+    /// <summary>
+    /// Round-robin offset into the distinct-query list: each cycle syncs at most
+    /// <see cref="TelegramOptions.MaxQueryFeedsPerCycle"/> feeds starting here, so a
+    /// large query set cannot blow the cycle interval or the consumer rate limit and
+    /// every query is still polled within ceil(N / cap) cycles.
+    /// </summary>
+    private int _queryFeedOffset;
+
     /// <summary>Syncs up to <paramref name="maxPages"/> pages; returns projects seen.</summary>
     public async Task<int> SyncOnceAsync(CancellationToken cancellationToken)
     {
-        var seen = await SyncGlobalFeedAsync(cancellationToken);
+        var (seen, _) = await SyncGlobalFeedAsync(cancellationToken);
         if (flags.IsEnabled(FeatureFlags.TelegramSavedQueries).Value)
         {
             seen += await SyncQueryFeedsAsync(cancellationToken);
@@ -41,7 +49,7 @@ public sealed class FeedSyncService(
         return seen;
     }
 
-    private Task<int> SyncGlobalFeedAsync(CancellationToken cancellationToken) =>
+    private Task<(int Seen, bool FeedGone)> SyncGlobalFeedAsync(CancellationToken cancellationToken) =>
         SyncFeedPagesAsync(
             ProjectsFeedName,
             (token, ct) => platformApi.FetchProjectsPageAsync(token, options.FeedFilter, ct),
@@ -54,16 +62,43 @@ public sealed class FeedSyncService(
     private async Task<int> SyncQueryFeedsAsync(CancellationToken cancellationToken)
     {
         var queryIds = await subscriberQueries.ListDistinctQueryIdsAsync(cancellationToken);
-        var seen = 0;
-        foreach (var queryId in queryIds)
+        if (queryIds.Count == 0)
         {
-            seen += await SyncQueryFeedAsync(queryId, cancellationToken);
+            return 0;
+        }
+
+        var cap = Math.Max(1, options.MaxQueryFeedsPerCycle);
+        var start = _queryFeedOffset % queryIds.Count;
+        _queryFeedOffset = (start + cap) % queryIds.Count;
+
+        var seen = 0;
+        for (var i = 0; i < Math.Min(cap, queryIds.Count); i++)
+        {
+            var queryId = queryIds[(start + i) % queryIds.Count];
+            var (feedSeen, feedGone) = await SyncQueryFeedAsync(queryId, cancellationToken);
+            seen += feedSeen;
+            if (feedGone)
+            {
+                // The admin reports this query feed as gone — expire every local link so
+                // dead queries stop consuming a feed slot and API quota forever (F2),
+                // then mirror the unlink admin-side so subscriber_count cannot drift
+                // high and keep a phantom poll lane alive. Best-effort: a failed adjust
+                // only leaves the count stale, never corrupts local state.
+                var removed = await subscriberQueries.RemoveAllForQueryAsync(queryId, cancellationToken);
+                if (removed > 0)
+                {
+                    // Admin contract bounds delta to ±100 — larger link sets leave a
+                    // bounded residual count rather than failing the whole expiry.
+                    await platformApi.AdjustQuerySubscribersAsync(
+                        queryId, delta: Math.Clamp(-removed, -100, -1), cancellationToken);
+                }
+            }
         }
 
         return seen;
     }
 
-    private Task<int> SyncQueryFeedAsync(string queryId, CancellationToken cancellationToken) =>
+    private Task<(int Seen, bool FeedGone)> SyncQueryFeedAsync(string queryId, CancellationToken cancellationToken) =>
         SyncFeedPagesAsync(
             QueryFeedName(queryId),
             (token, ct) => platformApi.FetchQueryProjectsPageAsync(queryId, token, ct),
@@ -75,9 +110,10 @@ public sealed class FeedSyncService(
     /// token terminates (empty or repeated), cache each page, enqueue each project, and persist
     /// the cursor per page so a crash replays at most one page. Lane differences are only the
     /// fetch delegate and the enqueue delegate — paging/termination/cursor decisions live here
-    /// once.
+    /// once. <c>FeedGone</c> reports a 404 from the feed endpoint so callers can expire dead
+    /// resources (saved-query links) instead of retrying them every cycle.
     /// </summary>
-    private async Task<int> SyncFeedPagesAsync(
+    private async Task<(int Seen, bool FeedGone)> SyncFeedPagesAsync(
         string feedName,
         Func<string?, CancellationToken, Task<PlatformApiResult<ProjectPage>>> fetchPage,
         Func<CachedProject, CancellationToken, Task<int>> enqueueProject,
@@ -91,7 +127,7 @@ public sealed class FeedSyncService(
             var result = await fetchPage(token, cancellationToken);
             if (!result.Success || result.Value is null)
             {
-                return seen;
+                return (seen, result.NotFound);
             }
 
             var projects = result.Value.Projects;
@@ -116,6 +152,6 @@ public sealed class FeedSyncService(
             await cursors.SaveTokenAsync(feedName, token, cancellationToken);
         }
 
-        return seen;
+        return (seen, false);
     }
 }

@@ -21,6 +21,8 @@ public static class TelegramHtmlEscaper
             return string.Empty;
         }
 
+        // Lone surrogates are invalid Unicode — Telegram rejects the whole message.
+        value = Utf16Text.Sanitize(value)!;
         var sb = new StringBuilder(value.Length + 16);
         foreach (var c in value)
         {

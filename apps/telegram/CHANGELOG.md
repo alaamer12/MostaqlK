@@ -135,6 +135,18 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   revoked token or network outage polled silently forever with no diagnostics.
 - `AnswerCallbackAsync` is labeled `ErrorOutcome.Ignored` (it is a deliberate cosmetic swallow)
   and `OperationCanceledException` is no longer converted into a TG-004 failure on send/edit.
+- Adversarial audit hardening: malformed Platform API JSON now returns typed transient
+  `PlatformApiResult` errors instead of throwing `JsonException` into the update/sync
+  loops; API payloads are capped and UTF-16-sanitized at ingress; Retry-After hints and
+  attempt counts are clamped; the message formatter truncates per-field under the
+  4096-char budget with balanced-HTML and surrogate-safe guarantees (the compact floor
+  can no longer slice mid-tag); `SentenceExcerptExtractor` never splits surrogate pairs;
+  SQLite write boundaries sanitize unpaired surrogates via the single-origin
+  `Utf16Text`/`StorageText` helpers; saved-query feeds are bounded per sync cycle and
+  fair-ordered; repeated/garbage page tokens cannot loop `FeedSyncService` forever.
+- URL brands (`CanonicalProjectUrl`, `ProjectUrl`, `HttpUrl`) now reject unpaired
+  UTF-16 surrogates at creation — `Uri.TryCreate` accepted them, but SQLite's UTF-8
+  binding silently rewrote them, breaking cached-project round-trips.
 
 ### Changed (analyzer burn-down)
 
