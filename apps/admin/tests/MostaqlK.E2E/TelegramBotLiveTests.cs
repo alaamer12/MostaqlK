@@ -221,16 +221,16 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
         var queryPicker = await WaitForCallAsync("sendMessage", HasKeyboardPrefix("tg:src:"), TimeSpan.FromSeconds(60));
         var queryPickerMessageId = queryPicker.GetProperty("messageId").GetInt64();
         // Sources step is multi-select: toggle nafezly only, then advance.
-        await InjectCallbackAsync("tg:src:nafezly", queryPickerMessageId);
+        await InjectCallbackAsync("tg:src:nafezly", queryPickerMessageId, queryChatId);
         await WaitForCallAsync("editMessageText",
             c => KeyboardHasCallback(c, "tg:src:"), TimeSpan.FromSeconds(60));
-        await InjectCallbackAsync("tg:next", queryPickerMessageId);
+        await InjectCallbackAsync("tg:next", queryPickerMessageId, queryChatId);
         var queryCategoryPicker = await WaitForCallAsync("editMessageText",
             c => KeyboardHasCallback(c, "tg:cat:"), TimeSpan.FromSeconds(60));
         var queryCategoryMessageId = queryCategoryPicker.GetProperty("messageId").GetInt64();
-        await InjectCallbackAsync("tg:next", queryCategoryMessageId); // zero skills → confirm
+        await InjectCallbackAsync("tg:next", queryCategoryMessageId, queryChatId); // zero skills → confirm
         await WaitForCallAsync("editMessageText", HasKeyboardPrefix("tg:ok"), TimeSpan.FromSeconds(60));
-        await InjectCallbackAsync("tg:ok", queryCategoryMessageId);
+        await InjectCallbackAsync("tg:ok", queryCategoryMessageId, queryChatId);
         await WaitForCallAsync("editMessageText",
             c => c.GetProperty("text").GetString()!.Contains("/prefs", StringComparison.Ordinal),
             TimeSpan.FromSeconds(60));
@@ -304,12 +304,12 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
         response.EnsureSuccessStatusCode();
     }
 
-    private async Task InjectCallbackAsync(string data, long messageId)
+    private async Task InjectCallbackAsync(string data, long messageId, long? chatId = null)
     {
         await InjectAsync(new
         {
             type = "callback",
-            chatId = _chatId,
+            chatId = chatId ?? _chatId,
             data,
             messageId,
             callbackQueryId = $"cb-{Guid.NewGuid():N}",
