@@ -2,6 +2,7 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Application;
 
@@ -14,10 +15,13 @@ namespace MostaqlK.Telegram.Application;
 /// </summary>
 public sealed class BotCommandService(
     ISubscriberRepository subscribers,
+    ISubscriberQueryRepository subscriberQueries,
     IPlatformApiClient platformApi,
     ITelegramTransport transport,
     IFeatureFlagEvaluator flags)
 {
+    /// <summary>Per-subscriber cap on saved searches — bounds P2 poll lanes and picker noise.</summary>
+    private const int MaxSavedQueries = 10;
     public async Task HandleUpdateAsync(TelegramUpdate update, CancellationToken cancellationToken)
     {
         if (update.ChatId is not { } chatId)
@@ -51,6 +55,24 @@ public sealed class BotCommandService(
         // share the same typed values — raw tokens never enter Core.
         var command = update.Command is { } raw ? TelegramBotCommands.Parse(raw) : (TelegramBotCommand?)null;
         var callback = update.CallbackData is { } cb ? TelegramCallbackCodec.Parse(cb) : (BotCallback?)null;
+
+        // /filter is flag-gated: OFF maps to Unknown so the menu entry never half-works.
+        if (command == TelegramBotCommand.Filter
+            && !flags.IsEnabled(FeatureFlags.TelegramSavedQueries).Value)
+        {
+            command = TelegramBotCommand.Unknown;
+        }
+
+        // pending_input capture: the NEXT plain text message is the saved-search payload.
+        // Commands/callbacks never reach here — the state machine consumes+clears pending.
+        if (command is null && callback is null
+            && snapshot.PendingInput == PendingInputKind.Query
+            && !string.IsNullOrWhiteSpace(update.Text))
+        {
+            await HandleQueryInputAsync(chatId, snapshot, update.Text, copy, cancellationToken);
+            return;
+        }
+
         var needsCatalog =
             command == TelegramBotCommand.Start
             || (command == TelegramBotCommand.Prefs
@@ -110,7 +132,79 @@ public sealed class BotCommandService(
             OnboardingStep.Sources,
             new HashSet<SourceId>(),
             new HashSet<string>(StringComparer.Ordinal),
+            PendingInputKind.None,
             1);
+
+    /// <summary>
+    /// Handles the pending-input capture: registers the pasted URL/query on the Platform API
+    /// (single validation ping admin-side), links it locally, bumps the global subscriber
+    /// count only when the link is new, and always consumes the pending state — retries go
+    /// through /filter again.
+    /// </summary>
+    private async Task HandleQueryInputAsync(
+        TelegramChatId chatId,
+        SubscriberSnapshot snapshot,
+        string text,
+        ITelegramCopyPack copy,
+        CancellationToken cancellationToken)
+    {
+        var consumed = snapshot with { PendingInput = PendingInputKind.None };
+        await subscribers.SaveAsync(consumed, cancellationToken);
+
+        if (await subscriberQueries.CountAsync(chatId, cancellationToken) >= MaxSavedQueries)
+        {
+            await transport.SendMessageAsync(
+                chatId, copy.QueryLimitReached(snapshot.LanguageTag, MaxSavedQueries),
+                keyboard: null, cancellationToken);
+            return;
+        }
+
+        var registration = await platformApi.RegisterQueryAsync(
+            text, sourceId: null,
+            idempotencyKey: $"tgq-{Guid.NewGuid():N}", cancellationToken);
+
+        if (!registration.Success || registration.Value is not { } query)
+        {
+            var message = registration.Error?.Code.Value switch
+            {
+                TelegramErrors.CodeQueryRejected => copy.QueryRejected(snapshot.LanguageTag),
+                TelegramErrors.CodePlatformTransient or TelegramErrors.CodePlatformDisabled
+                    or TelegramErrors.CodeTransportTransient => copy.QueryUnavailable(snapshot.LanguageTag),
+                _ => copy.QueryInvalid(snapshot.LanguageTag),
+            };
+            await transport.SendMessageAsync(chatId, message, keyboard: null, cancellationToken);
+            return;
+        }
+
+        if (!SourceId.TryFrom(PlainString.From(query.SourceId), out var sourceId))
+        {
+            await transport.SendMessageAsync(
+                chatId, copy.QueryUnavailable(snapshot.LanguageTag), keyboard: null, cancellationToken);
+            return;
+        }
+
+        var added = await subscriberQueries.AddAsync(
+            chatId, new SavedQueryRef(query.QueryId, sourceId, query.Query), cancellationToken);
+        if (added)
+        {
+            // The global count drives the P2 poll scheduler — only a genuinely new link bumps it.
+            var adjusted = await platformApi.AdjustQuerySubscribersAsync(
+                query.QueryId, delta: 1, cancellationToken);
+            if (!adjusted.Success)
+            {
+                // Roll the local link back: an uncounted query would never be polled — better
+                // to fail visibly and let the user retry (validation is now cached admin-side).
+                await subscriberQueries.RemoveAsync(chatId, query.QueryId, cancellationToken);
+                await transport.SendMessageAsync(
+                    chatId, copy.QueryUnavailable(snapshot.LanguageTag), keyboard: null, cancellationToken);
+                return;
+            }
+        }
+
+        await transport.SendMessageAsync(
+            chatId, copy.QuerySaved(snapshot.LanguageTag, query.Query, query.ProjectCount),
+            keyboard: null, cancellationToken);
+    }
 
     private async Task<(IReadOnlyList<SourceId> Sources, IReadOnlyList<string> Categories)> LoadCatalogAsync(
         CancellationToken cancellationToken)

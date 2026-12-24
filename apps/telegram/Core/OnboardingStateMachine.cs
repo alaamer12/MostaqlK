@@ -24,18 +24,26 @@ public static class OnboardingStateMachine
         IReadOnlyList<SourceId> availableSources,
         IReadOnlyList<string> availableCategories)
     {
+        // pending_input is single-shot: any command or callback consumes it. Plain text is
+        // intercepted by the application service before Reduce is ever called, so reaching
+        // here with pending set means the user moved on — clear and proceed normally.
+        var s = subscriber.PendingInput != PendingInputKind.None
+            && (input.Command is not null || input.Callback is not null)
+            ? subscriber with { PendingInput = PendingInputKind.None }
+            : subscriber;
+
         if (input.Command is { } command)
         {
-            return ReduceCommand(subscriber, command, copy, availableSources);
+            return ReduceCommand(s, command, copy, availableSources);
         }
 
         if (input.Callback is { } callback)
         {
             return ReduceCallback(
-                subscriber, callback, copy, availableSources, availableCategories);
+                s, callback, copy, availableSources, availableCategories);
         }
 
-        return (subscriber, []);
+        return (s, []);
     }
 
     private static (SubscriberSnapshot, IReadOnlyList<BotAction>) ReduceCommand(
@@ -70,6 +78,10 @@ public static class OnboardingStateMachine
                     Sources = new HashSet<SourceId>(),
                     Categories = new HashSet<string>(StringComparer.Ordinal),
                 }, [Message(copy.Stopped())]);
+            case TelegramBotCommand.Filter:
+                return (s with { PendingInput = PendingInputKind.Query },
+                    [Message(copy.FilterPrompt(s.LanguageTag),
+                        [[(copy.CancelLabel(s.LanguageTag), TelegramCallbackCodec.CancelQuery)]])]);
             case TelegramBotCommand.Help:
                 return (s, [Message(copy.Help(s.LanguageTag))]);
             default:
@@ -110,6 +122,11 @@ public static class OnboardingStateMachine
                                   [(copy.RestartLabel(s.LanguageTag), TelegramCallbackCodec.Restart)]])]),
                     _ => (s, []),
                 };
+
+            case BotCallbackKind.CancelQuery:
+                return s.PendingInput == PendingInputKind.Query
+                    ? (s with { PendingInput = PendingInputKind.None }, [Edit(copy.QueryCancelled())])
+                    : (s, []);
 
             case BotCallbackKind.Confirm:
                 return s.OnboardingStep == OnboardingStep.Confirm

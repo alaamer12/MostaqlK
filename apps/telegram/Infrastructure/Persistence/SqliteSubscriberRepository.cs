@@ -30,7 +30,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         using var connection = factory.CreateConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT s.display_name, s.language_tag, s.state, s.onboarding_step, s.row_version
+            SELECT s.display_name, s.language_tag, s.state, s.onboarding_step, s.row_version, s.pending_input
             FROM telegram_subscribers s WHERE s.chat_id = $chatId;
             """;
         command.Parameters.AddWithValue("$chatId", chatKey);
@@ -50,6 +50,8 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             SubscriberStateCodec.ParseStep(reader.GetString(3)),
             sources,
             categories,
+            SubscriberStateCodec.ParsePendingInput(
+                await reader.IsDBNullAsync(5, cancellationToken) ? null : reader.GetString(5)),
             reader.GetInt64(4));
     }
 
@@ -64,17 +66,20 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             upsert.Transaction = transaction;
             upsert.CommandText = """
                 INSERT INTO telegram_subscribers
-                    (chat_id, display_name, language_tag, state, onboarding_step, row_version, created_at_utc, updated_at_utc)
-                VALUES ($chatId, $name, $lang, $state, $step, $version, $now, $now)
+                    (chat_id, display_name, language_tag, state, onboarding_step, pending_input, row_version, created_at_utc, updated_at_utc)
+                VALUES ($chatId, $name, $lang, $state, $step, $pending, $version, $now, $now)
                 ON CONFLICT(chat_id) DO UPDATE SET
                     display_name = $name, language_tag = $lang, state = $state,
-                    onboarding_step = $step, row_version = row_version + 1, updated_at_utc = $now;
+                    onboarding_step = $step, pending_input = $pending,
+                    row_version = row_version + 1, updated_at_utc = $now;
                 """;
             upsert.Parameters.AddWithValue("$chatId", chatKey);
             upsert.Parameters.AddWithValue("$name", subscriber.DisplayName);
             upsert.Parameters.AddWithValue("$lang", subscriber.LanguageTag.ToString());
             upsert.Parameters.AddWithValue("$state", SubscriberStateCodec.ToStorage(subscriber.State));
             upsert.Parameters.AddWithValue("$step", SubscriberStateCodec.ToStorage(subscriber.OnboardingStep));
+            upsert.Parameters.AddWithValue("$pending",
+                (object?)SubscriberStateCodec.ToStorage(subscriber.PendingInput) ?? DBNull.Value);
             upsert.Parameters.AddWithValue("$version", subscriber.RowVersion);
             upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
             await upsert.ExecuteNonQueryAsync(cancellationToken);

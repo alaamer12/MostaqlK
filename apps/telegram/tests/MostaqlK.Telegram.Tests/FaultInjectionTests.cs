@@ -37,13 +37,14 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         using var connection = _factory.CreateConnection();
 
         var subscribers = new SqliteSubscriberRepository(_factory);
+        var subscriberQueries = new SqliteSubscriberQueryRepository(_factory, subscribers);
         _stores = new SqliteBotStores(_factory);
         _transport = new FakeTransport();
         _api = new FailingPlatformApi();
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
         var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
 
-        _commands = new BotCommandService(subscribers, _api, _transport, flags);
+        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
         _sync = new FeedSyncService(_api, _stores, _stores, _stores, options);
         _worker = new DeliveryWorkerService(_stores, _transport, new FakeFieldSupport(), options, flags);
         return ValueTask.CompletedTask;
@@ -80,7 +81,8 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     {
         await new SqliteSubscriberRepository(_factory).SaveAsync(
             new SubscriberSnapshot(Chat(chatId), "User", LanguageTag.English, SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal), 1),
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
+                PendingInputKind.None, 1),
             CancellationToken.None);
     }
 
@@ -219,7 +221,9 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         {
             var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
             var commands = new BotCommandService(
-                new SqliteSubscriberRepository(_factory), _api, _transport, flags);
+                new SqliteSubscriberRepository(_factory),
+                new SqliteSubscriberQueryRepository(_factory, new SqliteSubscriberRepository(_factory)),
+                _api, _transport, flags);
 
             await commands.HandleUpdateAsync(
                 new TelegramUpdate(1, Chat(314), "New", "/start", null, "/start", null,
@@ -323,7 +327,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     {
         var paused = new SubscriberSnapshot(Chat(1), "U", LanguageTag.English, SubscriberState.Paused,
             OnboardingStep.Complete, new HashSet<SourceId> { SourceId.Mostaql },
-            new HashSet<string>(StringComparer.Ordinal) { "design" }, 3);
+            new HashSet<string>(StringComparer.Ordinal) { "design" }, PendingInputKind.None, 3);
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, _) = OnboardingStateMachine.Reduce(
@@ -340,7 +344,8 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     public void StateMachine_CraftedSourceCallback_Ignored()
     {
         var active = new SubscriberSnapshot(Chat(1), "U", LanguageTag.English, SubscriberState.Onboarding,
-            OnboardingStep.Sources, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal), 1);
+            OnboardingStep.Sources, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
+            PendingInputKind.None, 1);
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, actions) = OnboardingStateMachine.Reduce(
@@ -356,7 +361,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     {
         var onboarding = new SubscriberSnapshot(Chat(1), "U", LanguageTag.English, SubscriberState.Onboarding,
             OnboardingStep.Categories, new HashSet<SourceId> { SourceId.Mostaql },
-            new HashSet<string>(StringComparer.Ordinal), 1);
+            new HashSet<string>(StringComparer.Ordinal), PendingInputKind.None, 1);
         var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
 
         var (next, actions) = OnboardingStateMachine.Reduce(
@@ -418,6 +423,19 @@ public sealed class FaultInjectionTests : IAsyncLifetime
                     false, null, TelegramErrors.PlatformApiTransient()))
                 : Task.FromResult(new PlatformApiResult<CategoryList>(
                     true, new CategoryList([new CategoryDto("design", "تصميم", "Design")]), null));
+
+        public Task<PlatformApiResult<SavedQueryRegistration>> RegisterQueryAsync(
+            string text, string? sourceId, string idempotencyKey, CancellationToken cancellationToken) =>
+            Mode == ApiMode.Down
+                ? Task.FromResult(new PlatformApiResult<SavedQueryRegistration>(false, null, null))
+                : Task.FromResult(new PlatformApiResult<SavedQueryRegistration>(
+                    true, new SavedQueryRegistration("q1", "mostaql", "category=design", "active", 3, 1, true, false), null));
+
+        public Task<PlatformApiResult<int>> AdjustQuerySubscribersAsync(
+            string queryId, int delta, CancellationToken cancellationToken) =>
+            Mode == ApiMode.Down
+                ? Task.FromResult(new PlatformApiResult<int>(false, 0, null))
+                : Task.FromResult(new PlatformApiResult<int>(true, 1, null));
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

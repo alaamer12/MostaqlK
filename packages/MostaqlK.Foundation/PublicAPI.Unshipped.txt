@@ -721,6 +721,7 @@ static MostaqlK.Core.FeatureFlags.FeatureFlags.PlatformApiV1.get -> MostaqlK.Typ
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramBotDelivery.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramDigestBatching.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramNewSignups.get -> MostaqlK.Types.Brands.FeatureFlagKey
+static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramSavedQueries.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramWebhookMode.get -> MostaqlK.Types.Brands.FeatureFlagKey
 MostaqlK.Core.Environment.EnvironmentBusiness
 MostaqlK.Core.Environment.EnvironmentCapabilities

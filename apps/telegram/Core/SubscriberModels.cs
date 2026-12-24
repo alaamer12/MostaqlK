@@ -21,6 +21,17 @@ public enum OnboardingStep
 }
 
 /// <summary>
+/// What free-text input the bot is currently waiting for (mirrors
+/// telegram_subscribers.pending_input). Orthogonal to the onboarding wizard: a pending
+/// query capture can happen at any lifecycle state.
+/// </summary>
+public enum PendingInputKind
+{
+    None,
+    Query,
+}
+
+/// <summary>
 /// Pure snapshot of a subscriber's persisted preferences — the only state the Core ever sees.
 /// Sources/categories empty means "all" per <see cref="ProjectMatchPolicy"/>.
 /// Identity fields are branded: <see cref="TelegramChatId"/>, <see cref="LanguageTag"/>,
@@ -34,6 +45,7 @@ public sealed record SubscriberSnapshot(
     OnboardingStep OnboardingStep,
     IReadOnlySet<SourceId> Sources,
     IReadOnlySet<string> Categories,
+    PendingInputKind PendingInput,
     long RowVersion);
 
 /// <summary>

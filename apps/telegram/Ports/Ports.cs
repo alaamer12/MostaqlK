@@ -86,6 +86,24 @@ public interface IPlatformApiClient
     /// <c>skills</c>/<c>categorySlug</c> values are drawn from (matchable by construction).
     /// </summary>
     Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Registers a saved-search query (<c>POST /api/v1/queries</c>): the admin canonicalizes,
+    /// dedups, and live-validates it once. Sends <paramref name="idempotencyKey"/> so retries
+    /// never double-register; subscriber counting is a separate
+    /// <see cref="AdjustQuerySubscribersAsync"/> call so re-saves never double-count.
+    /// </summary>
+    Task<PlatformApiResult<SavedQueryRegistration>> RegisterQueryAsync(
+        string text,
+        string? sourceId,
+        string idempotencyKey,
+        CancellationToken cancellationToken);
+
+    /// <summary>Adjusts a saved query's global subscriber count (<c>POST /api/v1/queries/{id}/subscribers</c>).</summary>
+    Task<PlatformApiResult<int>> AdjustQuerySubscribersAsync(
+        string queryId,
+        int delta,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>API result: payload or a typed TG error; NotFound marks TG-005 (flag OFF).</summary>
@@ -107,6 +125,17 @@ public sealed record SourceList(IReadOnlyList<SourceDescriptorDto> Sources);
 public sealed record CategoryDto(string Slug, string LabelAr, string LabelEn);
 
 public sealed record CategoryList(IReadOnlyList<CategoryDto> Categories);
+
+/// <summary>Saved-query registration projection (mirrors POST /api/v1/queries).</summary>
+public sealed record SavedQueryRegistration(
+    string QueryId,
+    string SourceId,
+    string Query,
+    string Status,
+    int ProjectCount,
+    int SubscriberCount,
+    bool Validated,
+    bool Cached);
 
 /// <summary>Subscriber persistence seam (telegram.sv1.db).</summary>
 public interface ISubscriberRepository
@@ -163,3 +192,32 @@ public interface IFeedCursorRepository
     Task<string?> GetTokenAsync(string feedName, CancellationToken cancellationToken);
     Task SaveTokenAsync(string feedName, string token, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Saved-search persistence seam (telegram_subscriber_queries): which admin-side query ids
+/// each subscriber follows. Query alerts bypass source/category prefs — the query IS the
+/// filter — so this table is the only link between a chat and its saved searches.
+/// </summary>
+public interface ISubscriberQueryRepository
+{
+    /// <summary>Saved queries for one chat, oldest first.</summary>
+    Task<IReadOnlyList<SavedQueryRef>> ListAsync(TelegramChatId chatId, CancellationToken cancellationToken);
+
+    /// <summary>Distinct query ids across ALL subscribers — the P2 per-query feed sync iterates these.</summary>
+    Task<IReadOnlyList<string>> ListDistinctQueryIdsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Active subscribers holding <paramref name="queryId"/> — the query-alert match set.</summary>
+    Task<IReadOnlyList<SubscriberSnapshot>> ListSubscribersAsync(string queryId, CancellationToken cancellationToken);
+
+    /// <summary>Attaches a query to a subscriber; returns false when the link already existed.</summary>
+    Task<bool> AddAsync(TelegramChatId chatId, SavedQueryRef query, CancellationToken cancellationToken);
+
+    /// <summary>Detaches a query; returns false when the row did not exist.</summary>
+    Task<bool> RemoveAsync(TelegramChatId chatId, string queryId, CancellationToken cancellationToken);
+
+    /// <summary>How many queries the subscriber already holds (cap enforcement).</summary>
+    Task<int> CountAsync(TelegramChatId chatId, CancellationToken cancellationToken);
+}
+
+/// <summary>One subscriber↔query link row (telegram_subscriber_queries).</summary>
+public sealed record SavedQueryRef(string QueryId, SourceId SourceId, string QueryText);

@@ -27,6 +27,7 @@ scheduling beyond burst batching, group chats as a first-class surface (DMs only
 | `/pause` | `active → paused`; delivery suppressed, sync continues. | `paused` |
 | `/resume` | `paused → active`; pending ledger rows drain on next dispatch cycle. | `active` |
 | `/stop` | Reset to `onboarding`/`sources` with prefs cleared + localized notice. The subscriber row is kept (reused on next `/start`); delivery stops because state ≠ `active`. | `onboarding` |
+| `/filter` | `telegram.saved_queries` ON only: sets `pending_input='query'` and prompts for a pasted projects URL or bare query. The next plain-text message is forwarded verbatim to `POST /api/v1/queries` (admin canonicalizes + live-validates); success links `telegram_subscriber_queries` and bumps the admin-side subscriber count. `tg:cancelq` cancels; any other command/callback consumes pending without registering. | — |
 | `/help` | Localized command summary. | — |
 | unknown | `TG-010` localized "unrecognized command" reply with `/help` hint. | — |
 
@@ -65,7 +66,9 @@ stateDiagram-v2
 
 Callback data budget: every `TelegramCallbackData` ≤ **64 UTF-8 bytes** (brand-enforced) —
 callbacks encode step + compact token, never payloads (`cat:` carries a vocabulary ordinal,
-resolved against the freshly fetched `/skills` list).
+resolved against the freshly fetched `/skills` list; `tg:cancelq` cancels a pending query
+input). Query text never travels on the callback channel — it arrives as a plain message and
+is persisted on `telegram_subscribers.pending_input` until consumed.
 
 ## 4. Notification Pipeline
 
@@ -102,6 +105,14 @@ DeliveryBackgroundService (MOSTAQLK_TG delivery cadence)
   `next_retry_at_utc`, so an in-flight row cannot be re-claimed by the next dispatch cycle —
   a mid-batch crash self-heals when the lease expires. `TG-E2E-03` proves zero duplicates
   across a mid-batch fault.
+- **Saved searches (`/filter`, `telegram.saved_queries`):** the bot forwards the pasted
+  URL/query verbatim to `POST /api/v1/queries` — the admin owns all query grammar
+  (canonicalization, dedup hash, SSRF host guard, one rate-budgeted live validation ping).
+  On `200` the bot links `(chat_id, query_id)` in `telegram_subscriber_queries` and calls
+  `POST /api/v1/queries/{id}/subscribers` `+1` **only when the link is new** (re-saves never
+  double-count); a failed adjust rolls the local link back. Caps: 10 queries/subscriber.
+  Query-attributed discovery + alerts are the P2 phase — until then a saved query validates
+  and stores but produces no alerts.
 - **`/fc` degradation:** `CapabilityFieldSupportResolver` maps each `TelegramProjectField` to a
   `CapabilityCatalog` id (`TelegramFieldCapabilities` — single-origin field→capability map in
   the Application layer) and evaluates the
@@ -151,6 +162,7 @@ decimals (`$12.50`), splits on `.`, `؟`, `!`, newlines.
 | `telegram.new_signups` | `FeatureFlags.TelegramNewSignups` | ops | `true` | `BotCommandService.HandleUpdateAsync` | first contact → `SignupsPaused` notice, no row created; existing subscribers unaffected |
 | `telegram.digest_batching` | `FeatureFlags.TelegramDigestBatching` | release | `false` | **declared — consumer deferred** | digest burst assembly not yet implemented |
 | `telegram.webhook_mode` | `FeatureFlags.TelegramWebhookMode` | release | `false` | **declared — consumer deferred** | long polling only until webhook phase |
+| `telegram.saved_queries` | `FeatureFlags.TelegramSavedQueries` | release | `false` | `BotCommandService.HandleUpdateAsync` (`/filter` maps to `Unknown` when OFF) | saved-search registration + `pending_input` capture disabled; menu still lists `/filter` |
 
 Env overrides follow `MOSTAQLK_FF_<KEY>` convention; settings key `ff_<key>`.
 
@@ -169,6 +181,7 @@ Env overrides follow `MOSTAQLK_FF_<KEY>` convention; settings key `ff_<key>`.
 | `TG-009` | SQLite busy/write error | `DbWriteContext` retry then `Result` error |
 | `TG-010` | Unrecognized command | localized reply |
 | `TG-011` | Telegram Bot API transport transient (timeout/network/non-API exception) | retriable per matrix |
+| `TG-012` | Platform API `422` — the source's live listing rejected the saved query (`API-016`) | user-facing "fix the URL/params" copy; pending consumed, retry via `/filter` |
 
 Transport seams return bespoke records — `TelegramTransportResult<T>` (send/edit) and
 `PlatformApiResult<T>` (feed/sources/categories) — because `Result<T>` cannot carry
@@ -184,11 +197,15 @@ caught.
 as admin). UTC ISO-8601 `"O"` timestamps; zero `datetime('now')`.
 
 Tables: `telegram_subscribers` (chat_id PK, display_name, language_tag, state
-`onboarding|active|paused|blocked`, onboarding_step, row_version, timestamps) ·
-`telegram_subscriber_sources` · `telegram_subscriber_categories` · `telegram_cached_projects` ·
-`telegram_cached_project_skills` · `telegram_delivery_ledger` (PK `(chat_id, source_id,
-site_project_id)`, status `pending|sent|failed_retryable|failed_permanent`) ·
+`onboarding|active|paused|blocked`, onboarding_step, pending_input `NULL|query`,
+row_version, timestamps) · `telegram_subscriber_sources` · `telegram_subscriber_categories` ·
+`telegram_subscriber_queries` (PK `(chat_id, query_id)`, FK→subscribers CASCADE;
+`query_id`/`source_id`/`query_text` link a chat to admin-side saved searches — query alerts
+bypass source/category prefs since the query IS the filter) ·
+`telegram_cached_projects` · `telegram_cached_project_skills` · `telegram_delivery_ledger`
+(PK `(chat_id, source_id, site_project_id)`, status `pending|sent|failed_retryable|failed_permanent`) ·
 `telegram_feed_cursors`. Enum↔TEXT mapping lives once in `SubscriberStateCodec`.
+Schema: `telegram.sv2` adds `pending_input` + `telegram_subscriber_queries`.
 
 ## 10. Configuration (`TelegramEnvironment` seam — boot-validated)
 
@@ -202,7 +219,7 @@ the single seam (enforced by the `TelegramEnvSeamGate` ParserTests rule). Preced
 |---|---|---|
 | `MOSTAQLK_TG_BOT_TOKEN` | `TelegramOptions.BotToken` | Bot API token (secret; **required**, boot fails without it) |
 | `MOSTAQLK_TG_PLATFORM_API_URL` | `TelegramOptions.PlatformApiUrl` | Platform API v1 base (absolute http(s); default `http://localhost:5000`) |
-| `MOSTAQLK_TG_API_KEY` | `TelegramOptions.ApiKey` | Consumer key (`projects:read`, `sources:read`; **required**) |
+| `MOSTAQLK_TG_API_KEY` | `TelegramOptions.ApiKey` | Consumer key (`projects:read`, `sources:read`, `queries:write` when `telegram.saved_queries` is on; **required**) |
 | `MOSTAQLK_TG_DATA_ROOT` | `TelegramOptions.DataRoot` | `telegram.sv1.db` root (default `<contentRoot>/data`) |
 | `MOSTAQLK_TG_POLL_INTERVAL_SECONDS` | `TelegramOptions.PollIntervalSeconds` | GetUpdates long-poll timeout (default 30) |
 | `MOSTAQLK_TG_FEED_FILTER` | `TelegramOptions.FeedFilter` | Optional hermetic feed filter forwarded to `GET /api/v1/projects` |

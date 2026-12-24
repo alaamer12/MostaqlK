@@ -130,6 +130,83 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         return new PlatformApiResult<CategoryList>(true, new CategoryList(categories), null);
     }
 
+    public async Task<PlatformApiResult<SavedQueryRegistration>> RegisterQueryAsync(
+        string text, string? sourceId, string idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        var payload = JsonSerializer.Serialize(new { text, sourceId }, Json);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/queries");
+        request.Headers.Add("X-Api-Key", options.ApiKey);
+        request.Headers.Add("Idempotency-Key", idempotencyKey);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+
+        using var response = await SendAsync(request, cancellationToken);
+        if (response is null)
+        {
+            return new PlatformApiResult<SavedQueryRegistration>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var failure = MapQueryFailure(response);
+            return new PlatformApiResult<SavedQueryRegistration>(false, null, failure.Error, failure.NotFound);
+        }
+
+        var body = await response.Content.ReadFromJsonAsync<QueryRegistrationResponse>(Json, cancellationToken);
+        if (body?.QueryId is not { Length: > 0 } queryId)
+        {
+            return new PlatformApiResult<SavedQueryRegistration>(false, null, TelegramErrors.PlatformApiTransient());
+        }
+
+        return new PlatformApiResult<SavedQueryRegistration>(true, new SavedQueryRegistration(
+            queryId, body.SourceId ?? string.Empty, body.Query ?? string.Empty,
+            body.Status ?? string.Empty, body.ProjectCount, body.SubscriberCount,
+            body.Validated, body.Cached), null);
+    }
+
+    public async Task<PlatformApiResult<int>> AdjustQuerySubscribersAsync(
+        string queryId, int delta, CancellationToken cancellationToken)
+    {
+        var payload = JsonSerializer.Serialize(new { delta }, Json);
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post, $"/api/v1/queries/{Uri.EscapeDataString(queryId)}/subscribers");
+        request.Headers.Add("X-Api-Key", options.ApiKey);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+
+        using var response = await SendAsync(request, cancellationToken);
+        if (response is null)
+        {
+            return new PlatformApiResult<int>(false, 0, TelegramErrors.PlatformApiTransient());
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var failure = MapFailure(response);
+            return new PlatformApiResult<int>(false, 0, failure.Error, failure.NotFound);
+        }
+
+        var body = await response.Content.ReadFromJsonAsync<SubscriberCountResponse>(Json, cancellationToken);
+        return body?.SubscriberCount is { } count
+            ? new PlatformApiResult<int>(true, count, null)
+            : new PlatformApiResult<int>(false, 0, TelegramErrors.PlatformApiTransient());
+    }
+
+    /// <summary>
+    /// Query-aware failure mapping: API-016 (422, the source rejected the query) gets its own
+    /// error so the UX can say "the site refused this search" instead of "bad request".
+    /// </summary>
+    private static (DomainError? Error, bool NotFound) MapQueryFailure(HttpResponseMessage response)
+    {
+        if ((int)response.StatusCode == 422)
+        {
+            return (TelegramErrors.QueryRejected(), false);
+        }
+
+        return MapFailure(response);
+    }
+
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
     private async Task<HttpResponseMessage?> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -259,5 +336,22 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     {
         public string? Ar { get; set; }
         public string? En { get; set; }
+    }
+
+    private sealed class QueryRegistrationResponse
+    {
+        public string? QueryId { get; set; }
+        public string? SourceId { get; set; }
+        public string? Query { get; set; }
+        public string? Status { get; set; }
+        public int ProjectCount { get; set; }
+        public int SubscriberCount { get; set; }
+        public bool Validated { get; set; }
+        public bool Cached { get; set; }
+    }
+
+    private sealed class SubscriberCountResponse
+    {
+        public int SubscriberCount { get; set; }
     }
 }

@@ -9,6 +9,7 @@ public enum TelegramBotCommand
     Pause,
     Resume,
     Stop,
+    Filter,
     Help,
     Unknown,
 }
@@ -42,6 +43,7 @@ public static class TelegramBotCommands
         new(TelegramBotCommand.Pause, "pause"),
         new(TelegramBotCommand.Resume, "resume"),
         new(TelegramBotCommand.Stop, "stop"),
+        new(TelegramBotCommand.Filter, "filter"),
         new(TelegramBotCommand.Help, "help"),
     ];
 

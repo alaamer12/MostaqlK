@@ -7,7 +7,8 @@ namespace MostaqlK.Telegram.Infrastructure.Persistence;
 
 /// <summary>
 /// ISchemaModule for the bot's own store (<c>telegram.sv1.db</c>, ModuleId
-/// <c>telegram.bot</c>, v1): subscribers + prefs, cached project facts, the strictly-3NF
+/// <c>telegram.bot</c>, v2): subscribers + prefs + pending input, saved-search links,
+/// cached project facts, the strictly-3NF
 /// delivery ledger, and feed cursors. Dumb-store laws: INTEGER 0/1 CHECKs, TEXT UTC ISO-8601,
 /// zero datetime('now'), FK cascades, WAL via DbWriteContext write policies.
 /// </summary>
@@ -97,6 +98,27 @@ public sealed class TelegramBotSchemaModule : ISchemaModule
         );
         """;
 
+    private const string MigrationV2Sql = """
+        -- Single-shot pending input (saved-search capture): NULL or 'query'. No CHECK —
+        -- SubscriberStateCodec is the single origin that validates stored values.
+        ALTER TABLE telegram_subscribers ADD COLUMN pending_input TEXT NULL;
+
+        -- Subscriber↔saved-search links. query_id is the admin api_saved_queries wire id;
+        -- query_text is the canonical form shown back to the user for recognition.
+        CREATE TABLE IF NOT EXISTS telegram_subscriber_queries (
+            chat_id       INTEGER NOT NULL,
+            query_id      TEXT NOT NULL,
+            source_id     TEXT NOT NULL,
+            query_text    TEXT NOT NULL,
+            created_at_utc TEXT NOT NULL,
+            PRIMARY KEY (chat_id, query_id),
+            FOREIGN KEY (chat_id) REFERENCES telegram_subscribers(chat_id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_subscriber_queries_query
+            ON telegram_subscriber_queries (query_id, chat_id);
+        """;
+
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
         new SchemaMigration(
@@ -104,11 +126,16 @@ public sealed class TelegramBotSchemaModule : ISchemaModule
             NonEmptyString.From(PlainString.From("telegram_bot_v1_init")),
             NonEmptyString.From(PlainString.From(MigrationV1Sql)),
             EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV1Sql))),
+        new SchemaMigration(
+            PositiveInt.From(PlainInt.From(2)),
+            NonEmptyString.From(PlainString.From("telegram_bot_saved_queries")),
+            NonEmptyString.From(PlainString.From(MigrationV2Sql)),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV2Sql))),
     ]);
 
     public SchemaModuleId ModuleId => BotModuleId;
 
-    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(1));
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(2));
 
     public IReadOnlyList<SchemaModuleId> DependsOn { get; } = [];
 

@@ -20,7 +20,8 @@ public sealed class CorePolicyTests
         IReadOnlySet<string>? categories = null,
         OnboardingStep step = OnboardingStep.Complete) =>
         new(Chat(), "Test", LanguageTag.English, state, step,
-            sources ?? new HashSet<SourceId>(), categories ?? new HashSet<string>(StringComparer.Ordinal), 1);
+            sources ?? new HashSet<SourceId>(), categories ?? new HashSet<string>(StringComparer.Ordinal),
+            PendingInputKind.None, 1);
 
     private static CachedProject Project(
         string source = "mostaql",

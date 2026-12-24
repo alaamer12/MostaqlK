@@ -82,7 +82,7 @@ try {
 
     # ---------- provision Platform API consumer ----------
     Write-Host "==> Provisioning Platform API consumer" -ForegroundColor Cyan
-    $provOut = & dotnet $adminDll --api-provision tg-e2e "Telegram E2E" "projects:read,sources:read" 2>&1 | Out-String
+    $provOut = & dotnet $adminDll --api-provision tg-e2e "Telegram E2E" "projects:read,sources:read,queries:write" 2>&1 | Out-String
     $apiKey = [regex]::Match($provOut, "mk_\S+").Value
     if ([string]::IsNullOrWhiteSpace($apiKey)) { throw "provisioning did not emit an mk_ key:`n$provOut" }
     Write-Host "    consumer tg-e2e provisioned" -ForegroundColor Green
@@ -111,6 +111,7 @@ try {
     Set-E2eEnv "MOSTAQLK_TG_API_KEY" $apiKey
     Set-E2eEnv "MOSTAQLK_TG_DATA_ROOT" $tgData
     Set-E2eEnv "MOSTAQLK_TG_POLL_INTERVAL_SECONDS" "5"
+    Set-E2eEnv "MOSTAQLK_FF_TELEGRAM_SAVED_QUERIES" "true"
     $tgDll = Join-Path $repoRoot "apps/telegram/bin/Debug/net10.0/MostaqlK.Telegram.dll"
     $tg = Start-Process dotnet -ArgumentList "`"$tgDll`"" -WorkingDirectory (Join-Path $repoRoot "apps/telegram") `
         -RedirectStandardOutput (Join-Path $logDir "telegram.out.log") -RedirectStandardError (Join-Path $logDir "telegram.err.log") `

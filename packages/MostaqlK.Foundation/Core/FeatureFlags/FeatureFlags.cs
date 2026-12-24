@@ -45,6 +45,10 @@ public static class FeatureFlags
     public static FeatureFlagKey TelegramWebhookMode { get; } =
         FeatureFlagKey.From(PlainString.From("telegram.webhook_mode"));
 
+    // owner: telegram · type: release · review-by: 2027-06-01
+    public static FeatureFlagKey TelegramSavedQueries { get; } =
+        FeatureFlagKey.From(PlainString.From("telegram.saved_queries"));
+
     /// <summary>
     /// Built-in flag defaults. Ops flags default enabled; release flags default disabled.
     /// </summary>
@@ -60,6 +64,7 @@ public static class FeatureFlags
             [TelegramNewSignups] = PlainBool.True,
             [TelegramDigestBatching] = PlainBool.False,
             [TelegramWebhookMode] = PlainBool.False,
+            [TelegramSavedQueries] = PlainBool.False,
         }.AsReadOnly();
 
     /// <summary>

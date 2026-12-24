@@ -19,6 +19,7 @@ public sealed class PersistenceTests : IAsyncLifetime
 
     private SqliteConnectionFactory _factory = null!;
     private SqliteSubscriberRepository _subscribers = null!;
+    private SqliteSubscriberQueryRepository _queries = null!;
     private SqliteBotStores _stores = null!;
 
     public ValueTask InitializeAsync()
@@ -27,6 +28,7 @@ public sealed class PersistenceTests : IAsyncLifetime
         // Force schema materialization.
         using var connection = _factory.CreateConnection();
         _subscribers = new SqliteSubscriberRepository(_factory);
+        _queries = new SqliteSubscriberQueryRepository(_factory, _subscribers);
         _stores = new SqliteBotStores(_factory);
         return ValueTask.CompletedTask;
     }
@@ -56,6 +58,7 @@ public sealed class PersistenceTests : IAsyncLifetime
         new(Chat(chatId), "Test User", LanguageTag.Arabic, SubscriberState.Active, OnboardingStep.Complete,
             new HashSet<SourceId> { Src("mostaql") },
             new HashSet<string>(StringComparer.Ordinal) { "design" },
+            PendingInputKind.None,
             1);
 
     private static CachedProject Project(string siteProjectId = "42", string source = "mostaql") =>
@@ -224,6 +227,65 @@ public sealed class PersistenceTests : IAsyncLifetime
         await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         var claimed = await PrepareClaimAsync();
         Assert.Contains("flutter", claimed.Project.Skills, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task SubscriberQueries_AddListCountRemove_RoundTrip()
+    {
+        var chat = Chat(21);
+        await _subscribers.SaveAsync(ActiveSubscriber(21), CancellationToken.None);
+        var query = new SavedQueryRef("q1", Src("mostaql"), "category=design&sort=latest");
+
+        Assert.True(await _queries.AddAsync(chat, query, CancellationToken.None));
+        // Re-add is idempotent — the (chat_id, query_id) PK absorbs the duplicate.
+        Assert.False(await _queries.AddAsync(chat, query, CancellationToken.None));
+
+        var listed = await _queries.ListAsync(chat, CancellationToken.None);
+        Assert.Single(listed);
+        Assert.Equal("q1", listed[0].QueryId);
+        Assert.Equal("category=design&sort=latest", listed[0].QueryText);
+        Assert.Equal(1, await _queries.CountAsync(chat, CancellationToken.None));
+
+        Assert.True(await _queries.RemoveAsync(chat, "q1", CancellationToken.None));
+        Assert.False(await _queries.RemoveAsync(chat, "q1", CancellationToken.None));
+        Assert.Empty(await _queries.ListAsync(chat, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SubscriberQueries_DistinctIds_AndActiveSubscribers()
+    {
+        var chatA = Chat(31);
+        var chatB = Chat(32);
+        var pausedChat = Chat(33);
+        await _subscribers.SaveAsync(ActiveSubscriber(31), CancellationToken.None);
+        await _subscribers.SaveAsync(ActiveSubscriber(32), CancellationToken.None);
+        await _subscribers.SaveAsync(
+            ActiveSubscriber(33) with { State = SubscriberState.Paused }, CancellationToken.None);
+
+        await _queries.AddAsync(chatA, new SavedQueryRef("q1", Src("mostaql"), "a=1"), CancellationToken.None);
+        await _queries.AddAsync(chatA, new SavedQueryRef("q2", Src("nafezly"), "b=2"), CancellationToken.None);
+        await _queries.AddAsync(chatB, new SavedQueryRef("q1", Src("mostaql"), "a=1"), CancellationToken.None);
+        await _queries.AddAsync(pausedChat, new SavedQueryRef("q1", Src("mostaql"), "a=1"), CancellationToken.None);
+
+        var distinct = await _queries.ListDistinctQueryIdsAsync(CancellationToken.None);
+        Assert.Equal(2, distinct.Count);
+        Assert.Contains("q1", distinct, StringComparer.Ordinal);
+        Assert.Contains("q2", distinct, StringComparer.Ordinal);
+
+        // Only ACTIVE subscribers holding q1 are match candidates — the paused one is excluded.
+        var holders = await _queries.ListSubscribersAsync("q1", CancellationToken.None);
+        Assert.Equal(2, holders.Count);
+        Assert.All(holders, h => Assert.Equal(SubscriberState.Active, h.State));
+    }
+
+    [Fact]
+    public async Task Subscriber_PendingInput_RoundTrips()
+    {
+        var pending = ActiveSubscriber(41) with { PendingInput = PendingInputKind.Query };
+        await _subscribers.SaveAsync(pending, CancellationToken.None);
+
+        var loaded = await _subscribers.GetAsync(Chat(41), CancellationToken.None);
+        Assert.Equal(PendingInputKind.Query, loaded!.PendingInput);
     }
 
     private async Task<DeliveryRow> PrepareClaimAsync()

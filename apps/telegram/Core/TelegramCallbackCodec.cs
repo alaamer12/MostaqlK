@@ -12,6 +12,7 @@ public enum BotCallbackKind
     Next,
     Confirm,
     Restart,
+    CancelQuery,
     Unknown,
 }
 
@@ -37,11 +38,13 @@ public static class TelegramCallbackCodec
     private const string NextWire = Prefix + "next";
     private const string ConfirmWire = Prefix + "ok";
     private const string RestartWire = Prefix + "restart";
+    private const string CancelQueryWire = Prefix + "cancelq";
 
     /// <summary>Prebuilt singleton payloads for the flag intents.</summary>
     public static readonly TelegramCallbackData Next = Build(NextWire);
     public static readonly TelegramCallbackData Confirm = Build(ConfirmWire);
     public static readonly TelegramCallbackData Restart = Build(RestartWire);
+    public static readonly TelegramCallbackData CancelQuery = Build(CancelQueryWire);
 
     public static TelegramCallbackData Language(LanguageTag languageTag) =>
         Build(LangPrefix + TelegramLanguages.WireValue(languageTag));
@@ -73,6 +76,11 @@ public static class TelegramCallbackCodec
         if (string.Equals(wire, RestartWire, StringComparison.Ordinal))
         {
             return new BotCallback(BotCallbackKind.Restart, string.Empty);
+        }
+
+        if (string.Equals(wire, CancelQueryWire, StringComparison.Ordinal))
+        {
+            return new BotCallback(BotCallbackKind.CancelQuery, string.Empty);
         }
 
         if (wire.StartsWith(LangPrefix, StringComparison.Ordinal))

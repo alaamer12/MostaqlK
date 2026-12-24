@@ -394,7 +394,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT display_name, language_tag, state, onboarding_step, row_version
+            SELECT display_name, language_tag, state, onboarding_step, row_version, pending_input
             FROM telegram_subscribers WHERE chat_id = $chatId;
             """;
         command.Parameters.AddWithValue("$chatId", chatId);
@@ -411,7 +411,10 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             SqliteSubscriberRepository.LanguageTagFromStorage(reader.GetString(1)),
             SubscriberStateCodec.ParseState(reader.GetString(2)),
             SubscriberStateCodec.ParseStep(reader.GetString(3)),
-            sources, categories, reader.GetInt64(4));
+            sources, categories,
+            SubscriberStateCodec.ParsePendingInput(
+                await reader.IsDBNullAsync(5, cancellationToken) ? null : reader.GetString(5)),
+            reader.GetInt64(4));
     }
 
     private static async Task<HashSet<string>> ReadCategorySetAsync(

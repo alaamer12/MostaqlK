@@ -6,6 +6,17 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 
 ### Added
 
+- `/filter` saved-search command behind `telegram.saved_queries` (dark by
+  default): sets `pending_input='query'`, the next plain-text message is
+  forwarded verbatim to `POST /api/v1/queries` (the admin owns all query
+  grammar — canonicalization, dedup, SSRF host guard, one rate-budgeted live
+  validation ping). On success the bot links `(chat_id, query_id)` in the new
+  `telegram_subscriber_queries` table (schema `telegram.sv2`) and calls
+  `POST /api/v1/queries/{id}/subscribers` `+1` only for genuinely new links —
+  re-saves never double-count, and a failed adjust rolls the local link back.
+  `tg:cancelq` cancels; any other command/callback consumes pending without
+  registering. Caps: 10 queries/subscriber. Query-attributed alerts are the
+  follow-up P2 phase — saved queries validate and store but do not alert yet.
 - `/environment` SSOT: `TelegramEnvironment` is now the single env seam — auto-loads
   `apps/telegram/.env` (process env wins), reads every `MOSTAQLK_TG_*` variable once,
   and validates eagerly at boot (missing `BOT_TOKEN`/`API_KEY` or a non-absolute

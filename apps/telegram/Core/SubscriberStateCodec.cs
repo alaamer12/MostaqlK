@@ -28,6 +28,13 @@ public static class SubscriberStateCodec
         _ => "sources",
     };
 
+    /// <summary>Canonical TEXT form written to the <c>pending_input</c> column; None → NULL.</summary>
+    public static string? ToStorage(PendingInputKind pending) => pending switch
+    {
+        PendingInputKind.Query => "query",
+        _ => null,
+    };
+
     /// <summary>Parses a stored <c>state</c> value; unknown → <see cref="SubscriberState.Onboarding"/>.</summary>
     public static SubscriberState ParseState(string value) => value switch
     {
@@ -44,6 +51,13 @@ public static class SubscriberStateCodec
         "confirm" => OnboardingStep.Confirm,
         "complete" => OnboardingStep.Complete,
         _ => OnboardingStep.Sources,
+    };
+
+    /// <summary>Parses a stored <c>pending_input</c> value; unknown/NULL → <see cref="PendingInputKind.None"/>.</summary>
+    public static PendingInputKind ParsePendingInput(string? value) => value switch
+    {
+        "query" => PendingInputKind.Query,
+        _ => PendingInputKind.None,
     };
 }
 

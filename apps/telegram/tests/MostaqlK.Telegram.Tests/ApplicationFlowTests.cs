@@ -24,6 +24,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     private SqliteConnectionFactory _factory = null!;
     private FakeTransport _transport = null!;
     private FakePlatformApi _api = null!;
+    private ISubscriberQueryRepository _subscriberQueries = null!;
     private BotCommandService _commands = null!;
     private FeedSyncService _sync = null!;
     private DeliveryWorkerService _worker = null!;
@@ -34,13 +35,20 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         using var connection = _factory.CreateConnection();
 
         var subscribers = new SqliteSubscriberRepository(_factory);
+        var subscriberQueries = new SqliteSubscriberQueryRepository(_factory, subscribers);
+        _subscriberQueries = subscriberQueries;
         var stores = new SqliteBotStores(_factory);
         _transport = new FakeTransport();
         _api = new FakePlatformApi();
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
 
-        var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
-        _commands = new BotCommandService(subscribers, _api, _transport, flags);
+        var flags = new FeatureFlagEvaluator(
+            FeatureSurface.TelegramBot,
+            runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
+            {
+                [FeatureFlags.TelegramSavedQueries] = PlainBool.True,
+            });
+        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
         _sync = new FeedSyncService(_api, stores, stores, stores, options);
         _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, flags);
         return ValueTask.CompletedTask;
@@ -121,7 +129,8 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         var stores = new SqliteBotStores(_factory);
         await subscribers.SaveAsync(
             new SubscriberSnapshot(chatId, "Bob", LanguageTag.English, SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal), 1),
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
+                PendingInputKind.None, 1),
             CancellationToken.None);
         await stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         await stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
@@ -182,6 +191,115 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             Assert.Equal(expectedNames, commands.Select(c => c.Name).ToArray(), StringComparer.Ordinal);
             Assert.All(commands, c => Assert.False(string.IsNullOrWhiteSpace(c.Description)));
         }
+    }
+
+    [Fact]
+    public async Task Filter_SetsPending_ThenText_RegistersQuery_AndConfirms()
+    {
+        var chatId = Chat(9001);
+
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(1, chatId, "Salem", "/filter", null, "/filter", null, MsgId(300)),
+            CancellationToken.None);
+        Assert.Contains(_transport.Sent, m => m.Text.Contains("category=development", StringComparison.Ordinal));
+
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(2, chatId, "Salem", null, null,
+                "https://mostaql.com/projects?category=development&sort=latest", null, MsgId(301)),
+            CancellationToken.None);
+
+        Assert.Equal(1, _api.RegisterCalls);
+        Assert.Equal(1, _api.AdjustCalls);
+        var links = await _subscriberQueries.ListAsync(chatId, CancellationToken.None);
+        Assert.Single(links);
+        Assert.Equal("q1", links[0].QueryId);
+        Assert.Equal("category=design", links[0].QueryText);
+        Assert.Contains(_transport.Sent, m => m.Text.Contains("✅", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Filter_InvalidRegistration_ReportsError_AndStoresNothing()
+    {
+        var chatId = Chat(9002);
+        // Success=false with a null error exercises the default → QueryInvalid copy branch.
+        _api.RegisterResult = new PlatformApiResult<SavedQueryRegistration>(false, null, null);
+
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(1, chatId, "Nour", "/filter", null, "/filter", null, MsgId(310)),
+            CancellationToken.None);
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(2, chatId, "Nour", null, null, "not a query", null, MsgId(311)),
+            CancellationToken.None);
+
+        Assert.Empty(await _subscriberQueries.ListAsync(chatId, CancellationToken.None));
+        Assert.Equal(0, _api.AdjustCalls);
+    }
+
+    [Fact]
+    public async Task Filter_CancelCallback_ClearsPending_WithoutCallingApi()
+    {
+        var chatId = Chat(9003);
+
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(1, chatId, "Omar", "/filter", null, "/filter", null, MsgId(320)),
+            CancellationToken.None);
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(2, chatId, "Omar", null, Cb("tg:cancelq"), null, null, MsgId(321)),
+            CancellationToken.None);
+
+        // Pending cleared: the next plain text is ordinary chat — never reaches the API.
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(3, chatId, "Omar", null, null, "category=design", null, MsgId(322)),
+            CancellationToken.None);
+
+        Assert.Equal(0, _api.RegisterCalls);
+        var snapshot = await GetSubscriberSnapshotAsync(chatId);
+        Assert.Equal(PendingInputKind.None, snapshot.PendingInput);
+    }
+
+    [Fact]
+    public async Task Filter_CommandConsumesPending()
+    {
+        var chatId = Chat(9004);
+
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(1, chatId, "Lina", "/filter", null, "/filter", null, MsgId(330)),
+            CancellationToken.None);
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(2, chatId, "Lina", "/help", null, null, null, MsgId(331)),
+            CancellationToken.None);
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(3, chatId, "Lina", null, null, "category=design", null, MsgId(332)),
+            CancellationToken.None);
+
+        Assert.Equal(0, _api.RegisterCalls);
+    }
+
+    [Fact]
+    public async Task Filter_ResaveSameQuery_DoesNotDoubleCountSubscribers()
+    {
+        var chatId = Chat(9005);
+
+        for (var i = 0; i < 2; i++)
+        {
+            await _commands.HandleUpdateAsync(
+                new TelegramUpdate(i * 2 + 1, chatId, "Hany", "/filter", null, "/filter", null, MsgId(340 + i * 2)),
+                CancellationToken.None);
+            await _commands.HandleUpdateAsync(
+                new TelegramUpdate(i * 2 + 2, chatId, "Hany", null, null, "category=design", null, MsgId(341 + i * 2)),
+                CancellationToken.None);
+        }
+
+        Assert.Equal(1, _api.AdjustCalls);
+        Assert.Single(await _subscriberQueries.ListAsync(chatId, CancellationToken.None));
+    }
+
+    private async Task<SubscriberSnapshot> GetSubscriberSnapshotAsync(TelegramChatId chatId)
+    {
+        // The command service persists through ISubscriberRepository — read it back
+        // through a fresh repository on the same factory to observe pending_input.
+        var repo = new SqliteSubscriberRepository(_factory);
+        return (await repo.GetAsync(chatId, CancellationToken.None))!;
     }
 
     private static CachedProject Project() =>
@@ -261,6 +379,25 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             CategoryFetches++;
             return Task.FromResult(new PlatformApiResult<CategoryList>(
                 true, new CategoryList([new CategoryDto("design", "تصميم", "Design")]), null));
+        }
+
+        public PlatformApiResult<SavedQueryRegistration>? RegisterResult { get; set; }
+        public int RegisterCalls { get; private set; }
+        public int AdjustCalls { get; private set; }
+
+        public Task<PlatformApiResult<SavedQueryRegistration>> RegisterQueryAsync(
+            string text, string? sourceId, string idempotencyKey, CancellationToken cancellationToken)
+        {
+            RegisterCalls++;
+            return Task.FromResult(RegisterResult ?? new PlatformApiResult<SavedQueryRegistration>(
+                true, new SavedQueryRegistration("q1", "mostaql", "category=design", "active", 3, 1, true, false), null));
+        }
+
+        public Task<PlatformApiResult<int>> AdjustQuerySubscribersAsync(
+            string queryId, int delta, CancellationToken cancellationToken)
+        {
+            AdjustCalls++;
+            return Task.FromResult(new PlatformApiResult<int>(true, 1, null));
         }
     }
 }

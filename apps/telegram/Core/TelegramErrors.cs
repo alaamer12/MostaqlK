@@ -22,6 +22,7 @@ public static class TelegramErrors
     public const string CodeStoreBusy = "TG-009";
     public const string CodeUnknownInput = "TG-010";
     public const string CodeTransportTransient = "TG-011";
+    public const string CodeQueryRejected = "TG-012";
 
     /// <summary>True when <paramref name="error"/> is the TG-003 blocked-bot outcome.</summary>
     public static bool IsBlocked(DomainError? error) =>
@@ -81,4 +82,8 @@ public static class TelegramErrors
     /// <summary>TG-011 — Telegram Bot API transport failure (timeout, network, non-API exception).</summary>
     public static DomainError TransportTransient() =>
         Make(CodeTransportTransient, "The Telegram Bot API is temporarily unavailable.", "Retry with backoff.");
+
+    /// <summary>TG-012 — Platform API 422: the source's own listing rejected the saved query.</summary>
+    public static DomainError QueryRejected() =>
+        Make(CodeQueryRejected, "The source rejected the saved query.", "Ask the user to fix the URL or parameters and retry.");
 }

@@ -34,6 +34,7 @@ internal static partial class TestDataLiteralGate
         ["apps/admin/tests/MostaqlK.Admin.Tests/LoginSecurityTests.cs"] = 4,
         ["apps/admin/tests/MostaqlK.E2E/AdminBrowserTests.cs"] = 2,
         ["apps/admin/tests/MostaqlK.E2E/LiveMostaqlTests.cs"] = 2,
+        ["apps/admin/tests/MostaqlK.E2E/TelegramBotLiveTests.cs"] = 1,
         ["apps/admin/tests/MostaqlK.Engine.Tests/TypingBrandsTests.cs"] = 8,
     };
 

@@ -29,6 +29,16 @@ public interface ITelegramCopyPack
     string LanguageName(LanguageTag languageTag);
     string SignupsPaused();
 
+    // --- Saved-search queries (/filter flow; the application service owns these sends) ---
+    string FilterPrompt(LanguageTag languageTag);
+    string CancelLabel(LanguageTag languageTag);
+    string QueryCancelled();
+    string QuerySaved(LanguageTag languageTag, string query, int projectCount);
+    string QueryRejected(LanguageTag languageTag);
+    string QueryInvalid(LanguageTag languageTag);
+    string QueryUnavailable(LanguageTag languageTag);
+    string QueryLimitReached(LanguageTag languageTag, int maxQueries);
+
     /// <summary>Localized description shown in the client's /-command menu for <paramref name="command"/>.</summary>
     string CommandDescription(TelegramBotCommand command);
 
@@ -88,12 +98,26 @@ public static class BuiltInTelegramCopyPacks
         public string Resumed() => "تم استئناف التنبيهات.";
         public string Stopped() => "تم إيقاف البوت. /start لإعادة التفعيل.";
         public string Help(LanguageTag languageTag) =>
-            "الأوامر:\n/start — بدء أو إعادة الإعداد\n/prefs — تعديل التفضيلات\n/pause — إيقاف مؤقت\n/resume — استئناف\n/lang — تغيير اللغة\n/stop — إيقاف\n/help — هذه الرسالة";
+            "الأوامر:\n/start — بدء أو إعادة الإعداد\n/prefs — تعديل التفضيلات\n/filter — حفظ بحث مخصص\n/pause — إيقاف مؤقت\n/resume — استئناف\n/lang — تغيير اللغة\n/stop — إيقاف\n/help — هذه الرسالة";
         public string UnknownCommand(LanguageTag languageTag) => "أمر غير معروف. /help لعرض الأوامر.";
         public string LanguagePicker(LanguageTag languageTag) => "اختر اللغة / Choose language:";
         public string LanguageSet(LanguageTag languageTag) => "تم تغيير اللغة.";
         public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
         public string SignupsPaused() => "التسجيلات الجديدة متوقفة مؤقتاً. حاول مرة أخرى لاحقاً.";
+        public string FilterPrompt(LanguageTag languageTag) =>
+            "ألصق رابط صفحة المشاريع أو معاملات البحث (مثال: category=development&amp;sort=latest) وسأتحقق منها ثم أفعّل التنبيهات المطابقة.";
+        public string CancelLabel(LanguageTag languageTag) => "إلغاء";
+        public string QueryCancelled() => "تم إلغاء إدخال البحث.";
+        public string QuerySaved(LanguageTag languageTag, string query, int projectCount) =>
+            $"✅ تم حفظ البحث بنجاح. وجدته يطابق {projectCount} مشروعاً حالياً — ستصلك تنبيهات المشاريع الجديدة المطابقة له.";
+        public string QueryRejected(LanguageTag languageTag) =>
+            "تعذّر على المنصة تنفيذ هذا البحث. تأكد من صحة الرابط أو المعاملات وحاول مرة أخرى.";
+        public string QueryInvalid(LanguageTag languageTag) =>
+            "صيغة البحث غير صالحة. ألصق رابط صفحة المشاريع كاملاً أو معاملات الاستعلام مباشرة.";
+        public string QueryUnavailable(LanguageTag languageTag) =>
+            "الخدمة غير متاحة مؤقتاً. حاول مرة أخرى بعد قليل.";
+        public string QueryLimitReached(LanguageTag languageTag, int maxQueries) =>
+            $"بلغت الحد الأقصى ({maxQueries}) من عمليات البحث المحفوظة. احذف بعضها أولاً.";
         public string CommandDescription(TelegramBotCommand command) => command switch
         {
             TelegramBotCommand.Start => "بدء الإعداد أو إعادة ضبط التفضيلات",
@@ -102,6 +126,7 @@ public static class BuiltInTelegramCopyPacks
             TelegramBotCommand.Pause => "إيقاف التنبيهات مؤقتاً",
             TelegramBotCommand.Resume => "استئناف التنبيهات",
             TelegramBotCommand.Stop => "إلغاء الاشتراك",
+            TelegramBotCommand.Filter => "حفظ بحث مخصص من رابط أو معاملات",
             _ => "عرض الأوامر",
         };
 
@@ -135,12 +160,26 @@ public static class BuiltInTelegramCopyPacks
         public string Resumed() => "Alerts resumed.";
         public string Stopped() => "Bot stopped. /start to re-enable.";
         public string Help(LanguageTag languageTag) =>
-            "Commands:\n/start — start or reconfigure\n/prefs — edit preferences\n/pause — pause alerts\n/resume — resume\n/lang — change language\n/stop — stop\n/help — this message";
+            "Commands:\n/start — start or reconfigure\n/prefs — edit preferences\n/filter — save a custom search\n/pause — pause alerts\n/resume — resume\n/lang — change language\n/stop — stop\n/help — this message";
         public string UnknownCommand(LanguageTag languageTag) => "Unknown command. /help for the list.";
         public string LanguagePicker(LanguageTag languageTag) => "Choose language / اختر اللغة:";
         public string LanguageSet(LanguageTag languageTag) => "Language updated.";
         public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
         public string SignupsPaused() => "New sign-ups are paused right now. Please try again later.";
+        public string FilterPrompt(LanguageTag languageTag) =>
+            "Paste a projects-page URL or query parameters (e.g. category=development&amp;sort=latest) — I'll validate it, then alert you on matching projects.";
+        public string CancelLabel(LanguageTag languageTag) => "Cancel";
+        public string QueryCancelled() => "Query input cancelled.";
+        public string QuerySaved(LanguageTag languageTag, string query, int projectCount) =>
+            $"✅ Search saved. It currently matches {projectCount} projects — you'll be alerted on new matches.";
+        public string QueryRejected(LanguageTag languageTag) =>
+            "The platform couldn't run this search. Check the URL or parameters and try again.";
+        public string QueryInvalid(LanguageTag languageTag) =>
+            "That doesn't look like a valid search. Paste the full projects URL or raw query parameters.";
+        public string QueryUnavailable(LanguageTag languageTag) =>
+            "The service is temporarily unavailable. Please try again shortly.";
+        public string QueryLimitReached(LanguageTag languageTag, int maxQueries) =>
+            $"You've reached the saved-search limit ({maxQueries}). Remove some first.";
         public string CommandDescription(TelegramBotCommand command) => command switch
         {
             TelegramBotCommand.Start => "Start or reconfigure alerts",
@@ -149,6 +188,7 @@ public static class BuiltInTelegramCopyPacks
             TelegramBotCommand.Pause => "Pause alerts",
             TelegramBotCommand.Resume => "Resume alerts",
             TelegramBotCommand.Stop => "Unsubscribe",
+            TelegramBotCommand.Filter => "Save a custom search from a URL or params",
             _ => "Show commands",
         };
 

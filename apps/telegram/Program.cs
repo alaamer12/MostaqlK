@@ -27,6 +27,10 @@ builder.Services.AddSingleton<IFeatureFlagEvaluator>(
 // ---- persistence: telegram.sv1.db via the shared schema-module runner ----
 builder.Services.AddSingleton(_ => TelegramDatabase.CreateFactory(options.DataRoot));
 builder.Services.AddSingleton<ISubscriberRepository, SqliteSubscriberRepository>();
+builder.Services.AddSingleton<ISubscriberQueryRepository>(sp =>
+    new SqliteSubscriberQueryRepository(
+        sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>(),
+        sp.GetRequiredService<ISubscriberRepository>()));
 builder.Services.AddSingleton<ICachedProjectRepository>(sp =>
     new SqliteBotStores(sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>()));
 builder.Services.AddSingleton<IDeliveryLedgerRepository>(sp =>

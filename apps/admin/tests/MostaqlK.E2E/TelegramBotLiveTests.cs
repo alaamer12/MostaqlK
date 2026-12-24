@@ -183,6 +183,30 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
             await AssertSubscriberPersistedAsync(sourceIds.Length);
         }
 
+        // ---- saved search: /filter → paste a live projects URL → admin validates + stores ----
+        // The bot forwards the text verbatim; the admin canonicalizes, dedups, and runs ONE
+        // live listing ping through the source's own pipeline (rate-budgeted — can take a
+        // minute under the discovery permit). A 200 means api_saved_queries holds the row;
+        // the bot then links it locally. Query-attributed ALERTS are P2 — not asserted here.
+        await InjectAsync(new { type = "message", chatId = _chatId, text = "/filter", messageId = 900 });
+        await WaitForCallAsync("sendMessage",
+            c => c.GetProperty("text").GetString()!.Contains("category=development", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(60));
+        await InjectAsync(new
+        {
+            type = "message",
+            chatId = _chatId,
+            text = "https://mostaql.com/projects?category=development&sort=latest",
+            messageId = 901,
+        });
+        await WaitForCallAsync("sendMessage",
+            c => c.GetProperty("text").GetString()!.Contains("✅", StringComparison.Ordinal),
+            TimeSpan.FromMinutes(3));
+        if (!string.IsNullOrWhiteSpace(_dataRoot))
+        {
+            await AssertQueryLinkPersistedAsync();
+        }
+
         // ---- alert delivery: one 'sent' ledger row per subscribed source ----
         // Feed sync runs every few seconds; each newly-enriched matching project
         // enqueues a ledger row. Assert coverage of EVERY source, not just "an"
@@ -353,6 +377,53 @@ public sealed class TelegramBotLiveTests : IAsyncLifetime
                 Assert.Equal("active", reader.GetString(0));
                 Assert.Equal("complete", reader.GetString(1));
                 Assert.Equal(expectedSources, reader.GetInt64(2));
+                return;
+            }
+            catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
+            {
+                if (DateTime.UtcNow >= deadline)
+                {
+                    throw;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Polls telegram_subscriber_queries until the /filter link lands — proof the admin
+    /// accepted the pasted URL (canonicalize → dedup → live validation ping → 200) AND the
+    /// bot persisted its side of the link.
+    /// </summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "poll-retry on subscriber_queries until deadline, then rethrow")]
+    private async Task AssertQueryLinkPersistedAsync()
+    {
+        var dbPath = Path.Combine(_dataRoot!, "telegram.sv1.db");
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            try
+            {
+                await using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                    $"Data Source={dbPath};Mode=ReadOnly");
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT query_id, source_id FROM telegram_subscriber_queries
+                    WHERE chat_id = $chat;
+                    """;
+                command.Parameters.AddWithValue("$chat", _chatId);
+                var links = new List<(string QueryId, string SourceId)>();
+                await using var reader = await command.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    links.Add((reader.GetString(0), reader.GetString(1)));
+                }
+
+                Assert.True(links.Count >= 1,
+                    $"No telegram_subscriber_queries row for chat {_chatId} — the admin never accepted the saved query.");
+                Assert.All(links, l => Assert.Equal("mostaql", l.SourceId));
                 return;
             }
             catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
