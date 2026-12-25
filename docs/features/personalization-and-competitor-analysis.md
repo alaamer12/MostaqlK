@@ -616,8 +616,9 @@ engine — see D53.
    `ISourceDescriptor.ProfileCanon`, the figure is a filled-over-total count, and the page re-measures on
    the keystroke rather than on save.)*
 6. **R2.6** Incompleteness is stored as **a key plus the exact list of missing fields** — a *maturity*
-   indicator, never a quality verdict. *(Landed dev106: `user_profile.completeness_missing_json` now
-   holds the engine's own ordered key list, written on save.)*
+   indicator, never a quality verdict. *(Landed dev106 as `user_profile.completeness_missing_json`;
+   core v14/ADR-0020 normalized it into `user_profile_missing_fields(source_id, field_key)` rows —
+   same ordered list, now relational and cascade-cleaned.)*
 7. **R2.7** Migration required: `PRAGMA user_version` 5 → 6 (`SqliteConnectionFactory.cs:18` is
    `CurrentSchemaVersion = 5`; the v3 contract doc still says 4 and is stale).
 8. **R2.8 — every cookie crawl is stored as a snapshot; a failed crawl never replaces a good one.**

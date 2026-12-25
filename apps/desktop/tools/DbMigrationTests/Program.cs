@@ -46,6 +46,7 @@ internal static class Program
             TestFreshInstallLandsAtV2(Path.Combine(dir, "fresh.db"));
             TestFreshInstallHasExecutorColumn(Path.Combine(dir, "fresh2.db"));
             TestV5ToV6BacklogOutcomeUpgrade(Path.Combine(dir, "v5.db"));
+            TestV13ToV14ThreeNFNormalization(Path.Combine(dir, "v13.db"));
             TestV3ToV4ExecutorUpgrade(Path.Combine(dir, "v3.db"));
             TestCrossSourceCollision(Path.Combine(dir, "upgrade.db"));
             TestNafezlyBandCoexistence(Path.Combine(dir, "coexist.db"));
@@ -512,6 +513,18 @@ internal static class Program
                 ALTER TABLE user_profile DROP COLUMN headline;
                 ALTER TABLE user_profile DROP COLUMN bio;
                 DROP TABLE IF EXISTS saved_projects;
+                -- A real v5 database predates v14 too: the v8 competitor tables must be dropped
+                -- outright so replaying 0008 recreates their original (unnormalized) shapes,
+                -- projects regains is_unread, and the v14-only tables disappear.
+                DROP TABLE IF EXISTS user_profile_missing_fields;
+                DROP TABLE IF EXISTS project_read_state;
+                DROP TABLE IF EXISTS user_profile;
+                DROP TABLE IF EXISTS user_profile_tags;
+                DROP TABLE IF EXISTS profile_snapshots;
+                DROP TABLE IF EXISTS performers;
+                DROP TABLE IF EXISTS project_bidders;
+                DROP TABLE IF EXISTS user_bids;
+                ALTER TABLE projects ADD COLUMN is_unread INTEGER NOT NULL DEFAULT 1;
                 INSERT INTO discovery_backlog (source_id, project_id, retry_count)
                 VALUES ('mostaql', 7001, 2);
                 PRAGMA user_version = 5;
@@ -544,6 +557,296 @@ internal static class Program
         using (var connection = rerun.CreateConnection())
         {
             Check(GetUserVersion(connection) == CurrentSchemaVersion, "the v6 and v7 steps are idempotent on re-run");
+        }
+    }
+
+    /// <summary>
+    /// Builds a database sitting exactly at the v13 schema (pre-3NF): the v14 column set minus
+    /// the normalized tables, seeded with the exact shapes 0014 must transform — a read/unread
+    /// mix on <c>projects.is_unread</c>, duplicate <c>project_skills</c> rows, bidder
+    /// <c>display_name</c> values with no performers rows, <c>user_bids</c> carrying transitive
+    /// title/category, and <c>user_profile.completeness_missing_json</c> holding valid, invalid,
+    /// and NULL payloads.
+    /// </summary>
+    private static void BuildV13Database(string dbPath)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString());
+        connection.Open();
+
+        Exec(connection, V13SchemaSql);
+        Exec(connection, """
+            -- 10 projects: even ids read (is_unread = 0), odd ids unread (is_unread = 1).
+            INSERT INTO projects
+                (project_id, source_id, site_project_id, title, url, client_name, client_meta,
+                 publish_time_number, publish_time_text, proposal_count, proposal_count_text,
+                 description, budget, project_type, renewal_period, delivery_days, project_status,
+                 executor_name, owner_id, is_unread, enrichment_status, enrichment_error,
+                 enrichment_error_at, discovered_at, enriched_at)
+            VALUES
+                (201, 'mostaql', 201, 'read one',   'https://mostaql.com/project/201-x', 'Client A', NULL, 1, 'now', 3, '3', 'desc', '$100', 'fixed', NULL, 10, 'Open', 'Exec', 9001, 0, 'Enriched', NULL, NULL, '2026-10-01T10:00:00Z', '2026-10-01T11:00:00Z'),
+                (202, 'mostaql', 202, 'unread two', 'https://mostaql.com/project/202-x', 'Client B', NULL, 2, 'now', 5, '5', 'desc', '$200', 'fixed', NULL, 20, 'Open', 'Exec', 9002, 1, 'Pending',  NULL, NULL, '2026-10-02T10:00:00Z', NULL),
+                (203, 'mostaql', 203, 'read three',  'https://mostaql.com/project/203-x', 'Client C', NULL, 3, 'now', 7, '7', 'desc', '$300', 'fixed', NULL, 30, 'Open', 'Exec', 9003, 0, 'Enriched', NULL, NULL, '2026-10-03T10:00:00Z', '2026-10-03T11:00:00Z'),
+                (204, 'mostaql', 204, 'unread four', 'https://mostaql.com/project/204-x', 'Client D', NULL, 4, 'now', 9, '9', 'desc', '$400', 'fixed', NULL, 40, 'Open', 'Exec', 9004, 1, 'Pending',  NULL, NULL, '2026-10-04T10:00:00Z', NULL),
+                (205, 'mostaql', 205, 'read five',   'https://mostaql.com/project/205-x', 'Client E', NULL, 5, 'now', 11, '11', 'desc', '$500', 'fixed', NULL, 50, 'Open', 'Exec', 9005, 0, 'Enriched', NULL, NULL, '2026-10-05T10:00:00Z', '2026-10-05T11:00:00Z'),
+                (206, 'mostaql', 206, 'unread six',  'https://mostaql.com/project/206-x', 'Client F', NULL, 6, 'now', 13, '13', 'desc', '$600', 'fixed', NULL, 60, 'Open', 'Exec', 9006, 1, 'Pending',  NULL, NULL, '2026-10-06T10:00:00Z', NULL),
+                (207, 'mostaql', 207, 'read seven',  'https://mostaql.com/project/207-x', 'Client G', NULL, 7, 'now', 15, '15', 'desc', '$700', 'fixed', NULL, 70, 'Open', 'Exec', 9007, 0, 'Enriched', NULL, NULL, '2026-10-07T10:00:00Z', '2026-10-07T11:00:00Z'),
+                (208, 'mostaql', 208, 'unread eight', 'https://mostaql.com/project/208-x', 'Client H', NULL, 8, 'now', 17, '17', 'desc', '$800', 'fixed', NULL, 80, 'Open', 'Exec', 9008, 1, 'Pending',  NULL, NULL, '2026-10-08T10:00:00Z', NULL),
+                (209, 'mostaql', 209, 'read nine',   'https://mostaql.com/project/209-x', 'Client I', NULL, 9, 'now', 19, '19', 'desc', '$900', 'fixed', NULL, 90, 'Open', 'Exec', 9009, 0, 'Enriched', NULL, NULL, '2026-10-09T10:00:00Z', '2026-10-09T11:00:00Z'),
+                (210, 'mostaql', 210, 'unread ten',  'https://mostaql.com/project/210-x', 'Client J', NULL, 10, 'now', 21, '21', 'desc', '$1000', 'fixed', NULL, 100, 'Open', 'Exec', 9010, 1, 'Pending',  NULL, NULL, '2026-10-10T10:00:00Z', NULL);
+
+            -- Duplicate legacy skill rows collapse under the new (project_id, name) PK.
+            INSERT INTO project_skills (project_id, name, url) VALUES
+                (201, 'تصميم', NULL), (201, 'تصميم', NULL), (201, 'برمجة', 'https://example.invalid/s/1'),
+                (202, 'كتابة', NULL);
+
+            -- Bidder display_name exists only on project_bidders pre-v14; performers is empty,
+            -- so the migration must backfill performers before enforcing the new FK.
+            INSERT INTO project_bidders
+                (source_id, site_project_id, performer_key, display_name, bid_amount, bid_text,
+                 delivered_days, state, seen_at)
+            VALUES
+                ('mostaql', 201, 'perf-a', 'Alice', 100.0, 'proposal a', 10, 'submitted', '2026-10-02T00:00:00Z'),
+                ('mostaql', 201, 'perf-b', 'Bob',   200.0, 'proposal b', 20, 'submitted', '2026-10-02T01:00:00Z'),
+                ('mostaql', 203, 'perf-a', 'Alice', 300.0, 'proposal c', 30, 'awarded',   '2026-10-04T00:00:00Z');
+
+            -- user_bids carries transitive project_title/category pre-v14; one row references a
+            -- project that no longer exists (historical prune) — reads must tolerate the miss.
+            INSERT INTO user_bids
+                (source_id, site_project_id, my_bid_amount, agreed_deal_price, outcome,
+                 project_title, category, delivered_days, bid_created_at, awarded_at)
+            VALUES
+                ('mostaql', 201, 150.0, 150.0, 'won',     'read one',   'Development', 10, '2026-10-03T00:00:00Z', '2026-10-05T00:00:00Z'),
+                ('mostaql', 202, 250.0, NULL,  'pending', 'unread two', 'Design',      20, '2026-10-04T00:00:00Z', NULL),
+                ('mostaql', 999, 999.0, NULL,  'lost',    'pruned',      'Other',       30, '2026-09-01T00:00:00Z', NULL);
+
+            INSERT INTO user_profile
+                (source_id, username, display_name, headline, bio, target_band, availability,
+                 usual_speed_days, completeness_missing_json, updated_at)
+            VALUES
+                ('mostaql', 'dev-user', 'Dev', 'Headline', 'Bio', 'small', 'available', 5, '["bio","headline"]', '2026-10-01T00:00:00Z'),
+                ('nafezly', 'nf-user',  'NF',   NULL,        NULL,   NULL,    NULL,        NULL, 'not-json-at-all', '2026-10-01T00:00:00Z'),
+                ('demo',     'demo-user', 'Demo',  NULL,        NULL,   NULL,    NULL,        NULL, NULL,               '2026-10-01T00:00:00Z');
+            """);
+        Exec(connection, "PRAGMA user_version = 13;");
+    }
+
+    /// <summary>The v13 (pre-3NF) shape of every table 0014 touches, plus the FTS table
+    /// <c>CoreSchemaModule.OnAfterApply</c> rebuilds after the step runs.</summary>
+    private const string V13SchemaSql = """
+        CREATE TABLE IF NOT EXISTS projects (
+            project_id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            url TEXT NOT NULL,
+            client_name TEXT,
+            client_meta TEXT,
+            publish_time_number INTEGER,
+            publish_time_text TEXT,
+            proposal_count INTEGER,
+            proposal_count_text TEXT,
+            description TEXT,
+            budget TEXT,
+            project_type TEXT,
+            renewal_period TEXT,
+            delivery_days INTEGER,
+            project_status TEXT,
+            executor_name TEXT,
+            owner_id INTEGER,
+            is_unread INTEGER NOT NULL DEFAULT 1,
+            enrichment_status TEXT NOT NULL DEFAULT 'Pending',
+            enrichment_error TEXT,
+            enrichment_error_at TEXT,
+            discovered_at TEXT NOT NULL,
+            enriched_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_projects_source_site ON projects(source_id, site_project_id);
+
+        CREATE TABLE IF NOT EXISTS project_skills (
+            project_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            url TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects (project_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS assets (
+            asset_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL,
+            file_name TEXT NOT NULL,
+            url TEXT,
+            raw_url TEXT,
+            local_path TEXT,
+            size_bytes INTEGER,
+            extension TEXT,
+            requires_auth INTEGER NOT NULL DEFAULT 0,
+            size_text TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects (project_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS performers (
+            source_id TEXT NOT NULL,
+            performer_key TEXT NOT NULL,
+            display_name TEXT,
+            profile_url TEXT,
+            avatar_url TEXT,
+            rating REAL,
+            completed_projects_count INTEGER,
+            completion_rate REAL,
+            live_presence TEXT,
+            last_seen_at TEXT,
+            fields_json TEXT,
+            PRIMARY KEY (source_id, performer_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_bidders (
+            source_id TEXT NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            performer_key TEXT NOT NULL,
+            display_name TEXT,
+            bid_amount REAL,
+            bid_text TEXT,
+            delivered_days INTEGER,
+            state TEXT,
+            seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (source_id, site_project_id, performer_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS user_bids (
+            source_id TEXT NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            my_bid_amount REAL,
+            agreed_deal_price REAL,
+            outcome TEXT,
+            project_title TEXT,
+            category TEXT,
+            delivered_days INTEGER,
+            bid_created_at TEXT,
+            awarded_at TEXT,
+            PRIMARY KEY (source_id, site_project_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS user_profile (
+            source_id TEXT NOT NULL,
+            username TEXT,
+            display_name TEXT,
+            headline TEXT,
+            bio TEXT,
+            target_band TEXT,
+            availability TEXT,
+            usual_speed_days INTEGER,
+            completeness_missing_json TEXT,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (source_id)
+        );
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS projects_fts USING fts5(
+            project_id UNINDEXED,
+            title,
+            description,
+            skills,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+        """;
+
+    private static void TestV13ToV14ThreeNFNormalization(string dbPath)
+    {
+        Console.WriteLine("== v13 -> v14 3NF normalization upgrade ==");
+        File.Delete(dbPath);
+        BuildV13Database(dbPath);
+
+        var upgraded = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
+        using (var connection = upgraded.CreateConnection())
+        {
+            Check(GetUserVersion(connection) == CurrentSchemaVersion, "v13 database upgraded to the current version");
+
+            var projectColumns = ReadColumnNames(connection, "projects");
+            Check(!projectColumns.Contains("is_unread"), "projects no longer carries is_unread");
+            Check(projectColumns.Count == 24, $"projects holds the 24-column v14 shape (got {projectColumns.Count})");
+            Check(ReadColumnNames(connection, "project_bidders").Contains("performer_key")
+                    && !ReadColumnNames(connection, "project_bidders").Contains("display_name"),
+                "project_bidders dropped display_name");
+            var bidColumns = ReadColumnNames(connection, "user_bids");
+            Check(!bidColumns.Contains("project_title") && !bidColumns.Contains("category"),
+                "user_bids dropped project_title/category");
+            var profileColumns = ReadColumnNames(connection, "user_profile");
+            Check(!profileColumns.Contains("completeness_missing_json"),
+                "user_profile dropped completeness_missing_json");
+
+            // Read-state backfill: exactly the 5 is_unread = 0 projects gained a row.
+            Check(SingleScalar(connection, "SELECT COUNT(*) FROM project_read_state;") == 5,
+                "project_read_state backfilled exactly the read projects");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM project_read_state WHERE source_id = 'mostaql' AND site_project_id = 201 AND read_at_utc = '2026-10-01T11:00:00Z';") == 1,
+                "read_at_utc prefers enriched_at over discovered_at");
+            Check(SingleScalar(connection, """
+                    SELECT COUNT(*) FROM projects p
+                    LEFT JOIN project_read_state prs
+                      ON prs.source_id = p.source_id AND prs.site_project_id = p.site_project_id
+                    WHERE prs.site_project_id IS NULL;
+                    """) == 5,
+                "five projects remain unread (no read-state row)");
+
+            // project_skills: PK dedupes the doubled (201, 'تصميم') row.
+            Check(SingleScalar(connection, "SELECT COUNT(*) FROM project_skills;") == 3,
+                "duplicate project_skills rows collapsed under the new PK");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM pragma_table_info('project_skills') WHERE pk > 0;") == 2,
+                "project_skills PRIMARY KEY is (project_id, name)");
+
+            // performers backfilled from bidder display_name before the FK was enforced.
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM performers WHERE source_id = 'mostaql' AND performer_key = 'perf-a' AND display_name = 'Alice';") == 1,
+                "performers backfilled display_name from project_bidders");
+            Check(SingleScalar(connection, "SELECT COUNT(*) FROM project_bidders;") == 3,
+                "all bidder rows preserved");
+
+            // user_bids rebuilt without the transitive columns; every row survived.
+            Check(SingleScalar(connection, "SELECT COUNT(*) FROM user_bids;") == 3,
+                "all user_bids rows preserved");
+
+            // completeness_missing_json exploded; invalid JSON and NULL produced zero rows, no crash.
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM user_profile_missing_fields WHERE source_id = 'mostaql' AND field_key IN ('bio','headline');") == 2,
+                "valid JSON array exploded into missing-field rows");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM user_profile_missing_fields WHERE source_id IN ('nafezly','demo');") == 0,
+                "invalid JSON and NULL produced no missing-field rows");
+
+            // New indexes + recreated contract/url triggers.
+            var projectIndexes = ReadIndexNames(connection, "projects");
+            Check(projectIndexes.Contains("ix_projects_source_id_project_id"),
+                "ix_projects_source_id_project_id exists");
+            Check(ReadIndexNames(connection, "project_skills").Contains("ix_project_skills_project_id"),
+                "ix_project_skills_project_id exists");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_enriched_contract_ins','trg_projects_enriched_contract_upd','trg_projects_url_shape_ins','trg_projects_url_shape_upd');") == 4,
+                "all four projects triggers recreated after the rebuild");
+
+            // The runner's contract: FK enforcement restored and zero violations after rebuilds.
+            Check(SingleScalar(connection, "PRAGMA foreign_keys;") == 1,
+                "PRAGMA foreign_keys restored to ON after the migration");
+            Check(SingleScalar(connection, "SELECT COUNT(*) FROM pragma_foreign_key_check;") == 0,
+                "PRAGMA foreign_key_check reports zero violations");
+        }
+
+        // Fresh-install parity: the bootstrap must land the identical v14 shape.
+        var freshPath = dbPath + ".fresh";
+        File.Delete(freshPath);
+        var fresh = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(freshPath)));
+        using (var freshConnection = fresh.CreateConnection())
+        {
+            foreach (var table in new[]
+                     {
+                         "projects", "project_read_state", "project_skills", "project_bidders",
+                         "user_bids", "user_profile", "user_profile_missing_fields",
+                     })
+            {
+                using var upgradedConnection = upgraded.CreateConnection();
+                var upgradedCols = ReadColumnNames(upgradedConnection, table);
+                var freshCols = ReadColumnNames(freshConnection, table);
+                Check(upgradedCols.SetEquals(freshCols),
+                    $"fresh install matches upgraded schema for {table}");
+            }
         }
     }
 

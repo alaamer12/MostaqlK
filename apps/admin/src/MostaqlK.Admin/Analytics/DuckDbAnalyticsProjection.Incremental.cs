@@ -259,6 +259,7 @@ public sealed partial class DuckDbAnalyticsProjection
                    NULL, COALESCE(p.enriched_at, p.discovered_at), NULL, p.project_id,
                    CASE WHEN EXISTS (SELECT 1 FROM project_snapshots s WHERE s.project_id = p.project_id) THEN 1 ELSE 0 END
             FROM projects p
+            {ReadStateJoin}
             WHERE p.project_id IN ({string.Join(',', placeholders)})
             ORDER BY p.project_id;
             """;
@@ -302,6 +303,7 @@ public sealed partial class DuckDbAnalyticsProjection
                    s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status
             FROM project_snapshots s
             JOIN projects p ON p.project_id = s.project_id
+            {ReadStateJoin}
             WHERE s.snapshot_id IN ({string.Join(',', placeholders)})
             ORDER BY s.snapshot_id;
             """;

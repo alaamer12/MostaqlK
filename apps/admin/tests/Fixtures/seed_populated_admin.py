@@ -42,9 +42,12 @@ COLUMNS = {
         "project_id", "source_id", "site_project_id", "title", "url", "client_name",
         "publish_time_number", "publish_time_text", "proposal_count",
         "proposal_count_text", "description", "budget", "delivery_days",
-        "project_status", "owner_id", "is_unread", "enrichment_status",
+        "project_status", "owner_id", "enrichment_status",
         "discovered_at", "enriched_at",
     ],
+    # core v14: personal read state and 1NF missing-field rows live outside
+    # projects / user_profile.
+    "project_read_state": ["source_id", "site_project_id", "read_at_utc"],
     "projects_fts": ["project_id", "title", "description", "skills"],
     "project_skills": ["project_id", "name", "url"],
     "assets": [
@@ -70,9 +73,10 @@ COLUMNS = {
         "attempt_count", "created_at_utc", "completed_at_utc",
     ],
     "user_profile": [
-        "source_id", "username", "target_band", "availability", "usual_speed_days",
-        "completeness_missing_json", "updated_at",
+        "source_id", "username", "display_name", "headline", "bio",
+        "target_band", "availability", "usual_speed_days", "updated_at",
     ],
+    "user_profile_missing_fields": ["source_id", "field_key"],
     "user_profile_tags": ["source_id", "kind", "slug", "name"],
     "profile_snapshots": [
         "source_id", "crawled_at", "ok", "fields_json", "error_kind", "http_status",
@@ -84,7 +88,7 @@ COLUMNS = {
         "last_seen_at", "fields_json",
     ],
     "project_bidders": [
-        "source_id", "site_project_id", "performer_key", "display_name", "bid_amount",
+        "source_id", "site_project_id", "performer_key", "bid_amount",
         "bid_text", "delivered_days", "state", "seen_at",
     ],
     "project_bids": [
@@ -93,7 +97,7 @@ COLUMNS = {
     ],
     "user_bids": [
         "source_id", "site_project_id", "my_bid_amount", "agreed_deal_price", "outcome",
-        "project_title", "category", "delivered_days", "bid_created_at", "awarded_at",
+        "delivered_days", "bid_created_at", "awarded_at",
     ],
     "telemetry_events": [
         "source_id", "event_type", "occurred_at", "severity", "payload_json",
@@ -171,6 +175,10 @@ def clear_synthetic(connection: sqlite3.Connection) -> None:
     connection.execute(
         "DELETE FROM discovery_backlog WHERE source_id = ? AND project_id IN (SELECT project_id FROM projects WHERE source_id = ? AND site_project_id BETWEEN ? AND ?);",
         (SOURCE, SOURCE, FIRST_SITE_ID, max_site_id),
+    )
+    connection.execute(
+        "DELETE FROM project_read_state WHERE source_id = ? AND site_project_id BETWEEN ? AND ?;",
+        (SOURCE, FIRST_SITE_ID, max_site_id),
     )
     connection.execute(
         "DELETE FROM projects WHERE source_id = ? AND site_project_id BETWEEN ? AND ?;",
@@ -305,12 +313,21 @@ def seed(database: Path, clear_only: bool = False) -> None:
                     (3, 7, 14, 21, 30)[index % 5],
                     status,
                     owner_id,
-                    index % 2,
                     "Enriched",
                     utc(discovered),
                     utc(enriched),
                 )],
             )
+
+            # core v14: even indices were is_unread = 0 (read) under v13 — carry that
+            # forward as project_read_state rows.
+            if index % 2 == 0:
+                insert(
+                    connection,
+                    "project_read_state",
+                    [(SOURCE, site_id, utc(enriched))],
+                    or_ignore=True,
+                )
 
             pair = skill_pairs[index % len(skill_pairs)]
             project_skills = list(pair)
@@ -493,21 +510,32 @@ def seed(database: Path, clear_only: bool = False) -> None:
             [(
                 SOURCE,
                 "mostaql_dev_user",
+                "Mostaql Dev",
+                "Full-Stack Developer",
+                "Building automation tooling.",
                 "500-1500",
                 "available",
                 7,
-                "[]",
                 utc(now),
             )],
             on_conflict="""
                 ON CONFLICT(source_id) DO UPDATE SET
                     username = excluded.username,
+                    display_name = excluded.display_name,
+                    headline = excluded.headline,
+                    bio = excluded.bio,
                     target_band = excluded.target_band,
                     availability = excluded.availability,
                     usual_speed_days = excluded.usual_speed_days,
-                    completeness_missing_json = excluded.completeness_missing_json,
                     updated_at = excluded.updated_at;
             """,
+        )
+        connection.execute("DELETE FROM user_profile_missing_fields WHERE source_id = ?;", (SOURCE,))
+        insert(
+            connection,
+            "user_profile_missing_fields",
+            [(SOURCE, "availability_note"), (SOURCE, "portfolio_link")],
+            or_ignore=True,
         )
         for kind, slug, name in (
             ("skill", "ai-llm-rag", "AI / LLM & RAG"),
@@ -594,7 +622,6 @@ def seed(database: Path, clear_only: bool = False) -> None:
                         SOURCE,
                         site_id,
                         perf_key,
-                        f"Synthetic Performer {perf_num}",
                         amount,
                         f"Proposal {b_idx + 1} for project {site_id}.",
                         days,
@@ -637,8 +664,6 @@ def seed(database: Path, clear_only: bool = False) -> None:
                     my_bid,
                     my_bid if outcome == "won" else None,
                     outcome,
-                    f"Fixture project {i + 1:02d}",
-                    "Development",
                     7 + i,
                     utc(now - timedelta(days=i + 1)),
                     utc(now - timedelta(days=i)) if outcome == "won" else None,

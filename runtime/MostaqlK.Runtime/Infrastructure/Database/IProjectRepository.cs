@@ -97,15 +97,16 @@ public interface IProjectRepository
     public Task<Result<(NonNegativeInt Tracked, NonNegativeInt Unread)>> CountTrackedAsync(SourceId source, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Persists <c>is_unread = 0</c> for a single project. Called when a card is opened/selected
-    /// so the read state survives past the next <c>LoadAsync</c>/pipeline-triggered reload instead
-    /// of only living on the transient <c>ProjectCardViewModel</c> instance.
+    /// Persists read state for a single project (a <c>project_read_state</c> row since core v14).
+    /// Called when a card is opened/selected so the read state survives past the next
+    /// <c>LoadAsync</c>/pipeline-triggered reload instead of only living on the transient
+    /// <c>ProjectCardViewModel</c> instance.
     /// </summary>
     public Task<Result<PlainBool>> MarkAsReadAsync(SourceProjectId projectId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Persists <c>is_unread = 0</c> for every project of one source. Backs the feed footer's
-    /// "تحديد الكل كمقروء" action — without this, the DB's `SUM(is_unread)` used by
+    /// Persists read state for every project of one source. Backs the feed footer's
+    /// "تحديد الكل كمقروء" action — without this, the unread count used by
     /// <see cref="CountTrackedAsync"/> would resurrect the old unread rows on the very next
     /// reload (e.g. triggered by a newly discovered project), making the badge jump back up.
     /// </summary>
@@ -139,7 +140,7 @@ public interface IProjectRepository
     /// </summary>
     public Task<Result<PlainBool>> ResetEnrichmentToPendingAsync(SourceProjectId projectId, CancellationToken cancellationToken = default);
 
-    /// <summary>Sets <c>is_unread = 1</c> for one project (swipe "mark unread" action).</summary>
+    /// <summary>Marks one project unread by removing its <c>project_read_state</c> row (swipe "mark unread" action).</summary>
     public Task<Result<PlainBool>> MarkAsUnreadAsync(SourceProjectId projectId, CancellationToken cancellationToken = default);
 
     /// <summary>

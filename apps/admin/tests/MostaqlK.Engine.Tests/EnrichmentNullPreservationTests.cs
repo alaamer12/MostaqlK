@@ -115,10 +115,10 @@ public sealed class EnrichmentNullPreservationTests
                     INSERT INTO projects
                         (project_id, source_id, site_project_id, title, url, client_name,
                          publish_time_number, publish_time_text, proposal_count, proposal_count_text,
-                         description, is_unread, enrichment_status, discovered_at, enriched_at)
+                         description, enrichment_status, discovered_at, enriched_at)
                     VALUES
                         (99001, 'mostaql', 2999, 'bypass', '{{UrlFixtureGenerator.MostaqlCanonicalProjectUrl(2999, "x")}}', 'Client',
-                         1, 'now', 0, '', 'd', 0, 'Enriched', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                         1, 'now', 0, '', 'd', 'Enriched', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
                     """;
                 var ex = await Assert.ThrowsAsync<SqliteException>(() => insert.ExecuteNonQueryAsync());
                 Assert.Contains("detail contract", ex.Message);

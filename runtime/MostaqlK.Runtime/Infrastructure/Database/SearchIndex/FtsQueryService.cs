@@ -58,15 +58,16 @@ public sealed class FtsQueryService
             }
 
             using var connection = _connectionFactory.CreateConnection();
-            const string sql = """
+            var sql = $"""
                 SELECT p.project_id, p.source_id, p.title, p.url, p.client_name, p.client_meta,
                        p.publish_time_number, p.publish_time_text,
                        p.proposal_count, p.proposal_count_text,
-                       p.is_unread, p.enrichment_status, p.discovered_at, p.description, p.budget, p.delivery_days,
+                       {ProjectReadStateSql.IsUnreadColumn}, p.enrichment_status, p.discovered_at, p.description, p.budget, p.delivery_days,
                        p.project_status,
                        COALESCE((SELECT group_concat(name, ', ') FROM project_skills s WHERE s.project_id = p.project_id), '') AS skills_text
                 FROM projects_fts f
                 JOIN projects p ON p.project_id = f.project_id
+                {ProjectReadStateSql.Join}
                 WHERE f.projects_fts MATCH @query AND p.source_id = @source_id
                 ORDER BY rank
                 LIMIT @limit;
@@ -112,15 +113,16 @@ public sealed class FtsQueryService
             }
 
             using var connection = _connectionFactory.CreateConnection();
-            const string sql = """
+            var sql = $"""
                 SELECT p.project_id, p.source_id, p.title, p.url, p.client_name, p.client_meta,
                        p.publish_time_number, p.publish_time_text,
                        p.proposal_count, p.proposal_count_text,
-                       p.is_unread, p.enrichment_status, p.discovered_at, p.description, p.budget, p.delivery_days,
+                       {ProjectReadStateSql.IsUnreadColumn}, p.enrichment_status, p.discovered_at, p.description, p.budget, p.delivery_days,
                        p.project_status,
                        COALESCE((SELECT group_concat(name, ', ') FROM project_skills s WHERE s.project_id = p.project_id), '') AS skills_text
                 FROM projects_fts f
                 JOIN projects p ON p.project_id = f.project_id
+                {ProjectReadStateSql.Join}
                 WHERE f.projects_fts MATCH @query AND (@source_id IS NULL OR p.source_id = @source_id)
                 ORDER BY rank
                 LIMIT @limit OFFSET @offset;

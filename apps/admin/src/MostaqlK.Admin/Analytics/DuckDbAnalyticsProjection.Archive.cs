@@ -283,6 +283,7 @@ public sealed partial class DuckDbAnalyticsProjection
                            s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status
                     FROM project_snapshots s
                     JOIN projects p ON p.project_id = s.project_id
+                    {ReadStateJoin}
                     WHERE s.observed_at_utc >= $from AND s.observed_at_utc < $to
                       AND s.snapshot_id > $lastId
                     ORDER BY s.snapshot_id

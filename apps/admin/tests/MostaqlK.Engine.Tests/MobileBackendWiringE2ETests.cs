@@ -29,7 +29,7 @@ namespace MostaqlK.Engine.Tests;
 /// <summary>
 /// E2E-01..E2E-14 — headless service-boundary end-to-end suite (mobile-backend-wiring-plan
 /// §4.2, Ring R3). Every test drives the FINAL entrypoint function a mobile screen/button calls
-/// against the real managed collaborators a phone runs — real SQLite v13 (<see cref="TestDatabase"/>),
+/// against the real managed collaborators a phone runs — real SQLite v14 (<see cref="TestDatabase"/>),
 /// real <see cref="SourcePipelineFactory"/> + orchestrator + poll/worker loops, real
 /// <see cref="SourceFeedStore"/>, <see cref="FtsQueryService"/>, <see cref="NotificationGrouper"/>,
 /// <see cref="PlatformEnablement"/>, <see cref="CookieStoreProvider"/> and the real repositories —
@@ -80,10 +80,10 @@ public sealed class MobileBackendWiringE2ETests
     }
 
     // ------------------------------------------------------------------
-    // E2E-01 — v12 → v13 upgrade and fresh bootstrap produce identical schema
+    // E2E-01 — v13 → v14 upgrade and fresh bootstrap produce identical schema
     // ------------------------------------------------------------------
     [Fact]
-    public async Task SchemaV13_UpgradeFromV12_AndFreshBootstrap_MatchExactly()
+    public async Task SchemaV14_UpgradeFromV13_AndFreshBootstrap_MatchExactly()
     {
         // Fresh bootstrap path (what a new install gets).
         using var fresh = TestDatabase.Core();
@@ -93,49 +93,82 @@ public sealed class MobileBackendWiringE2ETests
             freshObjects = SchemaObjects(connection);
         }
 
-        // Upgrade path: take a v13 database, strip exactly what migration 0013 added
-        // (saved_projects table + the three user_profile identity columns), stamp user_version
-        // back to 12, then run the real EnsureSchema — the same call app boot makes.
-        using var upgraded = TestDatabase.Core();
-        await using (var connection = upgraded.Factory.CreateConnection())
+        // Upgrade path: replay migration scripts 0001..0013 on an empty database — the real
+        // historical chain — stamp user_version back to 13, then run the real EnsureSchema,
+        // the same call app boot makes, which applies 0014_core_3nf_normalization.
+        string upgradedPath = Path.Combine(
+            Path.GetTempPath(), $"mostaqlk-e2e-v13-{Guid.NewGuid():N}.db");
+        try
         {
-            await ExecAsyncOn(connection, "DROP TABLE saved_projects;");
-            await ExecAsyncOn(connection, "ALTER TABLE user_profile DROP COLUMN display_name;");
-            await ExecAsyncOn(connection, "ALTER TABLE user_profile DROP COLUMN headline;");
-            await ExecAsyncOn(connection, "ALTER TABLE user_profile DROP COLUMN bio;");
-            await ExecAsyncOn(connection, "PRAGMA user_version = 12;");
+            await BuildV13DatabaseAsync(upgradedPath);
+            var upgradedFactory = new SqliteConnectionFactory(
+                FilePathBrand.From(PlainString.From(upgradedPath)), ensureSchema: false);
+            HashSet<string> upgradedObjects;
+            long userVersion;
+            await using (var connection = upgradedFactory.CreateConnection())
+            {
+                SqliteConnectionFactory.EnsureSchema(connection, [new CoreSchemaModule()]);
+                upgradedObjects = SchemaObjects(connection);
+                using var versionCommand = connection.CreateCommand();
+                versionCommand.CommandText = "PRAGMA user_version;";
+                userVersion = (long)(versionCommand.ExecuteScalar() ?? 0L);
 
-            SqliteConnectionFactory.EnsureSchema(connection, [new CoreSchemaModule()]);
+                using var fkCommand = connection.CreateCommand();
+                fkCommand.CommandText = "PRAGMA foreign_key_check;";
+                using var reader = fkCommand.ExecuteReader();
+                Assert.False(reader.HasRows, "foreign_key_check reported violations after v13→v14 upgrade.");
+            }
+
+            Assert.Equal(SqliteConnectionFactory.CurrentSchemaVersion, userVersion);
+            Assert.True(freshObjects.SetEquals(upgradedObjects),
+                "Bootstrap and migrated schemas diverged. Only-in-bootstrap: " +
+                string.Join(", ", freshObjects.Except(upgradedObjects, StringComparer.Ordinal)) +
+                " | Only-in-upgrade: " + string.Join(", ", upgradedObjects.Except(freshObjects, StringComparer.Ordinal)));
+            Assert.Contains("table|project_read_state", freshObjects);
+            Assert.Contains("table|user_profile_missing_fields", freshObjects);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            foreach (var suffix in new[] { "", "-wal", "-shm", "-journal" })
+            {
+                var path = upgradedPath + suffix;
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Replays the numbered migration scripts through v13 on an empty database so the upgrade
+    /// path under test is the real historical chain, not a hand-trimmed bootstrap copy.
+    /// </summary>
+    private static async Task BuildV13DatabaseAsync(string dbPath)
+    {
+        if (File.Exists(dbPath))
+        {
+            File.Delete(dbPath);
         }
 
-        HashSet<string> upgradedObjects;
-        long userVersion;
-        await using (var connection = upgraded.Factory.CreateConnection())
-        {
-            upgradedObjects = SchemaObjects(connection);
-            using var versionCommand = connection.CreateCommand();
-            versionCommand.CommandText = "PRAGMA user_version;";
-            userVersion = (long)(versionCommand.ExecuteScalar() ?? 0L);
-
-            using var fkCommand = connection.CreateCommand();
-            fkCommand.CommandText = "PRAGMA foreign_key_check;";
-            using var reader = fkCommand.ExecuteReader();
-            Assert.False(reader.HasRows, "foreign_key_check reported violations after v12→v13 upgrade.");
-        }
-
-        Assert.Equal(13, userVersion);
-        Assert.True(freshObjects.SetEquals(upgradedObjects),
-            "Bootstrap and migrated schemas diverged. Only-in-bootstrap: " +
-            string.Join(", ", freshObjects.Except(upgradedObjects, StringComparer.Ordinal)) +
-            " | Only-in-upgrade: " + string.Join(", ", upgradedObjects.Except(freshObjects, StringComparer.Ordinal)));
-        Assert.Contains("table|saved_projects", freshObjects);
-        Assert.Contains("table|user_profile", freshObjects);
-
-        static async Task ExecAsyncOn(SqliteConnection connection, string sql)
+        var module = new CoreSchemaModule();
+        await using var connection = new SqliteConnection(
+            new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString());
+        await connection.OpenAsync().ConfigureAwait(false);
+        foreach (var step in module.Migrations
+                     .Where(m => m.Version.Value <= 13)
+                     .OrderBy(m => m.Version.Value))
         {
             using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            await command.ExecuteNonQueryAsync();
+            command.CommandText = step.Sql.Value;
+            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        using (var versionCommand = connection.CreateCommand())
+        {
+            versionCommand.CommandText = "PRAGMA user_version = 13;";
+            await versionCommand.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
     }
 
@@ -636,8 +669,9 @@ public sealed class MobileBackendWiringE2ETests
         await Polling.PollUntilAsync(
             () => h.Inner.FeedStore.Peek(mostaql)?.Counts.Unread.Value == 1,
             Generous, Tick);
-        Assert.Equal("0", await ScalarTextAsync(h.Db,
-            $"SELECT is_unread FROM projects WHERE source_id = '{mostaql}' AND site_project_id = {first.ProjectId.Primitive.Value};"));
+        // core v14: read state is a project_read_state row, not a projects column.
+        Assert.Equal("1", await ScalarTextAsync(h.Db,
+            $"SELECT COUNT(*) FROM project_read_state WHERE source_id = '{mostaql}' AND site_project_id = {first.ProjectId.Primitive.Value};"));
 
         // A brand-new store over the same DB (the "app restart" read model) sees the read state.
         var restarted = h.NewFeedStore();
@@ -647,15 +681,15 @@ public sealed class MobileBackendWiringE2ETests
             Generous, Tick);
         Assert.False(restarted.Peek(mostaql)!.Items.First(i => i.ProjectId == first.ProjectId).IsUnread.Value);
 
-        // Swipe "mark unread" restores is_unread = 1 end to end.
+        // Swipe "mark unread" deletes the read-state row end to end.
         h.Inner.FeedStore.ApplyOptimisticUnread(mostaql, first.ProjectId);
         Assert.True((await h.Inner.Projects.MarkAsUnreadAsync(identity)).IsOk.Value);
         await restarted.RefreshAsync(mostaql);
         await Polling.PollUntilAsync(
             () => restarted.Peek(mostaql)?.Counts.Unread.Value == 2,
             Generous, Tick);
-        Assert.Equal("1", await ScalarTextAsync(h.Db,
-            $"SELECT is_unread FROM projects WHERE source_id = '{mostaql}' AND site_project_id = {first.ProjectId.Primitive.Value};"));
+        Assert.Equal("0", await ScalarTextAsync(h.Db,
+            $"SELECT COUNT(*) FROM project_read_state WHERE source_id = '{mostaql}' AND site_project_id = {first.ProjectId.Primitive.Value};"));
 
         // Mark-all-read is source-scoped and total.
         Assert.True((await h.Inner.Projects.MarkAllAsReadAsync(mostaql)).IsOk.Value);

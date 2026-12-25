@@ -104,7 +104,15 @@ public class DataSyncTests
     {
         using var connection = OpenDb();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*), COALESCE(SUM(is_unread), 0) FROM projects;";
+        // core v14: unread = projects rows with no project_read_state row.
+        command.CommandText = """
+            SELECT COUNT(*),
+                   (SELECT COUNT(*) FROM projects p
+                    LEFT JOIN project_read_state prs
+                      ON prs.source_id = p.source_id AND prs.site_project_id = p.site_project_id
+                    WHERE prs.site_project_id IS NULL)
+            FROM projects;
+            """;
         using var reader = command.ExecuteReader();
         reader.Read();
         return (reader.GetInt32(0), reader.GetInt32(1));
@@ -245,7 +253,7 @@ public class DataSyncTests
         Assert.That(trackedText, Is.EqualTo($"{tracked} مشروع متتبَّع"),
             "Footer 'tracked' count should exactly match COUNT(*) FROM projects in the live DB.");
         Assert.That(unreadText, Is.EqualTo($"{unread} غير مقروء"),
-            "Footer 'unread' count should exactly match SUM(is_unread) FROM projects in the live DB.");
+            "Footer 'unread' count should exactly match projects without a project_read_state row in the live DB.");
     }
 
     [Test]

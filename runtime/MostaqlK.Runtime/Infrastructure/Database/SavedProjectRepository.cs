@@ -60,17 +60,18 @@ public sealed class SavedProjectRepository : ISavedProjectRepository
         try
         {
             using var connection = _connectionFactory.CreateConnection();
-            var sql = """
+            var sql = $"""
                 SELECT p.project_id, p.source_id, p.title, p.url, p.client_name, p.client_meta,
                        p.publish_time_number, p.publish_time_text,
                        p.proposal_count, p.proposal_count_text,
                        p.description, p.budget, p.delivery_days,
-                       p.is_unread, p.enrichment_status, p.discovered_at, p.project_status,
+                       {ProjectReadStateSql.IsUnreadColumn}, p.enrichment_status, p.discovered_at, p.project_status,
                        COALESCE((SELECT group_concat(name, ', ') FROM project_skills s WHERE s.project_id = p.project_id), '') AS skills_text,
                        p.enriched_at
                 FROM saved_projects sp
                 INNER JOIN projects p
                   ON p.source_id = sp.source_id AND p.site_project_id = sp.site_project_id
+                {ProjectReadStateSql.Join}
                 WHERE (@source_id IS NULL OR sp.source_id = @source_id)
                 ORDER BY sp.saved_at DESC;
                 """;

@@ -36,7 +36,11 @@ try {
   const archivePath = path.join(temporary, asset);
   await writeFile(archivePath, archive);
   if (process.platform === "win32") {
-    await exec("tar", ["-xf", archivePath, "-C", installDir]);
+    // Use the inbox bsdtar (System32) explicitly: it reads .zip archives, while
+    // a GNU tar earlier in PATH cannot. bsdtar treats drive-letter paths as
+    // local files, so no --force-local is needed (and it rejects the flag).
+    const systemTar = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+    await exec(systemTar, ["-xf", archivePath, "-C", installDir]);
   } else {
     await exec("unzip", ["-o", archivePath, "-d", installDir]);
   }

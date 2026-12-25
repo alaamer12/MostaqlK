@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Environment SSOT: `MauiProgram` now establishes the canonical `MOSTAQLK_ENV` mode at boot via `EnvironmentHostMode.Initialize` (Debug ⇒ dev, Release ⇒ production; `MOSTAQLK_ENV` wins where readable), so every dev/test hook (`MOSTAQLK_DIAG_*`, `MOSTAQLK_NO_WATCHDOG`, `MOSTAQLK_TEST_RADAR_FAULT`, cookie overrides) is dead in shipped builds even if the variable is set. ADR: `docs/decisions/environment-ssot.md`.
 
+### Changed (dev124)
+
+- Core SQLite schema v14 — 3NF normalization (`0014_core_3nf_normalization.sql`): per-user read state moved out of the shared `projects` entity into `project_read_state` (`is_unread` is now computed as the absence of a read-state row via `LEFT JOIN`), `project_skills` is keyed `(project_id, name)`, `project_bidders.display_name` and `user_bids.project_title`/`category` dropped in favour of `performers`/`projects` joins, `user_profile.completeness_missing_fields` replaces the `completeness_missing_json` blob, and `projects` gains `ix_projects_source_id_project_id`. `SchemaMigrationRunner` disables `PRAGMA foreign_keys` around rebuild steps and runs `PRAGMA foreign_key_check` before commit; existing `mostaqlk.sv13.db` files upgrade in place to `mostaqlk.sv14.db` with zero data loss.
+
 ### Fixed (dev124)
 
 - Repaired the catalog-driven `SettingsRow` path (the only settings UI): the `save` ActionButton's `CommandName` casing now matches `RowCommandOf`, the `session-cookie` editor expands/repaints and its pasted text reaches `SessionCookieInput` (paste-save works) with a new `اختيار ملف…` upload button bound to `UploadSessionCookieCommand`, dead `"عرض"` links on `ReadOnlyStat` rows are hidden unless a command exists, and the `archive` row navigates to the projects feed via a real `open-archive` command.

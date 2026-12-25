@@ -12,7 +12,7 @@
   - `INTEGER`: IDs, counts, booleans (`0`/`1` with `CHECK (col IN (0, 1))`)
   - `REAL`: calibrated scores / rates
   - `TEXT`: strings, enums with `CHECK`, and invariant UTC ISO-8601 `"O"` timestamps (`UtcInstant` / `CanonicalTimestamp`, never Unix epoch integers or localized dates)
-- **Write-Once Client Archive:** Watcher enrichment inserts projects via `INSERT OR IGNORE` (`projects`, `project_details`, `project_skills`, `assets`, `projects_fts`) inside one transaction before marking `InFlightTracker.MarkComplete`. Only `owners` rows update on repeat encounters (explicit upsert exception).
+- **Write-Once Client Archive:** Watcher enrichment inserts projects via `INSERT OR IGNORE` (`projects`, `project_skills`, `assets`, `projects_fts`) inside one transaction before marking `InFlightTracker.MarkComplete`. Only `owners` rows update on repeat encounters (explicit upsert exception).
 - **Parameterized Queries Only:** Dynamic `WHERE` clauses compile exclusively through `QueryCompiler`'s whitelisted field/operator registry.
 
 ---
@@ -29,7 +29,7 @@ Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
 | **`apps/telegram`** (`Headless` bot) | SQLite `telegram.sv{N}.db` (`TelegramBotSchemaModule`, `telegram.bot`) | `MOSTAQLK_TG_DATA_ROOT` channel-isolated root | **None** — consumes admin Platform API v1 over HTTP |
 | **`apps/web`** (`Astro SSR`) | PocketBase `pb_data/data.db` | Managed by PocketBase (`pb_migrations/` + `pb_hooks/`) | **None** |
 
-- **Schema-Version File Isolation (`sv{N}`):** Client DB filenames include `CoreSchemaCatalog.CurrentSchemaVersion` (`mostaqlk.sv{N}.db`), ensuring an older `main` binary can never open or corrupt a newer `canary` database (`DatabaseIsolationGate`).
+- **Schema-Version File Isolation (`sv{N}`):** Client DB filenames include `CoreSchemaModule.SchemaVersion` (`mostaqlk.sv{N}.db`; `sv14` since the core v14 3NF normalization), ensuring an older `main` binary can never open or corrupt a newer `canary` database (`DatabaseIsolationGate`). `SchemaVersionedDatabasePath.Resolve` MOVES the previous `sv{N-1}` file to `sv{N}` before migrating — rollback is a manual rename back, not a preserved copy.
 
 ---
 
@@ -38,7 +38,8 @@ Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
 1. **Modular Migrations (`ISchemaModule`):** `SchemaMigrationRunner` orders schema modules topologically (`CoreSchemaModule` in `runtime/`, plus `AdminIngestionSchemaModule`, `AdminAnalyticsSchemaModule`, and `AdminPlatformApiSchemaModule` (`admin.platform_api`) in `apps/admin`, and `TelegramBotSchemaModule` (`telegram.bot`) in `apps/telegram`), tracks checksums in `schema_module_migrations`, and verifies `PRAGMA foreign_key_check` (`SchemaParityGate` + `DbMigrationTests`).
 2. **Band-Keyed Cross-Source Identity (`ADR-0016`):** Each `ISourceModule` declares a disjoint `InternalIdBand` (`Mostaql = 0`, `Nafezly = 1_000_000_000_000`) validated at startup by `SourceRegistry`. Numeric IDs and `owners` rows (`(source_id, owner_id)`) never collide across platforms.
 3. **Serialized Writes (`DbWriteContext` + `WritePolicies`):** UI preference writes and background enrichment transactions serialize through `DbWriteContext` with `WAL` mode, `foreign_keys = ON`, `busy_timeout = 5000`, and `synchronous = NORMAL`.
-4. **Repository Ownership (`RepositoryOwnershipGate`):** Raw SQL `INSERT`/`UPDATE`/`DELETE` on the 10 core tables is forbidden outside `runtime/Infrastructure/Database/` (and 5 declared Admin schema files).
+4. **Repository Ownership (`RepositoryOwnershipGate`):** Raw SQL `INSERT`/`UPDATE`/`DELETE` on the core tables is forbidden outside `runtime/Infrastructure/Database/` (and 5 declared Admin schema files).
+5. **Core v14 — 3NF normalization:** `projects.is_unread` moved to `project_read_state(source_id, site_project_id, read_at_utc)` (a row exists only for read projects; unread is absence — every reader LEFT JOINs via `ProjectReadStateSql`); `project_skills` gained `PRIMARY KEY (project_id, name)` + `ON DELETE CASCADE`; `project_bidders.display_name` dropped in favor of `performers`; `user_bids.project_title`/`category` dropped (readers LEFT JOIN `projects`); `user_profile.completeness_missing_json` exploded into `user_profile_missing_fields(source_id, field_key)`; `projects` gained `ix_projects_source_id_project_id`. Migration `0014_core_3nf_normalization.sql` rebuilds tables, so `SchemaMigrationRunner.ExecuteStep` disables `PRAGMA foreign_keys` outside the step transaction and asserts `PRAGMA foreign_key_check` is clean before commit.
 
 ---
 

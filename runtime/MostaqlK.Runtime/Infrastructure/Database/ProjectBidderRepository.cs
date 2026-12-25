@@ -27,11 +27,13 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
         {
             using var connection = _connectionFactory.CreateConnection();
             const string sql = """
-                SELECT source_id, site_project_id, performer_key, display_name,
-                       bid_amount, delivered_days, state, bid_text
-                FROM project_bidders
-                WHERE source_id = @source AND site_project_id = @project
-                ORDER BY rowid;
+                SELECT b.source_id, b.site_project_id, b.performer_key, pf.display_name,
+                       b.bid_amount, b.delivered_days, b.state, b.bid_text
+                FROM project_bidders b
+                LEFT JOIN performers pf
+                  ON pf.source_id = b.source_id AND pf.performer_key = b.performer_key
+                WHERE b.source_id = @source AND b.site_project_id = @project
+                ORDER BY b.rowid;
                 """;
             var rows = await connection.QueryAsync<BidderRow>(new CommandDefinition(
                 sql, new { source = source.ToString(), project = siteProjectId.Primitive.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -74,11 +76,31 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                 transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             string seenAt = CanonicalTimestamp.FormatUtc(observedAtUtc?.Primitive ?? UtcInstant.Now());
+            // v14 3NF: display_name lives only on performers. Every bidder's performer row
+            // must exist for the project_bidders FK, so upsert performers first inside the
+            // same transaction — preferring a non-empty incoming name, never erasing a known one.
+            const string upsertPerformer = """
+                INSERT INTO performers (source_id, performer_key, display_name, last_seen_at)
+                VALUES (@source, @key, @name, @seen_at)
+                ON CONFLICT(source_id, performer_key) DO UPDATE SET
+                    display_name = COALESCE(excluded.display_name, performers.display_name),
+                    last_seen_at = excluded.last_seen_at;
+                """;
+            foreach (ProjectBidder b in bidders)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(upsertPerformer, new
+                {
+                    source = source.ToString(),
+                    key = b.PerformerKey.ToString(),
+                    name = b.DisplayName?.Value,
+                    seen_at = seenAt,
+                }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            }
+
             const string insert = """
-                INSERT INTO project_bidders (source_id, site_project_id, performer_key, display_name, bid_amount, delivered_days, state, bid_text, seen_at)
-                VALUES (@source, @project, @key, @name, @amount, @days, @state, @text, @seen_at)
+                INSERT INTO project_bidders (source_id, site_project_id, performer_key, bid_amount, delivered_days, state, bid_text, seen_at)
+                VALUES (@source, @project, @key, @amount, @days, @state, @text, @seen_at)
                 ON CONFLICT(source_id, site_project_id, performer_key) DO UPDATE SET
-                    display_name = excluded.display_name,
                     bid_amount = excluded.bid_amount,
                     delivered_days = excluded.delivered_days,
                     state = excluded.state,
@@ -92,7 +114,6 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                     source = source.ToString(),
                     project = siteProjectId.Primitive.Value,
                     key = b.PerformerKey.ToString(),
-                    name = b.DisplayName?.Value,
                     amount = b.BidAmount is { } ba ? (double?)ba.Value : null,
                     days = b.DeliveredDays?.Primitive.Value,
                     state = b.State?.Value,
