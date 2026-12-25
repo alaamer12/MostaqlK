@@ -1,5 +1,6 @@
 using System.Globalization;
 using DotNetEnv.Extensions;
+using MostaqlK.Core;
 using MostaqlK.Core.Environment;
 using MostaqlK.Types.Primitives;
 
@@ -158,6 +159,7 @@ public static class TelegramEnvironment
     /// environment always overrides file values. A missing file yields an
     /// empty map.
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Rethrown, Label = "dotenv-parse-fail-fast")]
     internal static IReadOnlyDictionary<string, string> ReadDotEnv(string path)
     {
         // NoEnvVars loads still accumulate into the library's static

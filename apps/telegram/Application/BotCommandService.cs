@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 
+using MostaqlK.Core;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
@@ -260,6 +261,7 @@ public sealed class BotCommandService(
     /// Deduped per chat; failures degrade to the unavailable notice. The poller's own
     /// deadline bounds the task's lifetime even if the host never shuts down.
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "background-query-validation-tracker")]
     private void TrackQueryValidation(
         TelegramChatId chatId, LanguageTag languageTag, string text, CancellationToken cancellationToken)
     {

@@ -1,3 +1,4 @@
+using MostaqlK.Core;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Types.Primitives;
 using Xunit;
@@ -15,6 +16,7 @@ public sealed class TelegramEnvironmentTests : IDisposable
 
     public TelegramEnvironmentTests() => Directory.CreateDirectory(_dir);
 
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "temp-dir-cleanup")]
     public void Dispose()
     {
         try

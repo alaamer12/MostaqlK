@@ -42,6 +42,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     /// error instead of letting <see cref="JsonException"/> escape the Result contract
     /// and kill the caller's sync/update cycle.
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "malformed-json-to-tuple")]
     private static async Task<(bool Ok, T? Value)> TryReadJsonAsync<T>(
         HttpResponseMessage response, CancellationToken cancellationToken)
     {

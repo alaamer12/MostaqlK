@@ -1,5 +1,6 @@
 using System.Text;
 using CsCheck;
+using MostaqlK.Core;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Telegram.Application;
@@ -589,6 +590,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                 runtimeOverrides: savedQueries ? SavedQueriesOn : null));
 
     [Fact]
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "fuzz-cancellation-returns-false")]
     public async Task CommandService_AnyUpdate_NeverThrows_AndStaysResponsive()
     {
         var transport = new FakeTransport();
