@@ -226,6 +226,17 @@ MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Sequence.get -> MostaqlK.Type
 MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Sequence.init -> void
 MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Signal.get -> TSignal
 MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Signal.init -> void
+MostaqlK.Core.Authority.AccessSnapshotUpdated
+MostaqlK.Core.Authority.AccessSnapshotUpdated.AccessSnapshotUpdated() -> void
+MostaqlK.Core.Authority.AccessSnapshotUpdated.AccessSnapshotUpdated(MostaqlK.Types.Brands.BucketSubjectKey Subject, MostaqlK.Types.Primitives.PlainBool HasEntitlement, MostaqlK.Types.Primitives.PlainBool HasQuota) -> void
+MostaqlK.Core.Authority.AccessSnapshotUpdated.Deconstruct(out MostaqlK.Types.Brands.BucketSubjectKey Subject, out MostaqlK.Types.Primitives.PlainBool HasEntitlement, out MostaqlK.Types.Primitives.PlainBool HasQuota) -> void
+MostaqlK.Core.Authority.AccessSnapshotUpdated.Equals(MostaqlK.Core.Authority.AccessSnapshotUpdated other) -> bool
+MostaqlK.Core.Authority.AccessSnapshotUpdated.HasEntitlement.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.AccessSnapshotUpdated.HasEntitlement.init -> void
+MostaqlK.Core.Authority.AccessSnapshotUpdated.HasQuota.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.AccessSnapshotUpdated.HasQuota.init -> void
+MostaqlK.Core.Authority.AccessSnapshotUpdated.Subject.get -> MostaqlK.Types.Brands.BucketSubjectKey
+MostaqlK.Core.Authority.AccessSnapshotUpdated.Subject.init -> void
 MostaqlK.Core.Authority.FeatureFlagOverridden
 MostaqlK.Core.Authority.FeatureFlagOverridden.Deconstruct(out MostaqlK.Types.Brands.FeatureFlagKey Flag, out MostaqlK.Types.Primitives.PlainBool IsEnabled) -> void
 MostaqlK.Core.Authority.FeatureFlagOverridden.Equals(MostaqlK.Core.Authority.FeatureFlagOverridden other) -> bool
@@ -1596,6 +1607,7 @@ override MostaqlK.Core.Access.SoulStepOutcome.SoulPassWithCaveat.UnwrapSoulPass(
 override MostaqlK.Core.Access.SoulStepOutcome.SoulPassWithCaveat.UnwrapSoulPassWithCaveat() -> MostaqlK.Core.Access.SoulStepOutcome.SoulPassWithCaveat!
 override MostaqlK.Core.Access.SoulStepOutcome.ToString() -> string!
 override MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.GetHashCode() -> int
+override MostaqlK.Core.Authority.AccessSnapshotUpdated.GetHashCode() -> int
 override MostaqlK.Core.Authority.FeatureFlagOverridden.GetHashCode() -> int
 override MostaqlK.Core.Authority.FeatureFlagOverrideCleared.GetHashCode() -> int
 override MostaqlK.Core.Authority.NotificationPolicyChanged.GetHashCode() -> int
@@ -1892,6 +1904,8 @@ static MostaqlK.Core.Access.SoulStepOutcome.operator !=(MostaqlK.Core.Access.Sou
 static MostaqlK.Core.Access.SoulStepOutcome.operator ==(MostaqlK.Core.Access.SoulStepOutcome? left, MostaqlK.Core.Access.SoulStepOutcome? right) -> bool
 static MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.operator !=(MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> left, MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> right) -> bool
 static MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.operator ==(MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> left, MostaqlK.Core.Authority.AuthorityEnvelope<TSignal> right) -> bool
+static MostaqlK.Core.Authority.AccessSnapshotUpdated.operator !=(MostaqlK.Core.Authority.AccessSnapshotUpdated left, MostaqlK.Core.Authority.AccessSnapshotUpdated right) -> bool
+static MostaqlK.Core.Authority.AccessSnapshotUpdated.operator ==(MostaqlK.Core.Authority.AccessSnapshotUpdated left, MostaqlK.Core.Authority.AccessSnapshotUpdated right) -> bool
 static MostaqlK.Core.Authority.FeatureFlagOverridden.operator !=(MostaqlK.Core.Authority.FeatureFlagOverridden left, MostaqlK.Core.Authority.FeatureFlagOverridden right) -> bool
 static MostaqlK.Core.Authority.FeatureFlagOverridden.operator ==(MostaqlK.Core.Authority.FeatureFlagOverridden left, MostaqlK.Core.Authority.FeatureFlagOverridden right) -> bool
 static MostaqlK.Core.Authority.FeatureFlagOverrideCleared.operator !=(MostaqlK.Core.Authority.FeatureFlagOverrideCleared left, MostaqlK.Core.Authority.FeatureFlagOverrideCleared right) -> bool
@@ -2270,6 +2284,8 @@ virtual MostaqlK.Core.Configuration.ConfigClampOutcome.Equals(MostaqlK.Core.Conf
 virtual MostaqlK.Core.Configuration.ConfigClampOutcome.PrintMembers(System.Text.StringBuilder! builder) -> bool
 ~override MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.Equals(object obj) -> bool
 ~override MostaqlK.Core.Authority.AuthorityEnvelope<TSignal>.ToString() -> string
+~override MostaqlK.Core.Authority.AccessSnapshotUpdated.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.AccessSnapshotUpdated.ToString() -> string
 ~override MostaqlK.Core.Authority.FeatureFlagOverridden.Equals(object obj) -> bool
 ~override MostaqlK.Core.Authority.FeatureFlagOverridden.ToString() -> string
 ~override MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Equals(object obj) -> bool

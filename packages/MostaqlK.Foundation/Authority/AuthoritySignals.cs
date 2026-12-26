@@ -56,3 +56,15 @@ public readonly record struct PollingStateChanged(PlainBool IsActive) : IAuthori
 /// <param name="Source">Source whose own-profile snapshot was recorded.</param>
 /// <param name="Succeeded">Whether the crawl read succeeded (a failed attempt still records a row).</param>
 public readonly record struct ProfileSnapshotRecorded(SourceId Source, PlainBool Succeeded) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted when the local entitlement/quota snapshot cache refreshes for a subject, so access-gated
+/// surfaces re-evaluate plan and quota state without waiting for the next pipeline tick.
+/// </summary>
+/// <param name="Subject">Account/install subject whose snapshots were refreshed.</param>
+/// <param name="HasEntitlement">Whether an entitlement snapshot is now current for the subject.</param>
+/// <param name="HasQuota">Whether a quota snapshot is now current for the subject.</param>
+public readonly record struct AccessSnapshotUpdated(
+    BucketSubjectKey Subject,
+    PlainBool HasEntitlement,
+    PlainBool HasQuota) : IAuthoritySignal;

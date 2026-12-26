@@ -1,3 +1,4 @@
+using MostaqlK.Core.Access;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
@@ -141,6 +142,22 @@ public static class FeatureAccess
     {
         ArgumentNullException.ThrowIfNull(source);
         return Check([source], [source], capabilityId, gateFlag, featureFlags);
+    }
+
+    /// <summary>
+    /// Evaluates a feature through the full access vessel (ADR-0021): the fixed-tier
+    /// soul ladder decides <see cref="AccessVerdict"/> — Hidden, Forbidden,
+    /// UnsupportedOnHost, UnavailableBySource, RequiresUpgrade, QuotaExceeded,
+    /// Allowed, or Degraded — with the audit trail attached. This is the
+    /// verdict-returning path for gated user-facing features; <see cref="Check"/>
+    /// remains the legacy structural+flag shorthand for non-vessel callers.
+    /// </summary>
+    /// <param name="pipeline">Configured access pipeline (souls in tier order).</param>
+    /// <param name="context">Immutable evaluation input — feature, surface, channel, environment, source scope, snapshots.</param>
+    public static AccessVerdict Evaluate(AccessPipeline pipeline, AccessContext context)
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        return pipeline.Evaluate(context);
     }
 
     private static FeatureAvailability MapEvaluation(
