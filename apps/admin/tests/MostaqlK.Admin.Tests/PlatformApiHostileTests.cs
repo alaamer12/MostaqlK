@@ -472,4 +472,18 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
         var problem = await ReadProblemAsync(missing);
         Assert.Equal("API-008", problem.GetProperty("code").GetString());
     }
+
+    [Fact]
+    public async Task Input_OversizedMutatingBody_Rejected413()
+    {
+        // API-011 (contract §5.8): a declared Content-Length beyond the cap is rejected by the
+        // shared request filter before routing reaches the handler — transport-level, so it
+        // fires even for a key that would fail the endpoint's own scope check.
+        var oversized = new string('x', (int)V1ApiRoutes.MaxMutatingBodyBytes);
+        var body = $$"""{"text":"{{oversized}}"}""";
+        var response = await Client.SendAsync(PostJson("/api/v1/queries", fixture.FullKey, body));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        var problem = await ReadProblemAsync(response);
+        Assert.Equal("API-011", problem.GetProperty("code").GetString());
+    }
 }

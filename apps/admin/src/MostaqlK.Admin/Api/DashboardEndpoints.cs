@@ -178,7 +178,7 @@ public static class DashboardEndpoints
                 bytes = bytes.Value,
             }, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return Problem(new DomainError(
                 NonEmptyString.From(PlainString.From("analytics.audit_failed")),

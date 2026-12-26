@@ -31,6 +31,7 @@ In scope for v1:
 | Sources    | `GET /api/v1/sources`                                      | `sources:read`  |
 | Categories | `GET /api/v1/categories`                                   | `sources:read`  |
 | Skills     | `GET /api/v1/skills`                                       | `projects:read` |
+| Queries    | `POST /api/v1/queries`, `POST /api/v1/queries/{queryId}/subscribers`, `GET /api/v1/queries/{queryId}/projects` | `queries:write` / `projects:read` |
 
 Out of scope for v1 (contract-ready, zero premature tables): `consumers` CRUD,
 outbound `webhooks`,
@@ -388,9 +389,15 @@ for the tier model these endpoints observe.
    consumers; SSRF IP +
    redirect blocking reserved for future outbound webhooks.
 
-Audit: every consumer call writes `AdminAuditService.RecordConsumerAsync(...)`
-— machine-caller rows
-that never require an interactive `administrator_id`.
+Audit: **no audit rows are emitted for Platform API v1 today** — neither for
+consumer-key lifecycle changes (provision, rotation, revocation via
+`PlatformApiProvisioningCli`/`ApiConsumerStore`) nor per-request consumer
+calls. Authentication, scope checks (BFLA), and rate-limit decisions are
+enforced per request but write nothing to `admin_audit_log`. Consumer-call
+auditing is a reserved extension (it needs a bounded, sampled, or async sink
+to avoid doubling write volume on the hot read path); until it lands, operator
+visibility into consumer traffic is limited to structured request logs keyed
+by `X-Request-Id`/`traceId`.
 
 ---
 

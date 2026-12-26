@@ -44,7 +44,21 @@ public static class TransportsApiModule
     public static IEndpointRouteBuilder MapAdminTransportEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var admin = endpoints.MapGroup("/api/v1/admin")
-            .RequireAuthorization("Administrator");
+            .RequireAuthorization("Administrator")
+            // API-011 parity with the consumer surface (contract §5.8): mutating bodies are
+            // tiny DTOs; declared oversize payloads are rejected before the handler runs.
+            .AddEndpointFilter(async (context, next) =>
+            {
+                var request = context.HttpContext.Request;
+                if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method)
+                    && request.ContentLength > V1ApiRoutes.MaxMutatingBodyBytes)
+                {
+                    return Problem(StatusCodes.Status413PayloadTooLarge,
+                        "The request body exceeds the maximum allowed size.");
+                }
+
+                return await next(context);
+            });
 
         admin.MapGet("/transports", HandleListAsync);
         admin.MapPost("/transports/{sourceId}:resetLadder", HandleResetAsync);

@@ -76,6 +76,16 @@ public static class PlatformApiRequestFilter
             return Results.Empty;
         }
 
+        // API-011 body cap (contract §5.8): mutating bodies are small DTOs — reject declared
+        // oversize payloads before any handler work. Undeclared/chunked lengths still fall
+        // under the Kestrel request-size limit.
+        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method)
+            && http.Request.ContentLength > V1ApiRoutes.MaxMutatingBodyBytes)
+        {
+            await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.PayloadTooLarge());
+            return Results.Empty;
+        }
+
         return await next(context).ConfigureAwait(false);
     }
 
