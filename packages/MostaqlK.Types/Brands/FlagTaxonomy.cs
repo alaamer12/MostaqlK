@@ -196,7 +196,7 @@ public static class FlagModeExtensions
 
     /// <summary>Parses <paramref name="raw"/> or returns <paramref name="fallback"/>.</summary>
     public static FlagMode ParseOrDefault(PlainString raw, FlagMode fallback = FlagMode.SoftGate) =>
-        EnumPrimitives.TryParseOrDefault(raw, fallback);
+        TryParse(raw, out FlagMode parsed) ? parsed : fallback;
 }
 
 /// <summary><see cref="JsonConverter{T}"/> serializing <see cref="FlagMode"/> as its wire name.</summary>
@@ -283,7 +283,7 @@ public static class FlagStatusExtensions
 
     /// <summary>Parses <paramref name="raw"/> or returns <paramref name="fallback"/>.</summary>
     public static FlagStatus ParseOrDefault(PlainString raw, FlagStatus fallback = FlagStatus.Draft) =>
-        EnumPrimitives.TryParseOrDefault(raw, fallback);
+        TryParse(raw, out FlagStatus parsed) ? parsed : fallback;
 }
 
 /// <summary><see cref="JsonConverter{T}"/> serializing <see cref="FlagStatus"/> as its wire name.</summary>

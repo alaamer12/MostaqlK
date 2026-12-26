@@ -486,4 +486,136 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
         var problem = await ReadProblemAsync(response);
         Assert.Equal("API-011", problem.GetProperty("code").GetString());
     }
+
+    // ---------- /ff Ring 3: consumer evaluate + admin boundary ----------
+
+    private async Task<string> ProvisionFlagsKeyAsync(string consumerId)
+    {
+        return (await fixture.Store().ProvisionAsync(
+            ApiConsumerId.From(PlainString.From(consumerId)),
+            NonEmptyString.From(PlainString.From("flags consumer")),
+            new HashSet<string>(StringComparer.Ordinal) { ApiConsumerScopes.FlagsRead },
+            PositiveInt.From(PlainInt.From(600)), null)).PlaintextKey;
+    }
+
+    /// <summary>
+    /// Seeds <c>ff_definitions</c> rows directly — the host boots with an empty flag
+    /// authority, so the leak matrix needs known draft/off/on states to prove against.
+    /// </summary>
+    private async Task SeedFlagDefinitionsAsync()
+    {
+        var dbPath = Path.Combine(fixture.Root, "admin_live.db");
+        await using var connection = new SqliteConnection($"Data Source={dbPath}");
+        await connection.OpenAsync();
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        var rows = new[]
+        {
+            ("test.ff.ops_on", "ops", "on"),
+            ("test.ff.rel_draft", "release", "draft"),
+            ("test.ff.rel_off", "release", "off"),
+            ("test.ff.rel_rollout", "release", "rolling_out"),
+        };
+        foreach (var (key, type, status) in rows)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT OR REPLACE INTO ff_definitions
+                    (flag_key, type, mode, status, parent_key, owner, safe_default,
+                     review_by_utc, cleanup_ticket, description, updated_at_utc)
+                VALUES ($key, $type, 'soft_gate', $status, NULL, 'hostile-tests', 1,
+                        '2027-01-01T00:00:00.0000000+00:00', NULL, 'hostile seed', $now);
+                """;
+            command.Parameters.AddWithValue("$key", key);
+            command.Parameters.AddWithValue("$type", type);
+            command.Parameters.AddWithValue("$status", status);
+            command.Parameters.AddWithValue("$now", now);
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
+    public async Task FlagsEvaluate_RequiresFlagsReadScope()
+    {
+        // FullKey carries projects:read+sources:read only — flags:read is a separate scope.
+        var denied = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/flags/evaluate"));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        var flagsKey = await ProvisionFlagsKeyAsync("hostile-flags-read");
+        var allowed = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/flags/evaluate", flagsKey));
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
+
+    [Fact]
+    public async Task FlagsEvaluate_ZeroDeliveryLeak_DraftAndOffNeverDelivered()
+    {
+        await SeedFlagDefinitionsAsync();
+        var flagsKey = await ProvisionFlagsKeyAsync("hostile-flags-leak");
+
+        var response = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/flags/evaluate", flagsKey));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var flags = doc.RootElement.GetProperty("flags");
+        var delivered = flags.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+
+        // Deliverable: ops flags always; release flags only while on/rolling_out.
+        Assert.Contains("test.ff.ops_on", delivered);
+        Assert.Contains("test.ff.rel_rollout", delivered);
+        // Hidden: draft + off release flags must be indistinguishable from nonexistent.
+        Assert.DoesNotContain("test.ff.rel_draft", delivered);
+        Assert.DoesNotContain("test.ff.rel_off", delivered);
+        // No unregistered/fabricated keys may appear.
+        Assert.All(delivered, key => Assert.StartsWith("test.ff.", key, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task FlagsEvaluate_ETag_304_And_InvalidSurface_400()
+    {
+        var flagsKey = await ProvisionFlagsKeyAsync("hostile-flags-etag");
+
+        var first = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/flags/evaluate", flagsKey));
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var etag = first.Headers.ETag?.ToString();
+        Assert.False(string.IsNullOrEmpty(etag));
+
+        var conditional = Authed(HttpMethod.Get, "/api/v1/flags/evaluate", flagsKey);
+        conditional.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        var notModified = await Client.SendAsync(conditional);
+        Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
+
+        var badSurface = await Client.SendAsync(Authed(
+            HttpMethod.Get, "/api/v1/flags/evaluate?surface=not-a-surface", flagsKey));
+        Assert.Equal(HttpStatusCode.BadRequest, badSurface.StatusCode);
+        var problem = await ReadProblemAsync(badSurface);
+        Assert.Equal("API-004", problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task AdminFlagRoutes_ConsumerKeys_NeverReachAdministratorPolicy()
+    {
+        // The /api/v1/admin group is cookie-Administrator only: a valid consumer key —
+        // even one holding every scope — must not satisfy it.
+        var allScopes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            ApiConsumerScopes.ProjectsRead, ApiConsumerScopes.SourcesRead,
+            ApiConsumerScopes.QueriesRead, ApiConsumerScopes.QueriesWrite,
+            ApiConsumerScopes.ConsumersManage, ApiConsumerScopes.WebhooksManage,
+            ApiConsumerScopes.FlagsRead, ApiConsumerScopes.AccessRead, ApiConsumerScopes.AccessWrite,
+        };
+        var omnipotent = (await fixture.Store().ProvisionAsync(
+            ApiConsumerId.From(PlainString.From("hostile-omni")),
+            NonEmptyString.From(PlainString.From("omni consumer")),
+            allScopes, PositiveInt.From(PlainInt.From(600)), null)).PlaintextKey;
+
+        var list = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/admin/flags", omnipotent));
+        Assert.True(list.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"expected 401/403, got {(int)list.StatusCode}");
+
+        var patch = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/admin/flags/test.ff.ops_on");
+        patch.Headers.Add("X-Api-Key", omnipotent);
+        patch.Content = JsonContent.Create(new { status = "off" });
+        var patched = await Client.SendAsync(patch);
+        Assert.True(patched.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"expected 401/403, got {(int)patched.StatusCode}");
+    }
 }
