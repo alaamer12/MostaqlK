@@ -51,6 +51,48 @@ public sealed class CapabilityOrchestratorTests
     }
 
     [Fact]
+    public void Capability_id_supports_arbitrary_depth_and_never_confuses_underscores_with_dots()
+    {
+        // Ring 1: the dot-path grammar is depth-unbounded — 1/2/4/6 segments all parse.
+        CapabilityId d1 = CapabilityId.From(PlainString.From("orders"));
+        CapabilityId d2 = CapabilityId.From(PlainString.From("orders.list"));
+        CapabilityId d4 = CapabilityId.From(PlainString.From("orders.list.fulfillment.ship"));
+        CapabilityId d6 = CapabilityId.From(PlainString.From("a.b.c.d.e.f"));
+
+        Assert.Equal("orders", d1.ToString());
+        Assert.Equal("orders.list", d2.ToString());
+        Assert.Equal("orders.list.fulfillment.ship", d4.ToString());
+        Assert.Equal("a.b.c.d.e.f", d6.ToString());
+
+        // Parent chains walk one segment at a time at ANY depth.
+        Assert.Equal(d2, d4.Parent?.Parent);
+        Assert.True(d6.IsChildOf(CapabilityId.From(PlainString.From("a.b"))).Value);
+        Assert.False(d6.IsChildOf(CapabilityId.From(PlainString.From("a.b.c.d.e.f.g"))).Value);
+        Assert.False(d1.IsChildOf(d1).Value); // strict descendant only
+
+        // Boundary: 'order' is NOT an ancestor of 'order_fulfillment' — the
+        // underscore is inside one segment; only '.' delimits hierarchy.
+        CapabilityId order = CapabilityId.From(PlainString.From("order"));
+        CapabilityId orderFulfillment = CapabilityId.From(PlainString.From("order_fulfillment"));
+        CapabilityId orderFulfillmentDetail = CapabilityId.From(PlainString.From("order_fulfillment.detail"));
+
+        Assert.NotEqual(order, orderFulfillment);
+        Assert.False(orderFulfillment.IsChildOf(order).Value);
+        Assert.False(orderFulfillmentDetail.IsChildOf(order).Value);
+        Assert.Equal(orderFulfillment, orderFulfillmentDetail.Parent);
+
+        // Mixed case normalizes to lowercase before the grammar check.
+        Assert.True(CapabilityId.TryFrom(PlainString.From("Orders.List"), out CapabilityId cased));
+        Assert.Equal("orders.list", cased.ToString());
+
+        // Malformed depths still fail the grammar.
+        Assert.False(CapabilityId.TryFrom(PlainString.From("orders..list"), out _));
+        Assert.False(CapabilityId.TryFrom(PlainString.From(".orders"), out _));
+        Assert.False(CapabilityId.TryFrom(PlainString.From("orders list"), out _));
+        Assert.False(CapabilityId.TryFrom(PlainString.From("orders-list"), out _));
+    }
+
+    [Fact]
     public void Source_capability_manifest_enforces_uniqueness_and_resolves_by_id_and_schema_column()
     {
         Assert.Empty(SourceCapabilityManifest.Empty.Declarations);

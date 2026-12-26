@@ -77,19 +77,31 @@ public static class CapabilityCatalog
     /// </summary>
     public static IReadOnlyList<CapabilityDeclaration> BaselineDefinitions { get; } =
     [
-        Baseline(MarketPulse, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Overview),
-        Baseline(AwardOutcomes, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Lifecycle),
-        Baseline(BidVelocity, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Lifecycle),
-        Baseline(Economics, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Economics),
-        Baseline(Skills, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Skills),
-        Baseline(Clients, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Clients),
+        Baseline(MarketPulse, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Overview,
+            artifactBindings: ApiDashboard()),
+        Baseline(AwardOutcomes, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Lifecycle,
+            artifactBindings: ApiDashboard()),
+        Baseline(BidVelocity, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Lifecycle,
+            artifactBindings: ApiDashboard()),
+        Baseline(Economics, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Economics,
+            artifactBindings: ApiDashboard()),
+        Baseline(Skills, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Skills,
+            artifactBindings: ApiDashboard()),
+        Baseline(Clients, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Clients,
+            artifactBindings: ApiDashboard()),
         Baseline(BidderProfiles, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Freelancers),
         Baseline(BidderPriceAndDuration, CapabilityGranularity.Micro, CapabilityAvailability.AuthenticatedOnly, AdminPageKey.Freelancers, Col("project_bid_observations", "bid_amount")),
         Baseline(Timing, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Timing),
         Baseline(ContentBriefs, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Content),
         Baseline(Attachments, CapabilityGranularity.Micro, CapabilityAvailability.Public, AdminPageKey.Content, Col("assets", "file_name")),
         Baseline(SniperScoring, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Scoring),
-        Baseline(CatalogProjects, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Overview),
+        Baseline(CatalogProjects, CapabilityGranularity.Feature, CapabilityAvailability.Public, AdminPageKey.Overview,
+            artifactBindings:
+            [
+                Binding(CapabilityArtifactKind.ApiContract, "api.v1.projects"),
+                Binding(CapabilityArtifactKind.FilterFacet, "facet.category"),
+                Binding(CapabilityArtifactKind.FilterFacet, "facet.sort"),
+            ]),
         Baseline(CatalogServices, CapabilityGranularity.Feature, CapabilityAvailability.Exclusive, AdminPageKey.Overview),
         Baseline(ColumnExecutorName, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Lifecycle, Col("projects", "executor_name")),
         Baseline(ColumnProjectType, CapabilityGranularity.Column, CapabilityAvailability.Exclusive, AdminPageKey.Overview, Col("projects", "project_type")),
@@ -102,19 +114,27 @@ public static class CapabilityCatalog
     private static SchemaColumnRef Col(string table, string column) =>
         new(TableName.From(PlainString.From(table)), ColumnName.From(PlainString.From(column)));
 
+    private static CapabilityArtifactBinding Binding(CapabilityArtifactKind kind, string coordinate) =>
+        new(kind, NonEmptyString.From(PlainString.From(coordinate)));
+
+    private static CapabilityArtifactBinding[] ApiDashboard() =>
+        [Binding(CapabilityArtifactKind.ApiContract, "api.v1.dashboard")];
+
     private static CapabilityDeclaration Baseline(
         CapabilityId id,
         CapabilityGranularity granularity,
         CapabilityAvailability availability,
         AdminPageKey pageKey,
-        SchemaColumnRef? columnRef = null) =>
+        SchemaColumnRef? columnRef = null,
+        IReadOnlyList<CapabilityArtifactBinding>? artifactBindings = null) =>
         new(
             id,
             granularity,
             availability,
             labelKey: LabelKey.From(PlainString.From($"cap.{id}")),
             columnRef: columnRef,
-            pageKey: pageKey);
+            pageKey: pageKey,
+            artifactBindings: artifactBindings);
 
     private static readonly IReadOnlyDictionary<CapabilityId, CapabilityDeclaration> BaselineById =
         BaselineDefinitions.ToDictionary(static d => d.Id);

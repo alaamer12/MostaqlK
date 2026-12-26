@@ -231,6 +231,24 @@ internal static partial class MobileContractsGate
             && manifestText.Contains("BIND_JOB_SERVICE", StringComparison.Ordinal),
             manifest);
 
+        string pollJob = RepoPaths.MobilePath(root, "Platforms", "Android", "Background", "PollJobService.cs");
+        string pollJobText = File.Exists(pollJob) ? File.ReadAllText(pollJob) : string.Empty;
+        check("mobile-contracts: PollJobService overrides OnStartJob/OnStopJob and routes through BoundedBackgroundCycle",
+            File.Exists(pollJob)
+            && pollJobText.Contains("override bool OnStartJob", StringComparison.Ordinal)
+            && pollJobText.Contains("override bool OnStopJob", StringComparison.Ordinal)
+            && pollJobText.Contains("BoundedBackgroundCycle.RunAsync", StringComparison.Ordinal)
+            && !pollJobText.Contains("Task.Run(", StringComparison.Ordinal),
+            pollJob);
+
+        string boundedCycle = RepoPaths.MobilePath(root, "Services", "Background", "BoundedBackgroundCycle.cs");
+        string boundedCycleText = File.Exists(boundedCycle) ? File.ReadAllText(boundedCycle) : string.Empty;
+        check("mobile-contracts: BoundedBackgroundCycle enforces the /ff background-polling kill-switch via IMobileFeatureFacade",
+            File.Exists(boundedCycle)
+            && boundedCycleText.Contains("IMobileFeatureFacade", StringComparison.Ordinal)
+            && boundedCycleText.Contains("IsPollingActive", StringComparison.Ordinal),
+            boundedCycle);
+
         string pollFgs = RepoPaths.MobilePath(root, "Platforms", "Android", "Background", "PollForegroundService.cs");
         string pollFgsText = File.Exists(pollFgs) ? File.ReadAllText(pollFgs) : string.Empty;
         check("mobile-contracts: PollForegroundService and AndroidNotificationSender share AndroidNotificationChannels and Stop action persists pause",

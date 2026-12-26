@@ -46,6 +46,9 @@ internal static partial class CapabilityAndLexiconGate
     [GeneratedRegex(@"public\s+IReadOnlyList<FieldSpec>\s+SchemaMap\b[\s\S]*?\];", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex SchemaMapBlockPattern();
 
+    [GeneratedRegex(@"case\s+CapabilityGranularity\.|switch\s*\(\s*[^)]*\.Granularity\s*\)|\.Granularity\s*=>", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex GranularitySwitchPattern();
+
     /// <summary>
     /// Runs capability, lexicon, schema-pointer, parity-report, and XML-docstring checks across
     /// all registered source modules and Engine Core directories.
@@ -87,11 +90,14 @@ internal static partial class CapabilityAndLexiconGate
 
         SemanticTerm[] allTerms = Enum.GetValues<SemanticTerm>();
         var schemaPointerErrors = new List<string>();
-        var unsupportedReasonErrors = new List<string>();
+        var missingReasonErrors = new List<string>();
+        var artifactKinds = new HashSet<CapabilityArtifactKind>();
+        var blankBindingCoordinates = new List<string>();
 
         foreach (CapabilityDeclaration baseline in CapabilityCatalog.BaselineDefinitions)
         {
             ValidateSchemaPointer("baseline", baseline, knownSchema, schemaPointerErrors);
+            CollectArtifactBindings("baseline", baseline, artifactKinds, blankBindingCoordinates);
         }
 
         foreach (ISourceDescriptor source in sources)
@@ -145,10 +151,15 @@ internal static partial class CapabilityAndLexiconGate
             foreach (CapabilityDeclaration decl in source.CapabilityManifest.Declarations)
             {
                 ValidateSchemaPointer(id, decl, knownSchema, schemaPointerErrors);
+                CollectArtifactBindings(id, decl, artifactKinds, blankBindingCoordinates);
 
-                if (decl.Availability == CapabilityAvailability.Unsupported && decl.Reason is null)
+                // G3 — honest status: every non-Public availability must explain itself.
+                if (decl.Availability is CapabilityAvailability.Unsupported
+                    or CapabilityAvailability.Partial
+                    or CapabilityAvailability.AuthenticatedOnly
+                    && decl.Reason is null)
                 {
-                    unsupportedReasonErrors.Add($"{id}:{decl.Id}");
+                    missingReasonErrors.Add($"{id}:{decl.Id} ({decl.Availability})");
                 }
             }
         }
@@ -157,9 +168,16 @@ internal static partial class CapabilityAndLexiconGate
             schemaPointerErrors.Count == 0,
             string.Join(" | ", schemaPointerErrors));
 
-        check("capability-gate: every Unsupported declaration provides a non-blank Reason",
-            unsupportedReasonErrors.Count == 0,
-            string.Join(", ", unsupportedReasonErrors));
+        check("capability-gate: every Unsupported/Partial/AuthenticatedOnly declaration provides a non-blank Reason (G3)",
+            missingReasonErrors.Count == 0,
+            string.Join(", ", missingReasonErrors));
+
+        check("capability-gate: artifact bindings carry non-blank coordinates (G2)",
+            blankBindingCoordinates.Count == 0,
+            string.Join(", ", blankBindingCoordinates));
+        check("capability-gate: declarations bind multiple artifact coordinate kinds (G2)",
+            artifactKinds.Count >= 4,
+            $"kinds=[{string.Join(", ", artifactKinds.OrderBy(k => k.ToString(), StringComparer.Ordinal))}]");
 
         ParityReport report = CapabilityEvaluator.BuildParityReport(sources);
         check("capability-gate: CapabilityEvaluator.BuildParityReport covers all registered sources and baseline rows",
@@ -171,6 +189,74 @@ internal static partial class CapabilityAndLexiconGate
         VerifyTypingBoundaryContracts(check);
         VerifyNoHardcodedArabicLiterals(check, root);
         VerifyCoreXmlDocstrings(check, root);
+        VerifyGranularityDepthFreedom(check, root);
+    }
+
+    /// <summary>
+    /// G6 — arbitrary-depth &amp; ancestor-ceiling proof: <see cref="CapabilityGranularity"/> is
+    /// declaration metadata only; no production code may switch on it (a fixed-depth assumption),
+    /// and manifest resolution must keep the dot-path ancestor walk.
+    /// </summary>
+    private static void VerifyGranularityDepthFreedom(Action<string, bool, string?> check, string root)
+    {
+        var hits = new List<string>();
+        var scanned = 0;
+        var scanRoots = new[] { "capabilities", "sources", "runtime", "packages", "apps" };
+        foreach (string dirName in scanRoots)
+        {
+            string dir = Path.Combine(root, dirName);
+            if (!Directory.Exists(dir))
+            {
+                continue;
+            }
+
+            foreach (string file in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                string rel = file[(root.Length + 1)..].Replace('\\', '/');
+                if (rel.Contains("/obj/", StringComparison.Ordinal)
+                    || rel.Contains("/bin/", StringComparison.Ordinal)
+                    || rel.Contains("/tests/", StringComparison.Ordinal)
+                    || rel.Contains("/tools/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                scanned++;
+                string text = File.ReadAllText(file);
+                foreach (Match match in GranularitySwitchPattern().Matches(text))
+                {
+                    hits.Add($"{rel}: '{match.Value.Trim()}'");
+                }
+            }
+        }
+
+        check("capability-gate: granularity scan covered production sources (G6)", scanned >= 200, $"scanned={scanned}");
+        check("capability-gate: zero switch/case on CapabilityGranularity — depth stays arbitrary (G6)",
+            hits.Count == 0,
+            hits.Count == 0 ? null : string.Join("; ", hits.Take(8)));
+
+        string manifestPath = Path.Combine(root, "capabilities", "MostaqlK.Capabilities", "Core", "Capabilities", "SourceCapabilityManifest.cs");
+        string manifestText = File.Exists(manifestPath) ? File.ReadAllText(manifestPath) : string.Empty;
+        check("capability-gate: SourceCapabilityManifest keeps the dot-path ancestor walk (G6)",
+            manifestText.Contains("ancestor = node.Parent", StringComparison.Ordinal)
+            && manifestText.Contains("id.Parent", StringComparison.Ordinal),
+            manifestPath);
+    }
+
+    private static void CollectArtifactBindings(
+        string owner,
+        CapabilityDeclaration declaration,
+        HashSet<CapabilityArtifactKind> kinds,
+        List<string> blankCoordinates)
+    {
+        foreach (CapabilityArtifactBinding binding in declaration.ArtifactBindings)
+        {
+            kinds.Add(binding.Kind);
+            if (Presence.IsBlank(PlainString.From(binding.Coordinate.Value)).Value)
+            {
+                blankCoordinates.Add($"{owner}:{declaration.Id}:{binding.Kind}");
+            }
+        }
     }
 
     private static void ValidateSchemaPointer(
@@ -441,6 +527,7 @@ internal static partial class CapabilityAndLexiconGate
         [
             RepoPaths.SourceMostaqlPath(root, "MostaqlSource.cs"),
             RepoPaths.SourceNafezlyPath(root, "NafezlySource.cs"),
+            RepoPaths.SourceUpworkPath(root, "UpworkSource.cs"),
         ];
 
         int schemaMapBlocksScanned = 0;
@@ -475,7 +562,7 @@ internal static partial class CapabilityAndLexiconGate
         }
 
         check("capability-gate: Arabic-literal scan covered Capabilities/Canonical/Business/FieldCatalog/DetailSchemaRenderer and SchemaMaps",
-            filesScanned >= 20 && schemaMapBlocksScanned == 2,
+            filesScanned >= 20 && schemaMapBlocksScanned == sourceFiles.Length,
             $"files={filesScanned}, schemaMaps={schemaMapBlocksScanned}");
 
         check("capability-gate: zero hardcoded Arabic literals in Capabilities/Canonical/Business/FieldCatalog/DetailSchemaRenderer/SchemaMaps",

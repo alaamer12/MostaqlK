@@ -323,6 +323,144 @@ public sealed class FeatureFlagsTests
             => Task.FromResult(Result<NonNegativeInt>.Ok(NonNegativeInt.Zero));
     }
 
+    // ---------- Ring 1: FlagRuleEngine catalog validation (FF-002 family) ----------
+
+    private static FeatureFlagKey TestKey(string wire) => FeatureFlagKey.From(PlainString.From(wire));
+
+    private static FeatureFlagDefinition Def(string wire, string? parent = null) => new(
+        TestKey(wire),
+        FlagType.Ops,
+        FlagMode.SoftGate,
+        FlagStatus.On,
+        parent is null ? null : TestKey(parent),
+        NonEmptyString.From(PlainString.From("platform")),
+        PlainBool.True,
+        PlainString.From("2027-06-01"),
+        null,
+        NonEmptyString.From(PlainString.From($"Flag '{wire}'.")));
+
+    [Fact]
+    public void ValidateCatalog_accepts_a_well_formed_parent_chain()
+    {
+        var catalog = FlagCatalog.Create(
+        [
+            Def("ops.test.module.enabled"),
+            Def("ops.test.child.enabled", "ops.test.module.enabled"),
+            Def("ops.test.grandchild.enabled", "ops.test.child.enabled"),
+        ]);
+
+        FlagRuleEngine.ValidateCatalog(catalog); // no throw
+    }
+
+    [Fact]
+    public void ValidateCatalog_rejects_self_parent()
+    {
+        var catalog = FlagCatalog.Create([Def("ops.test.self.enabled", "ops.test.self.enabled")]);
+
+        Assert.Throws<ArgumentException>(() => FlagRuleEngine.ValidateCatalog(catalog));
+    }
+
+    [Fact]
+    public void ValidateCatalog_rejects_unregistered_parent()
+    {
+        var catalog = FlagCatalog.Create([Def("ops.test.orphan.enabled", "ops.test.missing.enabled")]);
+
+        Assert.Throws<ArgumentException>(() => FlagRuleEngine.ValidateCatalog(catalog));
+    }
+
+    [Fact]
+    public void ValidateCatalog_rejects_parent_cycles()
+    {
+        var catalog = FlagCatalog.Create(
+        [
+            Def("ops.test.a.enabled", "ops.test.b.enabled"),
+            Def("ops.test.b.enabled", "ops.test.a.enabled"),
+        ]);
+
+        Assert.Throws<ArgumentException>(() => FlagRuleEngine.ValidateCatalog(catalog));
+    }
+
+    [Fact]
+    public void ValidateCatalog_rejects_three_node_cycle()
+    {
+        var catalog = FlagCatalog.Create(
+        [
+            Def("ops.test.a.enabled", "ops.test.c.enabled"),
+            Def("ops.test.b.enabled", "ops.test.a.enabled"),
+            Def("ops.test.c.enabled", "ops.test.b.enabled"),
+        ]);
+
+        Assert.Throws<ArgumentException>(() => FlagRuleEngine.ValidateCatalog(catalog));
+    }
+
+    [Fact]
+    public void ValidateCatalog_rejects_rules_for_unregistered_flags()
+    {
+        var catalog = FlagCatalog.Create(
+            [Def("ops.test.registered.enabled")],
+            [new FlagTargetingRule(
+                FlagRuleId.From(PlainString.From("rule.1")),
+                TestKey("ops.test.ghost.enabled"),
+                NonNegativeInt.From(PlainInt.From(0)),
+                PlainBool.True)]);
+
+        Assert.Throws<ArgumentException>(() => FlagRuleEngine.ValidateCatalog(catalog));
+    }
+
+    [Fact]
+    public void ValidateCatalog_rejects_rollout_permille_above_bucket_count()
+    {
+        var catalog = FlagCatalog.Create(
+            [Def("ops.test.registered.enabled")],
+            [new FlagTargetingRule(
+                FlagRuleId.From(PlainString.From("rule.1")),
+                TestKey("ops.test.registered.enabled"),
+                NonNegativeInt.From(PlainInt.From(0)),
+                PlainBool.True,
+                RolloutPermille: NonNegativeInt.From(PlainInt.From(10001)))]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => FlagRuleEngine.ValidateCatalog(catalog));
+    }
+
+    // ---------- Ring 1: FlagBooleanParser (total parser contract) ----------
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("TRUE", true)]
+    [InlineData("  true  ", true)]
+    [InlineData("1", true)]
+    [InlineData("on", true)]
+    [InlineData("On", true)]
+    [InlineData("false", false)]
+    [InlineData("FALSE", false)]
+    [InlineData("0", false)]
+    [InlineData("off", false)]
+    [InlineData("Off", false)]
+    [InlineData("yes", false)]   // unrecognized → parsed=false below
+    [InlineData("enabled", false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    public void FlagBooleanParser_parses_known_literals_and_rejects_the_rest(string raw, bool expectedValue)
+    {
+        var parsed = FlagBooleanParser.TryParse(PlainString.From(raw), out var value);
+
+        Assert.Equal(expectedValue, value.Value);
+        // "yes"/"enabled"/empty are NOT valid literals — TryParse must report failure
+        // so callers fall through the precedence chain rather than force a value.
+        var isKnownLiteral = raw.Trim() is "true" or "TRUE" or "1" or "on" or "On"
+            or "false" or "FALSE" or "0" or "off" or "Off";
+        Assert.Equal(isKnownLiteral, parsed);
+    }
+
+    [Fact]
+    public void FlagBooleanParser_null_and_default_return_false_unparsed()
+    {
+        Assert.False(FlagBooleanParser.TryParse(null, out var nullValue));
+        Assert.False(nullValue.Value);
+        Assert.False(FlagBooleanParser.TryParse(default, out var defaultValue));
+        Assert.False(defaultValue.Value);
+    }
+
     private sealed class ThrowingSettingsRepository : ISettingsRepository
     {
         public T Get<T>(SourceId source, SettingKey key, T fallback) => throw new InvalidOperationException("Settings unavailable.");

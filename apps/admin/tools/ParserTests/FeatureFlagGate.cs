@@ -21,6 +21,14 @@ internal static partial class FeatureFlagGate
     [GeneratedRegex(@"Key\(""([a-z]+(?:\.[a-z0-9_]+){2,4})""\)", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex CatalogKeyLiteralPattern();
 
+    [GeneratedRegex(@"\b(?:IFeatureFlagEvaluator|FeatureFlagKey|ChannelIdentity|RuntimeFeatureFlagEvaluator)\b|\bIsEnabled\s*\(", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex ManifestCouplingPattern();
+
+    // Flag KEYS and MOSTAQLK_FF_* env names only — capability vocabulary like
+    // canOverrideFeatureFlags and the stickyBucketHash doc reference are legitimate.
+    [GeneratedRegex(@"MOSTAQLK_FF_|\b(?:ops|rel)\.[a-z0-9_]+(?:\.[a-z0-9_]+)+\b", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex WebFlagLeakPattern();
+
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
         string ffDir = Path.Combine(root, "docs", "feature-flags");
@@ -132,6 +140,132 @@ internal static partial class FeatureFlagGate
             $"count={hostKeys.Count}");
 
         VerifyNoRawFlagLiteralBypasses(check, root);
+        VerifyManifestPurity(check, root);
+        VerifyWebFlagAbsence(check, root);
+        VerifyDossierParity(check, root, allKeys);
+    }
+
+    /// <summary>
+    /// G7 — pure manifest check: <c>sources/**</c> modules declare capability structure only.
+    /// Feature flags, channel identity, and evaluator calls are host concerns composed via
+    /// <c>PlatformEnablement</c>; a source that reads them breaks the /fc × /ff layering.
+    /// </summary>
+    private static void VerifyManifestPurity(Action<string, bool, string?> check, string root)
+    {
+        string sourcesDir = Path.Combine(root, "sources");
+        var violations = new List<string>();
+        int scanned = 0;
+        if (Directory.Exists(sourcesDir))
+        {
+            foreach (string file in Directory.EnumerateFiles(sourcesDir, "*.cs", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/obj/", StringComparison.Ordinal) || rel.Contains("/bin/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                scanned++;
+                string text = File.ReadAllText(file);
+                foreach (System.Text.RegularExpressions.Match match in ManifestCouplingPattern().Matches(text))
+                {
+                    violations.Add($"{rel}: '{match.Value}'");
+                }
+            }
+        }
+
+        check("feature-flags: sources/** manifest purity scan covered modules (G7)", scanned >= 10, $"scanned={scanned}");
+        check("feature-flags: sources/** carry zero flag/channel/evaluator coupling (G7)",
+            violations.Count == 0,
+            violations.Count == 0 ? null : string.Join(" | ", violations.Take(8)));
+    }
+
+    /// <summary>
+    /// G7 — apps/web receives no flag dump: the Astro app may only carry the pure
+    /// sticky-bucket hash math. Any flag key, <c>MOSTAQLK_FF_*</c> env name, or evaluator
+    /// vocabulary in web sources is a leak.
+    /// </summary>
+    private static void VerifyWebFlagAbsence(Action<string, bool, string?> check, string root)
+    {
+        string webDir = Path.Combine(root, "apps", "web");
+        var violations = new List<string>();
+        int scanned = 0;
+        if (Directory.Exists(webDir))
+        {
+            foreach (string file in Directory.EnumerateFiles(webDir, "*.*", SearchOption.AllDirectories))
+            {
+                string ext = Path.GetExtension(file);
+                if (ext is not (".ts" or ".tsx" or ".astro" or ".js" or ".jsx" or ".mjs"))
+                {
+                    continue;
+                }
+
+                string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/node_modules/", StringComparison.Ordinal) || rel.Contains("/dist/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                scanned++;
+                string text = File.ReadAllText(file);
+                foreach (System.Text.RegularExpressions.Match match in WebFlagLeakPattern().Matches(text))
+                {
+                    violations.Add($"{rel}: '{match.Value}'");
+                }
+            }
+        }
+
+        check("feature-flags: apps/web source scan covered web tree (G7)", scanned >= 20, $"scanned={scanned}");
+        check("feature-flags: apps/web carries zero flag names/env literals (G7)",
+            violations.Count == 0,
+            violations.Count == 0 ? null : string.Join(" | ", violations.Take(8)));
+    }
+
+    /// <summary>
+    /// G7 — registry/dossier parity: every catalog key must have a dossier at
+    /// <c>docs/feature-flags/{key}/index.md</c> whose front-matter carries non-blank
+    /// <c>owner</c>, <c>review_by</c>, and <c>cleanup_ticket</c> (ff_check fields the
+    /// scale tier mandates).
+    /// </summary>
+    private static void VerifyDossierParity(Action<string, bool, string?> check, string root, IReadOnlyList<string> allKeys)
+    {
+        string ffDir = Path.Combine(root, "docs", "feature-flags");
+        var missing = new List<string>();
+        var incomplete = new List<string>();
+        foreach (string key in allKeys)
+        {
+            // Dossier dirs are flat: docs/feature-flags/{key}/index.md — the directory
+            // name IS the full dotted key.
+            string dossierPath = Path.Combine(ffDir, key, "index.md");
+            if (!File.Exists(dossierPath))
+            {
+                missing.Add(key);
+                continue;
+            }
+
+            string text = File.ReadAllText(dossierPath);
+            // owner/review_by/safe_default must carry values; cleanup_ticket must exist as a
+            // field (empty is the incumbent precedent for ops kill-switches awaiting a ticket).
+            foreach (string field in new[] { "owner:", "review_by:", "safe_default:" })
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(text, $@"^{field}[^\S\r\n]*\S+", System.Text.RegularExpressions.RegexOptions.Multiline))
+                {
+                    incomplete.Add($"{key} missing {field}");
+                }
+            }
+
+            if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"^cleanup_ticket:", System.Text.RegularExpressions.RegexOptions.Multiline))
+            {
+                incomplete.Add($"{key} missing cleanup_ticket field");
+            }
+        }
+
+        check("feature-flags: every catalog key has a dossier directory (G7)",
+            missing.Count == 0,
+            missing.Count == 0 ? null : string.Join(", ", missing));
+        check("feature-flags: every dossier carries owner/review_by/cleanup_ticket (G7)",
+            incomplete.Count == 0,
+            incomplete.Count == 0 ? null : string.Join(" | ", incomplete.Take(8)));
     }
 
     private static void VerifyNoRawFlagLiteralBypasses(Action<string, bool, string?> check, string root)

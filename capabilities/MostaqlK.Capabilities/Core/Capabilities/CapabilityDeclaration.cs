@@ -39,7 +39,7 @@ public sealed record CapabilityDeclaration
         PageKey = pageKey;
         Reason = reason;
         Workaround = workaround;
-        ArtifactBindings = artifactBindings ?? [];
+        ArtifactBindings = DeriveBindings(columnRef, pageKey, artifactBindings);
     }
 
     /// <summary>
@@ -72,7 +72,37 @@ public sealed record CapabilityDeclaration
         PageKey = pageKey;
         Reason = reason;
         Workaround = workaround;
-        ArtifactBindings = artifactBindings ?? [];
+        ArtifactBindings = DeriveBindings(columnRef, pageKey, artifactBindings);
+    }
+
+    /// <summary>
+    /// Composes explicit bindings with the coordinates already declared on this entry:
+    /// a <see cref="SchemaColumnRef"/> implies a <see cref="CapabilityArtifactKind.SchemaColumn"/>
+    /// binding and an <see cref="AdminPageKey"/> implies a
+    /// <see cref="CapabilityArtifactKind.DashboardWidget"/> binding, so consumers never
+    /// re-derive them by hand.
+    /// </summary>
+    private static IReadOnlyList<CapabilityArtifactBinding> DeriveBindings(
+        SchemaColumnRef? columnRef,
+        AdminPageKey? pageKey,
+        IReadOnlyList<CapabilityArtifactBinding>? explicitBindings)
+    {
+        var bindings = explicitBindings is null ? new List<CapabilityArtifactBinding>() : new List<CapabilityArtifactBinding>(explicitBindings);
+        if (columnRef is { } column)
+        {
+            bindings.Add(new CapabilityArtifactBinding(
+                CapabilityArtifactKind.SchemaColumn,
+                NonEmptyString.From(PlainString.From($"{column.Table}.{column.Column}"))));
+        }
+
+        if (pageKey is { } page)
+        {
+            bindings.Add(new CapabilityArtifactBinding(
+                CapabilityArtifactKind.DashboardWidget,
+                NonEmptyString.From(PlainString.From($"admin.{page}"))));
+        }
+
+        return bindings;
     }
 
     /// <summary>Canonical capability identifier.</summary>

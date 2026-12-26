@@ -226,6 +226,9 @@ public static class Program
         Run(nameof(TestBugfreeLayerAndGuardGate), TestBugfreeLayerAndGuardGate);
         Run(nameof(TestFeatureFlagGate), TestFeatureFlagGate);
         Run(nameof(TestAccessVesselGate), TestAccessVesselGate);
+        Run(nameof(TestFoundationPurityGate), TestFoundationPurityGate);
+        Run(nameof(TestFacadeBoundaryGate), TestFacadeBoundaryGate);
+        Run(nameof(TestProviderLiteralGate), TestProviderLiteralGate);
         Run(nameof(TestDocsIntegrityGate), TestDocsIntegrityGate);
         Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
         Run(nameof(TestTypingTiersGate), TestTypingTiersGate);
@@ -4190,6 +4193,7 @@ public static class Program
             $"{RepoPaths.MauiSharedRoot}/UI/PlatformComponents/AppIcon/AppIconGlyphExtensions.cs",
             $"{RepoPaths.SourcesMostaqlRoot}/MostaqlSource.cs",
             $"{RepoPaths.SourcesNafezlyRoot}/NafezlySource.cs",
+            $"{RepoPaths.SourcesUpworkRoot}/UpworkSource.cs",
         };
         var hex = new System.Text.RegularExpressions.Regex("#[0-9A-Fa-f]{3,8}\\b");
         var violations = new List<string>();
@@ -5128,6 +5132,12 @@ public static class Program
     private static void TestFeatureFlagGate() => FeatureFlagGate.Verify(Check, FindRepoRoot());
 
     private static void TestAccessVesselGate() => AccessVesselGate.Verify(Check, FindRepoRoot());
+
+    private static void TestFoundationPurityGate() => FoundationPurityGate.Verify(Check, FindRepoRoot());
+
+    private static void TestFacadeBoundaryGate() => FacadeBoundaryGate.Verify(Check, FindRepoRoot());
+
+    private static void TestProviderLiteralGate() => ProviderLiteralGate.Verify(Check, FindRepoRoot());
 
     private static void TestDocsIntegrityGate() => DocsIntegrityGate.Verify(Check, FindRepoRoot());
 

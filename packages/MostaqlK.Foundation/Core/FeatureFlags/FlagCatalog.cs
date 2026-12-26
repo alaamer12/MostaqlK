@@ -5,8 +5,8 @@ namespace MostaqlK.Core.FeatureFlags;
 
 /// <summary>
 /// Immutable compiled catalog: every <see cref="FeatureFlagDefinition"/> plus the
-/// <see cref="FlagTargetingRule"/>s that apply to them. Tier/app catalogs
-/// (<c>MostaqlKFlags</c>, <c>MobileFlags</c>, ...) build one of these; the engine
+/// <see cref="FlagTargetingRule"/>s that apply to them. Tier/app flag catalogs
+/// build one of these; the engine
 /// validates it once at registration so evaluation itself is allocation-light
 /// and throw-free.
 /// </summary>

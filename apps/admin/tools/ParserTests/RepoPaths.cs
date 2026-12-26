@@ -12,6 +12,7 @@ internal static class RepoPaths
     public const string SourcesRoot = "sources";
     public const string SourcesMostaqlRoot = "sources/MostaqlK.Sources.Mostaql";
     public const string SourcesNafezlyRoot = "sources/MostaqlK.Sources.Nafezly";
+    public const string SourcesUpworkRoot = "sources/MostaqlK.Sources.Upwork";
     public const string MauiSharedRoot = "packages/MostaqlK.Maui.Shared";
     public const string DesktopRoot = "apps/desktop";
     public const string MobileRoot = "apps/mobile";
@@ -25,6 +26,7 @@ internal static class RepoPaths
         RuntimeRoot,
         SourcesMostaqlRoot,
         SourcesNafezlyRoot,
+        SourcesUpworkRoot,
     ];
 
     public static readonly string[] AllMauiClientRoots =
@@ -57,6 +59,10 @@ internal static class RepoPaths
     // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string SourceNafezlyPath(string root, params string[] segments) =>
         TierPath(root, SourcesNafezlyRoot, segments);
+
+    // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
+    public static string SourceUpworkPath(string root, params string[] segments) =>
+        TierPath(root, SourcesUpworkRoot, segments);
 
     // boundary: System.IO repo-path composition strings consumed by File/Directory APIs
     public static string MauiSharedPath(string root, params string[] segments) =>
