@@ -3,6 +3,9 @@ using Microsoft.JSInterop;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
+// Interop exceptions propagate to callers, which guard with try/catch (JSException/TaskCanceledException/InvalidOperationException).
+#pragma warning disable BL0016
+
 namespace MostaqlK.Admin.Components;
 
 public sealed record AdminExportDownload(PlainBool Ok, PlainInt StatusCode, PlainString? Title);
@@ -51,3 +54,5 @@ public static class AdminInterop
     public static ValueTask UnobserveChartVisibilityAsync(this IJSRuntime js, ElementReference element) =>
         js.InvokeVoidAsync("adminInterop.unobserveChartVisibility", element);
 }
+
+#pragma warning restore BL0016

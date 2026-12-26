@@ -517,7 +517,6 @@
 
         _exporting = true;
         _exportError = null;
-        StateHasChanged();
         try
         {
             var query = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
@@ -580,7 +579,6 @@
         finally
         {
             _exporting = false;
-            StateHasChanged();
         }
     }
 

@@ -1011,8 +1011,8 @@ public partial class PipelineRadar : ContentView
 
             // Short fade + small translation - never an instantly appearing panel.
             await Task.WhenAll(
-                TooltipPanel.FadeToAsync(1, (uint)TooltipDuration, Easing.CubicOut),
-                TooltipPanel.TranslateToAsync(0, 0, (uint)TooltipDuration, Easing.CubicOut)).ConfigureAwait(false);
+                TooltipPanel.FadeToAsync(1, (uint)TooltipDuration, Easing.CubicOut, cts.Token),
+                TooltipPanel.TranslateToAsync(0, 0, (uint)TooltipDuration, Easing.CubicOut, cts.Token)).ConfigureAwait(false);
         }
         catch (TaskCanceledException)
         {
@@ -1048,8 +1048,8 @@ public partial class PipelineRadar : ContentView
             }
 
             await Task.WhenAll(
-                TooltipPanel.FadeToAsync(0, (uint)TooltipDuration, Easing.CubicOut),
-                TooltipPanel.TranslateToAsync(0, -6, (uint)TooltipDuration, Easing.CubicOut)).ConfigureAwait(false);
+                TooltipPanel.FadeToAsync(0, (uint)TooltipDuration, Easing.CubicOut, cts.Token),
+                TooltipPanel.TranslateToAsync(0, -6, (uint)TooltipDuration, Easing.CubicOut, cts.Token)).ConfigureAwait(false);
 
             if (!cts.IsCancellationRequested)
             {

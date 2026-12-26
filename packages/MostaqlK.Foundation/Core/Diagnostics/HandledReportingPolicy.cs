@@ -200,7 +200,7 @@ public static class HandledReportingPolicy
         lock (Gate)
         {
             Keys.Clear();
-            Forwarded.Clear(); // instance Clear() exists since .NET 9; we target net10 on every TFM
+            Forwarded.Clear(); // instance Clear() exists since .NET 9; we target net11 on every TFM
             _totalForwarded = 0;
         }
     }

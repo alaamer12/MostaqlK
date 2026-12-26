@@ -16,20 +16,25 @@ param (
 $env:DOTNET_USE_POLLING_FILE_WATCHER = "1"
 
 $tfm = switch ($Platform) {
-    "Windows" { "net10.0-windows10.0.19041.0" }
-    "Android" { "net10.0-android" }
-    "iOS"     { "net10.0-ios" }
+    "Windows" { "net11.0-windows10.0.19041.0" }
+    "Android" { "net11.0-android" }
+    "iOS"     { "net11.0-ios" }
+}
+$project = switch ($Platform) {
+    "Windows" { "apps/desktop/MostaqlK.Desktop.csproj" }
+    "Android" { "apps/mobile/MostaqlK.Mobile.csproj" }
+    "iOS"     { "apps/mobile/MostaqlK.Mobile.csproj" }
 }
 
 Write-Host "Running MostaqlK for $Platform ($Configuration)..." -ForegroundColor Cyan
 
 if ($Watch) {
     Write-Host "Starting dotnet watch with Hot Reload (Polling File Watcher enabled)..." -ForegroundColor Yellow
-    dotnet watch --project apps/desktop/MostaqlK.Desktop.csproj -f $tfm -c $Configuration
+    dotnet watch --project $project -f $tfm -c $Configuration
 } else {
     if ($Platform -eq "Android") {
-        dotnet build apps/desktop/MostaqlK.Desktop.csproj -t:Run -f $tfm -c $Configuration
+        dotnet build $project -t:Run -f $tfm -c $Configuration
     } else {
-        dotnet run --project apps/desktop/MostaqlK.Desktop.csproj -f $tfm -c $Configuration
+        dotnet run --project $project -f $tfm -c $Configuration
     }
 }

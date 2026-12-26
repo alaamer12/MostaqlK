@@ -162,9 +162,9 @@ public sealed class SourceCadenceSchedulingTests
     private sealed class RecordingRecurringJobManager : IRecurringJobManager
     {
         // boundary: Hangfire recurring-job ids are raw strings
-        public Dictionary<string, Job> Jobs { get; } = [];
+        public Dictionary<string, Job> Jobs { get; } = new(StringComparer.Ordinal);
         // boundary: Hangfire recurring-job ids/cron expressions are raw strings
-        public Dictionary<string, string> Crons { get; } = [];
+        public Dictionary<string, string> Crons { get; } = new(StringComparer.Ordinal);
         // boundary: Hangfire recurring-job ids are raw strings
         public List<string> Removed { get; } = [];
 

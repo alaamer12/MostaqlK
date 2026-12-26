@@ -1,4 +1,4 @@
-# Codemagic CI for MostaqlK — .NET 10 MAUI mobile app (apps/mobile).
+# Codemagic CI for MostaqlK — .NET 11 MAUI mobile app (apps/mobile).
 # Follows https://docs.codemagic.io/yaml-quick-start/building-a-dotnet-maui-app/
 #
 # Prerequisites in the Codemagic UI (Team settings -> codemagic.yaml settings):
@@ -36,7 +36,7 @@ workflows:
           if [ ! -x "$DOTNET/dotnet" ]; then
             wget https://dot.net/v1/dotnet-install.sh
             chmod +x dotnet-install.sh
-            ./dotnet-install.sh --channel 10.0 --install-dir $DOTNET_PATH
+            ./dotnet-install.sh --channel 11.0 --install-dir $DOTNET_PATH
           fi
 
       - name: Install MAUI workloads
@@ -78,13 +78,13 @@ workflows:
           # different global properties, so parallel MSBuild nodes race writing
           # the same deps.json (MSB4018 IOException). Serialize to be safe.
           $DOTNET build apps/mobile/MostaqlK.Mobile.csproj \
-            -f net10.0-android -c Debug -p:Channel=canary \
+            -f net11.0-android -c Debug -p:Channel=canary \
             -p:AndroidSdkDirectory=$HOME/android-sdk \
             -p:EmbedAssembliesIntoApk=true -m:1
 
     artifacts:
-      - apps/mobile/bin/Debug/net10.0-android/**/com.mostaqlk.canary-Signed.apk
-      - apps/mobile/bin/Debug/net10.0-android/**/*.apk
+      - apps/mobile/bin/Debug/net11.0-android/**/com.mostaqlk.canary-Signed.apk
+      - apps/mobile/bin/Debug/net11.0-android/**/*.apk
 
   android-release:
     name: Android Release AAB (canary, signed)
@@ -110,7 +110,7 @@ workflows:
           if [ ! -x "$DOTNET/dotnet" ]; then
             wget https://dot.net/v1/dotnet-install.sh
             chmod +x dotnet-install.sh
-            ./dotnet-install.sh --channel 10.0 --install-dir $DOTNET_PATH
+            ./dotnet-install.sh --channel 11.0 --install-dir $DOTNET_PATH
           fi
 
       - name: Install MAUI workloads
@@ -147,7 +147,7 @@ workflows:
         script: |
           mkdir -p artifacts
           $DOTNET publish apps/mobile/MostaqlK.Mobile.csproj \
-            -f net10.0-android -c Release \
+            -f net11.0-android -c Release \
             -p:Channel=canary \
             -p:AndroidSdkDirectory=$HOME/android-sdk \
             -p:AndroidKeyStore=True \

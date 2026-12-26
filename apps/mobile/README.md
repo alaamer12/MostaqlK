@@ -1,6 +1,6 @@
 # MostaqlK Mobile (`apps/mobile`)
 
-The native `.NET 10 MAUI` mobile client for MostaqlK targeting `net10.0-android` and `net10.0-ios`. Shares ViewModels, design tokens, platform-neutral services, and MAUI resources from [`packages/MostaqlK.Maui.Shared`](../../packages/MostaqlK.Maui.Shared/) alongside the 5-tier core libraries (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and `sources/MostaqlK.Sources.*`), while maintaining its own independent local SQLite database and channel-isolated app identity.
+The native `.NET 11 MAUI` mobile client for MostaqlK targeting `net11.0-android` and `net11.0-ios`. Shares ViewModels, design tokens, platform-neutral services, and MAUI resources from [`packages/MostaqlK.Maui.Shared`](../../packages/MostaqlK.Maui.Shared/) alongside the 5-tier core libraries (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and `sources/MostaqlK.Sources.*`), while maintaining its own independent local SQLite database and channel-isolated app identity.
 
 **Version:** `Label="MobileVersion"` (`0.1.0.devN`, build `ApplicationVersion`) in [`MostaqlK.Mobile.csproj`](MostaqlK.Mobile.csproj). Release history: [`CHANGELOG.md`](CHANGELOG.md). Repository docs home: [`../../docs/index.md`](../../docs/index.md).
 
@@ -15,7 +15,7 @@ Stable and canary builds install side by side on Android and iOS without sharing
 
 ## Directory Layout
 
-- `MostaqlK.Mobile.csproj` — MAUI single-project mobile head (`net10.0-android;net10.0-ios`)
+- `MostaqlK.Mobile.csproj` — MAUI single-project mobile head (`net11.0-android;net11.0-ios`)
 - `App.xaml` / `App.xaml.cs` — Mobile application lifecycle, theme/source palette initialization, and background pipeline coordination
 - `AppShell.xaml` / `AppShell.xaml.cs` — RTL `TabBar` (`MainWindowPage`, `ProfilePage`, `SettingsPanel`, `AboutPage`) and detail/welcome route registration (`ProjectDetailsPage`, `WelcomePage`)
 - `MauiProgram.cs` — Mobile DI composition root, isolated SQLite store, Sentry setup, Android `AndroidWebViewTokenMint`, and mobile no-op host adapters
@@ -27,16 +27,16 @@ Stable and canary builds install side by side on Android and iOS without sharing
 
 ```powershell
 # Android Debug (canary channel)
-dotnet build apps\mobile\MostaqlK.Mobile.csproj -f net10.0-android -c Debug -p:Channel=canary
+dotnet build apps\mobile\MostaqlK.Mobile.csproj -f net11.0-android -c Debug -p:Channel=canary
 
 # iOS Debug (requires macOS / Xcode build host)
-dotnet build apps\mobile\MostaqlK.Mobile.csproj -f net10.0-ios -c Debug -p:Channel=canary
+dotnet build apps\mobile\MostaqlK.Mobile.csproj -f net11.0-ios -c Debug -p:Channel=canary
 ```
 
 ## Codemagic CI (Android)
 
 Root [`codemagic.yaml`](../../codemagic.yaml) defines two workflows on `mac_mini_m2` instances,
-both building `net10.0-android` with `-p:Channel=canary`:
+both building `net11.0-android` with `-p:Channel=canary`:
 
 | Workflow | Output | Notes |
 |---|---|---|
@@ -50,8 +50,8 @@ automatic builds are wanted.
 Environment quirks baked into the workflows (each cost a failed build to discover):
 
 - **Full `maui` workload is required.** `dotnet restore` evaluates every `TargetFramework` in the
-  graph — `apps/mobile` targets `net10.0-android;net10.0-ios` and `MostaqlK.Maui.Shared` adds
-  `net10.0-maccatalyst` — so android-only builds still demand the ios/maccatalyst workloads
+  graph — `apps/mobile` targets `net11.0-android;net11.0-ios` and `MostaqlK.Maui.Shared` adds
+  `net11.0-maccatalyst` — so android-only builds still demand the ios/maccatalyst workloads
   (NETSDK1147). This also forces a macOS instance; Linux cannot install them.
 - **Self-contained Android SDK at `$HOME/android-sdk`.** The Codemagic image lacks the
   `android-36` platform (XA5207), its bundled `sdkmanager` crashes on the provisioned JDK

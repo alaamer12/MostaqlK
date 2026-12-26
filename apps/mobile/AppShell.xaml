@@ -1,22 +1,24 @@
-<?xml version="1.0" encoding="UTF-8" ?>
+﻿<?xml version="1.0" encoding="UTF-8" ?>
 <Shell x:Class="MostaqlK.AppShell"
        xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-       xmlns:projectViews="clr-namespace:MostaqlK.Features.Projects.Views"
        xmlns:homeViews="clr-namespace:MostaqlK.Features.Home.Views"
        xmlns:moreViews="clr-namespace:MostaqlK.Features.More.Views"
+       xmlns:projectViews="clr-namespace:MostaqlK.Features.Projects.Views"
        Title=""
        FlowDirection="RightToLeft"
        FlyoutBehavior="Disabled"
        Shell.NavBarIsVisible="False"
-       Shell.TabBarIsVisible="False"
        Shell.TabBarBackgroundColor="{DynamicResource Surface}"
        Shell.TabBarForegroundColor="{DynamicResource Brand}"
+       Shell.TabBarIsVisible="False"
        Shell.TabBarTitleColor="{DynamicResource Brand}"
        Shell.TabBarUnselectedColor="{DynamicResource TextMuted}">
 
-	<!-- Design-parity tabs: the mobile chrome (MobileAppBar + MobileBottomNav inside
-	     TabScaffold) replaces the platform tab bar, so every ShellContent hides it. -->
+	<!--
+		Design-parity tabs: the mobile chrome (MobileAppBar + MobileBottomNav inside
+		TabScaffold) replaces the platform tab bar, so every ShellContent hides it.
+	-->
 	<TabBar>
 		<ShellContent Title="المنزل"
 		              ContentTemplate="{DataTemplate homeViews:HomePage}"

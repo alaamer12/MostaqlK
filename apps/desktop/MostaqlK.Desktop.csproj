@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>net10.0-maccatalyst</TargetFrameworks>
-		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
+		<TargetFrameworks>net11.0-maccatalyst</TargetFrameworks>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net11.0-windows10.0.19041.0</TargetFrameworks>
 		<SatelliteResourceLanguages>ar</SatelliteResourceLanguages>
 
 		<OutputType>Exe</OutputType>
@@ -27,7 +27,7 @@
 
 		<WindowsPackageType>None</WindowsPackageType>
 
-		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 		<EnableDefaultWinUICustomMain Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">false</EnableDefaultWinUICustomMain>
@@ -37,12 +37,12 @@
 	</PropertyGroup>
 
 	<PropertyGroup Label="DesktopVersion">
-		<ApplicationDisplayVersion>1.0.4.dev125</ApplicationDisplayVersion>
-		<ApplicationVersion>130</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.4.dev126</ApplicationDisplayVersion>
+		<ApplicationVersion>131</ApplicationVersion>
 		<Version>1.0.4</Version>
-		<InformationalVersion>1.0.4.dev125</InformationalVersion>
-		<FileVersion>1.0.4.46</FileVersion>
-		<AssemblyVersion>1.0.4.46</AssemblyVersion>
+		<InformationalVersion>1.0.4.dev126</InformationalVersion>
+		<FileVersion>1.0.4.47</FileVersion>
+		<AssemblyVersion>1.0.4.47</AssemblyVersion>
 		<Description>MostaqlK Desktop</Description>
 	</PropertyGroup>
 
@@ -106,32 +106,32 @@
 		<ProjectReference Include="..\..\packages\MostaqlK.Types\MostaqlK.Types.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
 		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="..\..\packages\MostaqlK.Foundation\MostaqlK.Foundation.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
 		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="..\..\capabilities\MostaqlK.Capabilities\MostaqlK.Capabilities.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
 		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
 		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
 		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
 		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 	</ItemGroup>
 

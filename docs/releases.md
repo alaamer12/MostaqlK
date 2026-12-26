@@ -18,15 +18,15 @@ Documentation and design prototypes are **never duplicated into `main/`, `canary
 
 ## 2. Independent Surface Versioning
 
-**Desktop** (`apps/desktop`) and **Mobile** (`apps/mobile`) are separate `.NET 10 MAUI` hosts over shared [`packages/MostaqlK.Maui.Shared`](../packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj), with **independent version numbers and release lifecycles**:
+**Desktop** (`apps/desktop`) and **Mobile** (`apps/mobile`) are separate `.NET 11 MAUI` hosts over shared [`packages/MostaqlK.Maui.Shared`](../packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj), with **independent version numbers and release lifecycles**:
 
 | Surface | Package / Project | Version Authority | Format | Changelog |
 |---|---|---|---|---|
-| **Desktop** | [`apps/desktop`](../apps/desktop/MostaqlK.Desktop.csproj) (`net10.0-windows*`, `net10.0-maccatalyst`) | `<PropertyGroup Label="DesktopVersion">` in `MostaqlK.Desktop.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/desktop/CHANGELOG.md`](../apps/desktop/CHANGELOG.md) |
-| **Mobile** | [`apps/mobile`](../apps/mobile/MostaqlK.Mobile.csproj) (`net10.0-android`, `net10.0-ios`) | `<PropertyGroup Label="MobileVersion">` in `MostaqlK.Mobile.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/mobile/CHANGELOG.md`](../apps/mobile/CHANGELOG.md) |
+| **Desktop** | [`apps/desktop`](../apps/desktop/MostaqlK.Desktop.csproj) (`net11.0-windows*`, `net11.0-maccatalyst`) | `<PropertyGroup Label="DesktopVersion">` in `MostaqlK.Desktop.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/desktop/CHANGELOG.md`](../apps/desktop/CHANGELOG.md) |
+| **Mobile** | [`apps/mobile`](../apps/mobile/MostaqlK.Mobile.csproj) (`net11.0-android`, `net11.0-ios`) | `<PropertyGroup Label="MobileVersion">` in `MostaqlK.Mobile.csproj` | `MAJOR.MINOR.PATCH.dev{n}` (`ApplicationDisplayVersion`, `InformationalVersion`, `ApplicationVersion`, `Version`) | [`apps/mobile/CHANGELOG.md`](../apps/mobile/CHANGELOG.md) |
 | **Admin + Shared `.NET` Tiers** | `apps/admin` + `packages/`, `capabilities/`, `runtime/`, `sources/` | `<Version>` in [`MostaqlK.Admin.csproj`](../apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj) | SemVer | [`apps/admin/CHANGELOG.md`](../apps/admin/CHANGELOG.md) |
 | **Web & Academy** | `apps/web` | `"version"` in [`package.json`](../apps/web/package.json) | SemVer | [`apps/web/CHANGELOG.md`](../apps/web/CHANGELOG.md) |
-| **Telegram Bot** | `apps/telegram` (`net10.0` headless) | `<Version>` in [`MostaqlK.Telegram.csproj`](../apps/telegram/MostaqlK.Telegram.csproj) | SemVer | [`apps/telegram/CHANGELOG.md`](../apps/telegram/CHANGELOG.md) |
+| **Telegram Bot** | `apps/telegram` (`net11.0` headless) | `<Version>` in [`MostaqlK.Telegram.csproj`](../apps/telegram/MostaqlK.Telegram.csproj) | SemVer | [`apps/telegram/CHANGELOG.md`](../apps/telegram/CHANGELOG.md) |
 
 > Live version numbers live only in the [`index.md`](index.md) Surface × Version × Channel matrix — this table owns authority, format, and changelog routing, not current values.
 

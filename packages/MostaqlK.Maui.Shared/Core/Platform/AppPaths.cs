@@ -124,8 +124,23 @@ public static partial class AppPaths
         var tag =
             Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? typeof(AppPaths).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-            ?? AppInfo.Current.VersionString;
+            ?? MauiAppInfoVersion();
         return string.IsNullOrWhiteSpace(tag) ? "0.0.0.dev0" : tag;
+    }
+
+    // AppInfo lives in Microsoft.Maui.Essentials, which headless consumers of this file
+    // (MostaqlK.UITests links it as source) do not reference — resolve it by name so the
+    // fallback degrades to null there instead of failing to compile.
+    private static string? MauiAppInfoVersion()
+    {
+        var appInfoType = Type.GetType("Microsoft.Maui.Essentials.AppInfo, Microsoft.Maui.Essentials");
+        var current = appInfoType
+            ?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static)
+            ?.GetValue(null);
+        return current
+            ?.GetType()
+            .GetProperty("VersionString", BindingFlags.Public | BindingFlags.Instance)
+            ?.GetValue(current) as string;
     }
 
     /// <summary>Typed <see cref="MostaqlK.Types.Brands.VersionTag"/> view of <see cref="VersionTag"/>.</summary>

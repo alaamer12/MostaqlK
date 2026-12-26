@@ -90,7 +90,7 @@ internal static class DuckDbParquetReader
         {
             foreach (var configuration in new[] { "Release", "Debug" })
             {
-                var candidate = Path.Combine(current.FullName, "src", "MostaqlK.Admin", "bin", configuration, "net10.0");
+                var candidate = Path.Combine(current.FullName, "src", "MostaqlK.Admin", "bin", configuration, "net11.0");
                 if (File.Exists(Path.Combine(candidate, "DuckDB.NET.Data.dll")))
                 {
                     return candidate;

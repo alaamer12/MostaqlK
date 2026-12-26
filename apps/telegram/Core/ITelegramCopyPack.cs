@@ -10,48 +10,48 @@ namespace MostaqlK.Telegram.Core;
 public interface ITelegramCopyPack
 {
     /// <summary>BCP-47 tag this pack serves.</summary>
-    LanguageTag LanguageTag { get; }
+    public LanguageTag LanguageTag { get; }
 
-    string SourcePickerPrompt(LanguageTag languageTag, int sourceCount);
-    string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount);
-    string NextStep(LanguageTag languageTag);
-    string ConfirmStep(LanguageTag languageTag);
-    string ConfirmPrompt(LanguageTag languageTag);
-    string RestartLabel(LanguageTag languageTag);
-    string WelcomeActive(LanguageTag languageTag);
-    string Paused();
-    string Resumed();
-    string Stopped();
-    string Help(LanguageTag languageTag);
-    string UnknownCommand(LanguageTag languageTag);
-    string LanguagePicker(LanguageTag languageTag);
-    string LanguageSet(LanguageTag languageTag);
-    string LanguageName(LanguageTag languageTag);
-    string SignupsPaused();
+    public string SourcePickerPrompt(LanguageTag languageTag, int sourceCount);
+    public string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount);
+    public string NextStep(LanguageTag languageTag);
+    public string ConfirmStep(LanguageTag languageTag);
+    public string ConfirmPrompt(LanguageTag languageTag);
+    public string RestartLabel(LanguageTag languageTag);
+    public string WelcomeActive(LanguageTag languageTag);
+    public string Paused();
+    public string Resumed();
+    public string Stopped();
+    public string Help(LanguageTag languageTag);
+    public string UnknownCommand(LanguageTag languageTag);
+    public string LanguagePicker(LanguageTag languageTag);
+    public string LanguageSet(LanguageTag languageTag);
+    public string LanguageName(LanguageTag languageTag);
+    public string SignupsPaused();
 
     // --- Saved-search queries (/filter flow; the application service owns these sends) ---
-    string FilterPrompt(LanguageTag languageTag);
-    string CancelLabel(LanguageTag languageTag);
-    string QueryCancelled();
-    string QuerySaved(LanguageTag languageTag, string query, int projectCount);
-    string QueryValidating(LanguageTag languageTag);
-    string QueryRejected(LanguageTag languageTag);
-    string QueryInvalid(LanguageTag languageTag);
-    string QueryUnavailable(LanguageTag languageTag);
-    string QueryLimitReached(LanguageTag languageTag, int maxQueries);
+    public string FilterPrompt(LanguageTag languageTag);
+    public string CancelLabel(LanguageTag languageTag);
+    public string QueryCancelled();
+    public string QuerySaved(LanguageTag languageTag, string query, int projectCount);
+    public string QueryValidating(LanguageTag languageTag);
+    public string QueryRejected(LanguageTag languageTag);
+    public string QueryInvalid(LanguageTag languageTag);
+    public string QueryUnavailable(LanguageTag languageTag);
+    public string QueryLimitReached(LanguageTag languageTag, int maxQueries);
 
     /// <summary>Localized description shown in the client's /-command menu for <paramref name="command"/>.</summary>
-    string CommandDescription(TelegramBotCommand command);
+    public string CommandDescription(TelegramBotCommand command);
 
     // --- Alert card labels (formatter consumes these) ---
-    string LabelBudget(LanguageTag languageTag);
-    string LabelProposals(LanguageTag languageTag);
-    string LabelDuration(LanguageTag languageTag);
-    string LabelSkills(LanguageTag languageTag);
-    string LabelSource(LanguageTag languageTag);
-    string OpenProject(LanguageTag languageTag);
-    string DigestHeader(LanguageTag languageTag, int count);
-    string NewProjectAlert(LanguageTag languageTag);
+    public string LabelBudget(LanguageTag languageTag);
+    public string LabelProposals(LanguageTag languageTag);
+    public string LabelDuration(LanguageTag languageTag);
+    public string LabelSkills(LanguageTag languageTag);
+    public string LabelSource(LanguageTag languageTag);
+    public string OpenProject(LanguageTag languageTag);
+    public string DigestHeader(LanguageTag languageTag, int count);
+    public string NewProjectAlert(LanguageTag languageTag);
 }
 
 /// <summary>Built-in ar + en copy packs with BCP-47 fallback (ar-EG → ar → en).</summary>

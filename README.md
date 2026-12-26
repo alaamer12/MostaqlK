@@ -6,13 +6,13 @@ MostaqlK monitors freelance-project marketplaces — `mostaql.com` and `nafezly.
 
 | Surface | Path | Stack | What it is |
 |---------|------|-------|------------|
-| Desktop client | [`apps/desktop`](apps/desktop) | .NET 10 MAUI (Windows primary, MacCatalyst) | Tray-resident watcher: poll → discover → enrich → store → toast. Composes [`packages/MostaqlK.Maui.Shared`](packages/MostaqlK.Maui.Shared), `packages/`, `capabilities/`, `runtime/`, and `sources/`. |
-| Mobile client | [`apps/mobile`](apps/mobile) | .NET 10 MAUI (Android, iOS) | Mobile client host composing [`packages/MostaqlK.Maui.Shared`](packages/MostaqlK.Maui.Shared), `packages/`, `capabilities/`, `runtime/`, and `sources/`. |
-| Admin workbench | [`apps/admin`](apps/admin) | .NET 10 Blazor Server + DuckDB + Hangfire | Scraper dashboard, DuckDB analytics projection, Hangfire jobs, ASP.NET Identity; Docker/Railway deploy. |
+| Desktop client | [`apps/desktop`](apps/desktop) | .NET 11 MAUI (Windows primary, MacCatalyst) | Tray-resident watcher: poll → discover → enrich → store → toast. Composes [`packages/MostaqlK.Maui.Shared`](packages/MostaqlK.Maui.Shared), `packages/`, `capabilities/`, `runtime/`, and `sources/`. |
+| Mobile client | [`apps/mobile`](apps/mobile) | .NET 11 MAUI (Android, iOS) | Mobile client host composing [`packages/MostaqlK.Maui.Shared`](packages/MostaqlK.Maui.Shared), `packages/`, `capabilities/`, `runtime/`, and `sources/`. |
+| Admin workbench | [`apps/admin`](apps/admin) | .NET 11 Blazor Server + DuckDB + Hangfire | Scraper dashboard, DuckDB analytics projection, Hangfire jobs, ASP.NET Identity; Docker/Railway deploy. |
 | Website & academy | [`apps/web`](apps/web) | Astro SSR + PocketBase, bun toolchain | Arabic-first public site, academy content, authenticated editor studio. |
 | Repo docs, design & gates | [`docs`](docs), [`design`](design), [`tools`](tools) | Markdown, PowerShell, Python | Map-first docs (`docs/index.md`), interactive Design Studio (`design/index.html`), ADRs, DocFX toc, `quality-gate.ps1` |
 
-The shared `.NET 10` layers follow the 5-tier topology (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and isolated per-platform `sources/MostaqlK.Sources.*`) compiled by both the MAUI app and the Admin. Shared code never names a platform; `ParserTests` (`TopologyBoundaryGate`) enforces the boundary DAG.
+The shared `.NET 11` layers follow the 5-tier topology (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, and isolated per-platform `sources/MostaqlK.Sources.*`) compiled by both the MAUI app and the Admin. Shared code never names a platform; `ParserTests` (`TopologyBoundaryGate`) enforces the boundary DAG.
 
 ## Quick start
 

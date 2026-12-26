@@ -218,7 +218,7 @@ internal static class NativeCrashForwarder
 
         var reported = LoadReported();
         var clusters = NativeCrashIntake.Cluster(
-            [.. backlog.Select(l => l.Record)],
+            (global::MostaqlK.Core.Diagnostics.PendingCrashRecord[])[.. backlog.Select(l => l.Record)],
             NativeCrashIntake.ClusterWindow,
             NativeCrashIntake.LoopThreshold);
 

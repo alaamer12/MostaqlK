@@ -251,11 +251,11 @@ public sealed partial class OnboardingViewModel : ObservableObject
         _profiles = profiles;
         _globalStatus = globalStatus;
         var requestedSeconds = settings.GetGlobal(SettingsKeys.PollIntervalSeconds, SourceCadence.DefaultPollIntervalSeconds.Primitive.Value);
-        Platforms = [.. enablement.AllSources.Select(id => new PlatformChoiceItem(
+        Platforms = (global::MostaqlK.Features.Onboarding.ViewModels.PlatformChoiceItem[])[.. enablement.AllSources.Select(id => new PlatformChoiceItem(
             registry.Get(id),
             enablement,
             registry.Get(id).ClampPollInterval(PollIntervalSeconds.From(MostaqlK.Types.Primitives.PlainInt.From(requestedSeconds))).Primitive.Value))];
-        Interests = [.. SharedFilterVocabulary.CommonCategoryOptions(registry).Select(o => new InterestChoiceItem(o))];
+        Interests = (global::MostaqlK.Features.Onboarding.ViewModels.InterestChoiceItem[])[.. SharedFilterVocabulary.CommonCategoryOptions(registry).Select(o => new InterestChoiceItem(o))];
         CurrentStep = 0;
         RefreshGroupSummaries();
     }
@@ -358,7 +358,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
             : null;
 
     private IReadOnlyList<OnboardingInterestSelection> SelectedInterestSelections() =>
-        [.. Interests.Where(i => i.IsSelected).Select(i => new OnboardingInterestSelection(
+        (global::MostaqlK.Services.Onboarding.OnboardingInterestSelection[])[.. Interests.Where(i => i.IsSelected).Select(i => new OnboardingInterestSelection(
             MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From(i.Value)),
             MostaqlK.Types.Primitives.NonEmptyString.From(MostaqlK.Types.Primitives.PlainString.From(
                 string.IsNullOrWhiteSpace(i.LabelAr) ? i.Value : i.LabelAr))))];

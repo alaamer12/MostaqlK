@@ -18,7 +18,7 @@
 *Engineering stacks, repository layout, runtime subsystems, doctrines, and operational playbooks.*
 
 - [`tech/index.md`](tech/index.md) — Tech tier router:
-  - [`tech/shared/index.md`](tech/shared/index.md) — 5-tier `.NET 10` layout, pipeline engine (`DiffEngine`, `WorkerPool`, `TokenBucketRateLimiter`), and backend-UI contract
+  - [`tech/shared/index.md`](tech/shared/index.md) — 5-tier `.NET 11` layout, pipeline engine (`DiffEngine`, `WorkerPool`, `TokenBucketRateLimiter`), and backend-UI contract
   - [`tech/desktop/index.md`](tech/desktop/index.md) — WinUI, bundle extraction guard (portable single-file deprecated), watchdog, crash forwarding, and WebView2 WAF mint
   - [`tech/mobile/index.md`](tech/mobile/index.md) — MAUI touch parity playbook, Android WebView mint, and mobile pixel parity pipeline
   - [`tech/admin/index.md`](tech/admin/index.md) — Blazor Server, DuckDB projection, Hangfire single-replica SQLite, Docker, and Railway deployment

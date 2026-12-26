@@ -336,17 +336,8 @@ public class PollForegroundService : Service
             .SetOngoing(true)
             .SetContentIntent(openApp);
 
-        if (OperatingSystem.IsAndroidVersionAtLeast(23))
-        {
-            var stopIcon = Android.Graphics.Drawables.Icon.CreateWithResource(this, global::Android.Resource.Drawable.IcMenuCloseClearCancel);
-            builder.AddAction(new Notification.Action.Builder(stopIcon, "إيقاف", stopPending).Build());
-        }
-        else
-        {
-#pragma warning disable CA1422 // Legacy API 21-22 fallback for the Stop action button.
-            builder.AddAction(global::Android.Resource.Drawable.IcMenuCloseClearCancel, "إيقاف", stopPending);
-#pragma warning restore CA1422
-        }
+        var stopIcon = Android.Graphics.Drawables.Icon.CreateWithResource(this, global::Android.Resource.Drawable.IcMenuCloseClearCancel);
+        builder.AddAction(new Notification.Action.Builder(stopIcon, "إيقاف", stopPending).Build());
 
         return builder.Build();
     }

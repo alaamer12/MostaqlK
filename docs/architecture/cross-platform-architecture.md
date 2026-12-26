@@ -24,16 +24,16 @@ A filename expresses **at most ONE axis of variation**. Compounding two axes in 
 
 ## 2. Target Three-Project MAUI Topology (Wave 2 Migration)
 
-Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), the former `apps/maui` was split into three `.NET 10` projects to enforce compile-time isolation between Desktop and Mobile:
+Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), the former `apps/maui` was split into three `.NET 11` projects to enforce compile-time isolation between Desktop and Mobile:
 
 > [!NOTE]
-> **Same `.NET 10 MAUI` Framework on Both Hosts:** `apps/desktop` and `apps/mobile` are **both `.NET MAUI` applications** (`<UseMaui>true</UseMaui>`), not separate frameworks or a fresh mobile rewrite. All shared MAUI UI controls, `DesignTokens`, theme/morph mechanics, and ViewModels stay unified in `packages/MostaqlK.Maui.Shared`, alongside the shared `net10.0` core tiers (`packages/`, `capabilities/`, `runtime/`, `sources/`). Each host project holds only its thin app head (`MauiProgram.cs`, `AppShell.xaml`, `ApplicationId`, OS-only packages/assets, and host-unique screens).
+> **Same `.NET 11 MAUI` Framework on Both Hosts:** `apps/desktop` and `apps/mobile` are **both `.NET MAUI` applications** (`<UseMaui>true</UseMaui>`), not separate frameworks or a fresh mobile rewrite. All shared MAUI UI controls, `DesignTokens`, theme/morph mechanics, and ViewModels stay unified in `packages/MostaqlK.Maui.Shared`, alongside the shared `net11.0` core tiers (`packages/`, `capabilities/`, `runtime/`, `sources/`). Each host project holds only its thin app head (`MauiProgram.cs`, `AppShell.xaml`, `ApplicationId`, OS-only packages/assets, and host-unique screens).
 
 | Project | Target Frameworks | Owns | Prohibited |
 |---|---|---|---|
-| `apps/desktop` | `net10.0-windows10.0.19041.0;net10.0-maccatalyst` | Desktop `MauiProgram.cs`, `App.xaml.cs`, `AppShell.xaml`, `AppRoutes`, `DesktopVersion`, `MainWindowWindowsLayout` (SourceRail + PipelineRadar + Splitter), `TrayIconService`, `AppWatchdog`, `StartupService`, `WebView2TokenMint`, `WindowsToastSender`, desktop-only screens (`SettingsShapesPage`) | Any Mobile XAML layouts, Android/iOS SDKs, cross-app sync with Mobile |
-| `apps/mobile` | `net10.0-android;net10.0-ios` | Mobile `MauiProgram.cs`, `App.xaml.cs`, `AppShell.xaml` (RTL 4-tab `TabBar`: Dashboard, Projects, Search, More), `AppRoutes`, `MobileVersion`, `ChannelIdentity`-isolated `ApplicationId`, mobile-only screens (e.g. mobile Welcome), Android/iOS notifications & token mint | `Microsoft.WindowsAppSDK`, `System.Security.Cryptography.ProtectedData`, `Tray/*.ico`, `CloseBehaviorService`, desktop window sizing |
-| `packages/MostaqlK.Maui.Shared` | `net10.0-windows10.0.19041.0;net10.0-maccatalyst;net10.0-android;net10.0-ios` | Shared ViewModels (`ProjectFeedViewModel`, `ProjectDetailsViewModel`, `ProfileViewModel`, `SettingsViewModel` sans desktop-only props), `DesignTokens`/`BrandTokens`/`ThemeTokens`, shared `UI/DesignSystem` & `UI/PlatformComponents`, `PlatformSelect`, `MotionPreferences`, `TickerGuard` | Direct references to `apps/desktop` or `apps/mobile`; host-specific `Shell` routes; desktop-only services |
+| `apps/desktop` | `net11.0-windows10.0.19041.0;net11.0-maccatalyst` | Desktop `MauiProgram.cs`, `App.xaml.cs`, `AppShell.xaml`, `AppRoutes`, `DesktopVersion`, `MainWindowWindowsLayout` (SourceRail + PipelineRadar + Splitter), `TrayIconService`, `AppWatchdog`, `StartupService`, `WebView2TokenMint`, `WindowsToastSender`, desktop-only screens (`SettingsShapesPage`) | Any Mobile XAML layouts, Android/iOS SDKs, cross-app sync with Mobile |
+| `apps/mobile` | `net11.0-android;net11.0-ios` | Mobile `MauiProgram.cs`, `App.xaml.cs`, `AppShell.xaml` (RTL 4-tab `TabBar`: Dashboard, Projects, Search, More), `AppRoutes`, `MobileVersion`, `ChannelIdentity`-isolated `ApplicationId`, mobile-only screens (e.g. mobile Welcome), Android/iOS notifications & token mint | `Microsoft.WindowsAppSDK`, `System.Security.Cryptography.ProtectedData`, `Tray/*.ico`, `CloseBehaviorService`, desktop window sizing |
+| `packages/MostaqlK.Maui.Shared` | `net11.0-windows10.0.19041.0;net11.0-maccatalyst;net11.0-android;net11.0-ios` | Shared ViewModels (`ProjectFeedViewModel`, `ProjectDetailsViewModel`, `ProfileViewModel`, `SettingsViewModel` sans desktop-only props), `DesignTokens`/`BrandTokens`/`ThemeTokens`, shared `UI/DesignSystem` & `UI/PlatformComponents`, `PlatformSelect`, `MotionPreferences`, `TickerGuard` | Direct references to `apps/desktop` or `apps/mobile`; host-specific `Shell` routes; desktop-only services |
 
 - **Full feature peer with independent data:** `apps/mobile` runs the exact same shared `MostaqlK.Capabilities` and `MostaqlK.Runtime` local SQLite pipeline as `apps/desktop`, with its own independent `mostaqlk.sv{N}.db` and `preferences.dat`. Zero live sync exists between Desktop and Mobile.
 - **Independent screens allowed:** Either host may add or omit screens (e.g., mobile Welcome screen; mobile Settings embedded inside `/more` vs. desktop `/settings`; desktop-only `SettingsShapesPage`) without forcing stub screens on its sibling.
@@ -45,7 +45,7 @@ Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
 
 ### 3.1 Process Platform Identity (`CurrentPlatform`)
 
-Shared `.NET 10` tier libraries (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/`, `runtime/`, `sources/`) compile strictly for plain `net10.0` with zero MAUI or OS SDK references. Each executable calls `CurrentPlatform.Initialize(...)` once at bootstrap:
+Shared `.NET 11` tier libraries (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/`, `runtime/`, `sources/`) compile strictly for plain `net11.0` with zero MAUI or OS SDK references. Each executable calls `CurrentPlatform.Initialize(...)` once at bootstrap:
 - Desktop host: `AppPlatform.Windows` or `AppPlatform.MacCatalyst`
 - Mobile host: `AppPlatform.Android` or `AppPlatform.iOS`
 - Admin host (`apps/admin`): `AppPlatform.Headless`

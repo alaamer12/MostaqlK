@@ -12,7 +12,7 @@ namespace MostaqlK.Services;
 /// Mobile-only half of <see cref="SavedProjectsStore"/> hydration: reads the retired
 /// <see cref="SavedProjectsStore.LegacyPreferenceKey"/> preferences payload and imports it into
 /// <c>saved_projects</c>. Kept out of the store itself so the store stays MAUI-free and can run
-/// headless in <c>net10.0</c> tests (RX suite); the host injects
+/// headless in <c>net11.0</c> tests (RX suite); the host injects
 /// <see cref="ImportAsync"/> as the store's <c>importLegacyBookmarks</c> delegate.
 /// </summary>
 public static class LegacySavedBookmarksImporter

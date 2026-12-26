@@ -216,7 +216,7 @@ public static class DetailParser
                 ? parsedOwnerUrl
                 : null,
             HiringRatePercent = ParsePercent(fields.GetValueOrDefault(FieldKey.HireRate)?.Value?.Value) is { } hr
-                && PercentageDecimal.TryFrom(PlainDecimal.From((decimal)hr), out var hrPct)
+                && PercentageDecimal.TryFrom(PlainDecimal.From(hr), out var hrPct)
                 ? hrPct
                 : null,
             CompletedProjectsCount = ParseLeadingNonNegativeInt(fields.GetValueOrDefault(completedProjectsField)?.Value?.Value),
@@ -807,11 +807,14 @@ public static class DetailParser
         new(@"\d+(?:[.,]\d+)?", System.Text.RegularExpressions.RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
     /// <summary>
-    /// Parses a percentage like "36.36%" or "6.25%" into a floating-point percent value (36.36, 6.25).
+    /// Parses a percentage like "36.36%" or "6.25%" into a decimal percent value (36.36, 6.25).
     /// Mostaql's hire-rate stat is a real decimal, so we parse the leading numeric run with its
-    /// optional decimal separator without truncating or rounding away precision.
+    /// optional decimal separator without truncating or rounding away precision. Parsing straight
+    /// to <see cref="decimal"/> (never via <see cref="double"/>) keeps "36.36" exact — the
+    /// double closest to 36.36 is 36.359999999999999431565811392, and current runtimes convert
+    /// double→decimal exactly, so a double round-trip would store that noise in the brand.
     /// </summary>
-    private static double? ParsePercent(string? text)
+    private static decimal? ParsePercent(string? text)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -825,7 +828,7 @@ public static class DetailParser
         }
 
         var normalized = match.Value.Replace(',', '.');
-        return double.TryParse(normalized, System.Globalization.CultureInfo.InvariantCulture, out var value)
+        return decimal.TryParse(normalized, System.Globalization.CultureInfo.InvariantCulture, out var value)
             ? value
             : null;
     }

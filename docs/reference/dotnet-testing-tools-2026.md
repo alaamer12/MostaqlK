@@ -39,10 +39,10 @@ Already on the modern stack — most "recommendations" are already adopted:
 | Arch tests | ArchUnitNET 0.13.5 | active | **Probably skip** — ParserTests gates already enforce topology/typing/layer rules as source scans (stronger for our needs); revisit if assembly-level rules emerge |
 | Arch tests alt | NetArchTest.Rules | stale since 2021 | Skip |
 | Snapshots | Verify 33.9 | **Open Source Maintenance Fee** for revenue orgs post-2026-09 | Skip (license); ApprovalTests unmaintained — custom scrubbing where needed |
-| Blazor tests | bUnit 2.15.2 | current, net10 OK | **Already have** |
+| Blazor tests | bUnit 2.15.2 | current, net11 OK | **Already have** |
 | Coverage | coverlet.collector 6.0.4 | have; `coverlet.MTP` exists for MTP-only | Already have; consider `coverlet.MTP` only if moving fully to MTP |
 | CI reporting | Microsoft.Testing.Extensions.GitHubActionsReport | MTP 2.3+ | Candidate when CI moves to MTP-native |
-| Desktop UI | **FlaUI 6.0.0** | active, .NET 10, MIT | **Migration candidate** — see below |
+| Desktop UI | **FlaUI 6.0.0** | active, .NET 11, MIT | **Migration candidate** — see below |
 | Desktop UI | WinAppDriver 1.2.99 | **unmaintained since 2020** | **Dead** — our UITests sit on it via Appium.WebDriver |
 | Desktop UI | Appium WinCore Driver | active, official Appium replacement | Alternative if staying in Appium ecosystem |
 | Test selection | TestDetta / dotnet-tia | active | Optional later — suite is fast enough today |
@@ -85,7 +85,7 @@ opportunistically, revisit (b) only if Microsoft ecosystem pressure grows.
 - Appium `appium-windows-driver`: **ARCHIVED/deprecated** — incompatible
   with Appium 4+. Our `Appium.WebDriver 4.4.5` + WinAppDriver stack is on
   an unmaintained foundation.
-- Replacements: **FlaUI 6.0.0** (pure .NET, UIA3, .NET 10, MIT — community
+- Replacements: **FlaUI 6.0.0** (pure .NET, UIA3, .NET 11, MIT — community
   standard, used by Katalon) or **Appium WinCore Driver** (official
   replacement, keeps Appium protocol).
 

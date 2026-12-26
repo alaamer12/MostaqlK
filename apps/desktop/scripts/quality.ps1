@@ -10,9 +10,9 @@ dotnet dotnet-outdated apps/desktop/MostaqlK.Desktop.csproj
 
 Write-Host "`n==> C# whitespace formatting (dotnet format whitespace)"
 if ($Fix) {
-    dotnet format whitespace . --folder --exclude bin --exclude obj --exclude scratch --exclude tools --exclude MostaqlK.UITests --exclude _site --exclude api --exclude design
+    dotnet format whitespace . --folder --exclude bin --exclude obj --exclude scratch --exclude tools --exclude apps/desktop/MostaqlK.UITests --exclude _site --exclude api --exclude design
 } else {
-    dotnet format whitespace . --folder --verify-no-changes --exclude bin --exclude obj --exclude scratch --exclude tools --exclude MostaqlK.UITests --exclude _site --exclude api --exclude design
+    dotnet format whitespace . --folder --verify-no-changes --exclude bin --exclude obj --exclude scratch --exclude tools --exclude apps/desktop/MostaqlK.UITests --exclude _site --exclude api --exclude design
 }
 
 # C# style lint (dotnet format style, warn+ per .editorconfig).

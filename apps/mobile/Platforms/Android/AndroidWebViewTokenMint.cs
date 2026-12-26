@@ -222,6 +222,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
         }
 
         // Kept for pre-API-24 WebView providers whose client only exposes the string-url overload.
+#pragma warning disable CS0672 // Overrides the obsolete string-url overload on purpose; see comment above.
         public override bool ShouldOverrideUrlLoading(WebView? view, string? url)
         {
             if (string.IsNullOrEmpty(url))
@@ -233,6 +234,7 @@ public sealed class AndroidWebViewTokenMint : ITokenMint
                 && !string.IsNullOrEmpty(uri.Host)
                 && !string.Equals(uri.Host, allowedHost, StringComparison.OrdinalIgnoreCase);
         }
+#pragma warning restore CS0672
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "AndroidWebViewTokenMint.TeardownWebView")]

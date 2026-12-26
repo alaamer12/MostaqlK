@@ -29,7 +29,7 @@ $env:MOSTAQLK_NO_WATCHDOG = "1"
 $env:MOSTAQLK_DIAG_COM = "1"
 
 $repo = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
-$target = "net10.0-windows10.0.19041.0"
+$target = "net11.0-windows10.0.19041.0"
 $smokeDir = if ([string]::IsNullOrWhiteSpace($SmokeDir)) { Join-Path ([System.IO.Path]::GetTempPath()) "mostaqlk-smoke" } else { [System.IO.Path]::GetFullPath($SmokeDir) }
 $started = @()
 $launches = @()
@@ -233,8 +233,10 @@ try {
     }
 
     foreach ($root in @("MostaqlK", "MostaqlK.Canary")) {
-        $data = Join-Path $env:LOCALAPPDATA "$root\Data\mostaqlk.db"
-        if (-not (Test-Path $data)) { $failures += "missing $data" }
+        # Schema-versioned name: mostaqlk.sv<N>.db (SchemaVersionedDatabasePath), not mostaqlk.db.
+        $data = Get-ChildItem (Join-Path $env:LOCALAPPDATA "$root\Data") -Filter "mostaqlk.sv*.db" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+        if (-not $data) { $failures += "missing $root\Data\mostaqlk.sv*.db" }
     }
 
     # Fatal = collision or native crash. crash.log also records recoverable managed faults

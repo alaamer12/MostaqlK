@@ -1,6 +1,6 @@
 # Shared Tech Index
 
-> Technical specifications for the shared `.NET 10` assemblies (`packages/`, `capabilities/`, `runtime/`, `sources/`).
+> Technical specifications for the shared `.NET 11` assemblies (`packages/`, `capabilities/`, `runtime/`, `sources/`).
 
 | Document | Scope |
 |---|---|

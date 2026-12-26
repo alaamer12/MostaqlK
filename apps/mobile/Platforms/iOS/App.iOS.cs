@@ -17,6 +17,11 @@ public partial class App
         // No-op: the DebugSeedHook intent channel is Android-only; iOS has no seed entry point.
     }
 
+    partial void ApplyPlatformLaunchArguments(IReadOnlyList<PlainString> args)
+    {
+        // No-op on iOS: the parity intent-extra channel is Android-only.
+    }
+
     partial void OnAfterPipelineStarted()
     {
         var orchestrator = _services.GetService<SourcePipelineOrchestrator>();

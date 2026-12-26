@@ -56,7 +56,7 @@ internal static class Program
         // land, so the lab reads exactly the files the running app will read.
         var contentRoot = repoRoot is null
             ? null
-            : Path.Combine(repoRoot, "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64");
+            : Path.Combine(repoRoot, "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64");
         FilePathBrand? contentRootBrand = contentRoot is null ? null : FilePathBrand.From(PlainString.From(contentRoot));
 
         if (options.ArtOnly)

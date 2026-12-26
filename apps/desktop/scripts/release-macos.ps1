@@ -4,7 +4,7 @@ param (
 )
 
 $projectName = "MostaqlK"
-$target = "net10.0-maccatalyst"
+$target = "net11.0-maccatalyst"
 
 Write-Host "Releasing MostaqlK for macOS (MacCatalyst)..." -ForegroundColor Cyan
 

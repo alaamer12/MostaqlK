@@ -62,7 +62,9 @@ public static class BgAppRefresh
             {
                 EarliestBeginDate = NSDate.FromTimeIntervalSinceNow(RescheduleDelay.TotalSeconds),
             };
+#pragma warning disable CA1422 // The completion-handler Submit overload only exists on iOS 27+; revisit when targeting it.
             BGTaskScheduler.Shared.Submit(request, out var error);
+#pragma warning restore CA1422
             if (error is not null)
             {
                 InteractionLogger.Mark(

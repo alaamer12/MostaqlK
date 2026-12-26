@@ -46,7 +46,7 @@ using MostaqlK.UI.DesignSystem.BrandTokens;
 namespace MostaqlK;
 
 /// <summary>
-/// Mobile MAUI host composition root for <c>net10.0-android</c> and <c>net10.0-ios</c>.
+/// Mobile MAUI host composition root for <c>net11.0-android</c> and <c>net11.0-ios</c>.
 /// Owns an isolated local SQLite store and platform services with zero Windows dependencies.
 /// </summary>
 public static class MauiProgram

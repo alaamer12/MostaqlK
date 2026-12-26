@@ -12,7 +12,7 @@
   Then runs MostaqlK.E2E TelegramBotLiveTests, which drives /start -> source ->
   category -> confirm and asserts the live-ingested project alert arrives.
 
-  Prerequisites: dotnet SDK 10, repo built (script builds the three projects).
+  Prerequisites: dotnet SDK 11, repo built (script builds the three projects).
   Live lane: requires outbound network to mostaql.com / nafezly.com.
 
 .EXAMPLE
@@ -66,7 +66,7 @@ try {
     Set-E2eEnv "Admin__DataRoot" $adminData
     Set-E2eEnv "MOSTAQLK_ENV" "dev"
     Set-E2eEnv "ASPNETCORE_ENVIRONMENT" "Development"
-    $adminDll = Join-Path $repoRoot "apps/admin/src/MostaqlK.Admin/bin/Debug/net10.0/MostaqlK.Admin.dll"
+    $adminDll = Join-Path $repoRoot "apps/admin/src/MostaqlK.Admin/bin/Debug/net11.0/MostaqlK.Admin.dll"
     $admin = Start-Process dotnet -ArgumentList "`"$adminDll`"" -WorkingDirectory (Join-Path $repoRoot "apps/admin") `
         -RedirectStandardOutput (Join-Path $logDir "admin.out.log") -RedirectStandardError (Join-Path $logDir "admin.err.log") `
         -PassThru -NoNewWindow
@@ -89,7 +89,7 @@ try {
 
     # ---------- 2. emulator ----------
     Write-Host "==> Starting Bot API emulator on http://127.0.0.1:$EmulatorPort" -ForegroundColor Cyan
-    $emuDll = Join-Path $repoRoot "apps/telegram/tools/TelegramBotApiEmulator/bin/Debug/net10.0/TelegramBotApiEmulator.dll"
+    $emuDll = Join-Path $repoRoot "apps/telegram/tools/TelegramBotApiEmulator/bin/Debug/net11.0/TelegramBotApiEmulator.dll"
     $emu = Start-Process dotnet -ArgumentList "`"$emuDll`"", "--urls", "http://127.0.0.1:$EmulatorPort" `
         -WorkingDirectory (Join-Path $repoRoot "apps/telegram") `
         -RedirectStandardOutput (Join-Path $logDir "emulator.out.log") -RedirectStandardError (Join-Path $logDir "emulator.err.log") `
@@ -112,7 +112,7 @@ try {
     Set-E2eEnv "MOSTAQLK_TG_DATA_ROOT" $tgData
     Set-E2eEnv "MOSTAQLK_TG_POLL_INTERVAL_SECONDS" "5"
     Set-E2eEnv "MOSTAQLK_FF_TELEGRAM_SAVED_QUERIES" "true"
-    $tgDll = Join-Path $repoRoot "apps/telegram/bin/Debug/net10.0/MostaqlK.Telegram.dll"
+    $tgDll = Join-Path $repoRoot "apps/telegram/bin/Debug/net11.0/MostaqlK.Telegram.dll"
     $tg = Start-Process dotnet -ArgumentList "`"$tgDll`"" -WorkingDirectory (Join-Path $repoRoot "apps/telegram") `
         -RedirectStandardOutput (Join-Path $logDir "telegram.out.log") -RedirectStandardError (Join-Path $logDir "telegram.err.log") `
         -PassThru -NoNewWindow

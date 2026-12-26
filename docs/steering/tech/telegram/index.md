@@ -1,6 +1,6 @@
 # Telegram Tech Index
 
-> Engineering stack and runtime architecture for `apps/telegram` — the headless .NET 10 host that consumes Platform API v1 (versions & channels: [`../../../releases.md`](../../../releases.md)).
+> Engineering stack and runtime architecture for `apps/telegram` — the headless .NET 11 host that consumes Platform API v1 (versions & channels: [`../../../releases.md`](../../../releases.md)).
 
 | Document | Scope |
 |---|---|

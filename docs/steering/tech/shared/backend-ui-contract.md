@@ -1,6 +1,6 @@
 # Backend ⇄ UI Contract
 
-> Living contract between the shared `.NET 10` tiers (`MostaqlK.Types`, `MostaqlK.Foundation`, `MostaqlK.Capabilities`, `MostaqlK.Runtime`, `MostaqlK.Sources.*`) and MAUI UI views/ViewModels.
+> Living contract between the shared `.NET 11` tiers (`MostaqlK.Types`, `MostaqlK.Foundation`, `MostaqlK.Capabilities`, `MostaqlK.Runtime`, `MostaqlK.Sources.*`) and MAUI UI views/ViewModels.
 > Settings scope & keys live in [`../../../reference/configuration-reference.md`](../../../reference/configuration-reference.md); UI rules in [`../../../architecture/ui-architecture.md`](../../../architecture/ui-architecture.md).
 
 ## 1. Source Identity & Registry (`MostaqlK.Capabilities/Core/Sources/`)

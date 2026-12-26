@@ -80,7 +80,7 @@ public sealed class OnboardingStateService
         NonEmptyString? username = null)
     {
         var facetInterests =
-            (IReadOnlyList<FilterFacetValue>)[.. selections.Select(static s => FilterFacetValue.From(s.Slug.AsPlain()))];
+            (IReadOnlyList<FilterFacetValue>)(global::MostaqlK.Types.Brands.FilterFacetValue[])[.. selections.Select(static s => FilterFacetValue.From(s.Slug.AsPlain()))];
 
         foreach (var descriptor in _registry.All)
         {
@@ -142,7 +142,7 @@ public sealed class OnboardingStateService
     /// <summary>Backward-compatible overload for callers that only carry interest slugs (no labels).</summary>
     public Task<PlainBool> CompleteAsync(IReadOnlyList<NonEmptyString> selectedInterests) =>
         CompleteAsync(
-            [.. selectedInterests.Select(static i => new OnboardingInterestSelection(i, i))],
+            (global::MostaqlK.Services.Onboarding.OnboardingInterestSelection[])[.. selectedInterests.Select(static i => new OnboardingInterestSelection(i, i))],
             displayName: null,
             headline: null,
             username: null);

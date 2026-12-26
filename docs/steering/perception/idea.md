@@ -33,4 +33,4 @@ Every monitored source shares one rate budget across two request tiers:
 - **No auto-bidding or automated proposal submission.** MostaqlK discovers, enriches, and evaluates opportunities; the user bids directly on the target platform.
 - **No store-and-revisit mutability in the client archive.** Once a project is committed (`INSERT OR IGNORE`), the watcher spends its rate budget discovering new opportunities rather than re-polling closed rows (only shared `owners` stats refresh on new encounters).
 - **No unified cross-source project feed.** Each source preserves its full visual identity, schema, and logic via source morphing.
-- **No live server sync between Admin and Desktop/Mobile.** Both hosts run independently and share deterministic domain logic by compiling the shared `.NET 10` tier assemblies.
+- **No live server sync between Admin and Desktop/Mobile.** Both hosts run independently and share deterministic domain logic by compiling the shared `.NET 11` tier assemblies.

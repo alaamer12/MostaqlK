@@ -4,6 +4,10 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
 
 ## [Unreleased]
 
+### Changed (0.1.1)
+
+- Migrated `MostaqlK.Telegram` and the shared libraries it consumes from .NET 10 to .NET 11 (`net11.0`, SDK `11.0.101` via `global.json`, Microsoft.* packages on the `11.0.x` train).
+
 ### Added
 
 - `/filter` saved-search command behind `telegram.saved_queries` (dark by

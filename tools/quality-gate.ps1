@@ -41,7 +41,7 @@ if ($AdminE2EProductionLike -and -not $AdminE2E) {
 $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
-$target = "net10.0-windows10.0.19041.0"
+$target = "net11.0-windows10.0.19041.0"
 $logDirectory = Join-Path $repo "scratch\quality-gate"
 $resultsDirectory = Join-Path $logDirectory "quality-gate-results"
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
@@ -359,7 +359,7 @@ if ($Android) {
     Invoke-Step "build android" {
         # No -p:TargetFrameworks=: the global leaks into the shared tier libraries'
         # implicit restore and breaks them (NETSDK1005); -f alone is sufficient here.
-        $androidArgs = @("build", "apps/mobile/MostaqlK.Mobile.csproj", "-f", "net10.0-android", "-c", "Debug", "--nologo", "-v", "q")
+        $androidArgs = @("build", "apps/mobile/MostaqlK.Mobile.csproj", "-f", "net11.0-android", "-c", "Debug", "--nologo", "-v", "q")
         if (-not [string]::IsNullOrWhiteSpace($JavaSdkDirectory)) { $androidArgs += "-p:JavaSdkDirectory=$JavaSdkDirectory" }
         dotnet @androidArgs
     }

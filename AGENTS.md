@@ -5,7 +5,7 @@ subagents. This file is a rulebook: it states what you must do and what you must
 the system — the files it points to do that.
 
 > **Reconciled with the filesystem on 2026-10-28, 2026-12-06, 2026-12-07, 2026-12-10, and 2026-12-16** (5-tier `/topology` split retiring the legacy Engine monolith + `packages/MostaqlK.Types` three-tier `/typing` assembly + unified map-first `docs/` & interactive `design/` studio retiring `.repertoire/` + separate MAUI `DesktopVersion`/`MobileVersion` tracks): the
-> repo follows a 5-tier root layout — `apps/` (`apps/desktop` & `apps/mobile` `.NET 10 MAUI` clients, `apps/admin` Blazor admin, `apps/telegram` headless Telegram bot, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus` + `packages/MostaqlK.Maui.Shared` shared MAUI UI/ViewModel library) — anchored by root `MostaqlK.slnx`.
+> repo follows a 5-tier root layout — `apps/` (`apps/desktop` & `apps/mobile` `.NET 11 MAUI` clients, `apps/admin` Blazor admin, `apps/telegram` headless Telegram bot, `apps/web` Astro + bun + PocketBase), `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated per-site modules), `runtime/MostaqlK.Runtime` (stateful persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/` (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes + `packages/MostaqlK.Foundation` Bugfree/contracts/`IAuthorityBus` + `packages/MostaqlK.Maui.Shared` shared MAUI UI/ViewModel library) — anchored by root `MostaqlK.slnx`.
 > **If a path or rule in this file does not exist or contradicts the code, the filesystem wins — fix
 > this file and say so, rather than following the stale instruction.**
 
@@ -103,7 +103,7 @@ created it is registered in section 2 and routed here). **Read this section befo
 | App | Version declared in | Format | Changelog |
 |---|---|---|---|
 | `apps/desktop` (Desktop MAUI) | `apps/desktop/MostaqlK.Desktop.csproj` (`Label="DesktopVersion"` — `ApplicationDisplayVersion`, `ApplicationVersion`, `Version`, `InformationalVersion`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `1.0.4.dev123`; stable drops the `dev` tag | `apps/desktop/CHANGELOG.md` (`dev{N}` headings) |
-| `apps/mobile` (Mobile MAUI) | `apps/mobile/MostaqlK.Mobile.csproj` (`Label="MobileVersion"` — `net10.0-android` / `net10.0-ios`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `0.1.0.dev1`; `ApplicationId` `com.mostaqlk[.canary]` | `apps/mobile/CHANGELOG.md` (`mobile-dev{N}` headings) |
+| `apps/mobile` (Mobile MAUI) | `apps/mobile/MostaqlK.Mobile.csproj` (`Label="MobileVersion"` — `net11.0-android` / `net11.0-ios`) | `MAJOR.MINOR.PATCH.TAG{n}`, e.g. `0.1.0.dev1`; `ApplicationId` `com.mostaqlk[.canary]` | `apps/mobile/CHANGELOG.md` (`mobile-dev{N}` headings) |
 | `apps/admin` + shared `.NET` libraries (`packages/`, `capabilities/`, `runtime/`, `sources/`) | `apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj` (`<Version>`) | SemVer; shared tier libraries version implicitly with Admin | `apps/admin/CHANGELOG.md` |
 | `apps/web` | `apps/web/package.json` (`version`) | SemVer | `apps/web/CHANGELOG.md` |
 | `apps/telegram` (Telegram Bot) | `apps/telegram/MostaqlK.Telegram.csproj` (`<Version>`) | SemVer | `apps/telegram/CHANGELOG.md` |
@@ -230,7 +230,7 @@ created it is registered in section 2 and routed here). **Read this section befo
 
 ### Repository topology & tier contracts (5-tier architecture)
 
-Top-level `.NET 10` structure follows [`docs/decisions/repository-topology.md`](docs/decisions/repository-topology.md). Every new module or `<ProjectReference>` edge must satisfy its tier's defining question and the acyclic DAG:
+Top-level `.NET 11` structure follows [`docs/decisions/repository-topology.md`](docs/decisions/repository-topology.md). Every new module or `<ProjectReference>` edge must satisfy its tier's defining question and the acyclic DAG:
 
 | Tier | Project(s) | Allowed Outbound Deps | Prohibited |
 |---|---|---|---|
@@ -245,7 +245,7 @@ Top-level `.NET 10` structure follows [`docs/decisions/repository-topology.md`](
 
 ### Shared primitives — reuse instead of inventing
 
-This is a multi-app repo using a 5-tier `.NET 10` library split: `apps/desktop` and `apps/mobile` are the independent `.NET 10 MAUI` clients over `packages/MostaqlK.Maui.Shared`, `apps/admin` hosts
+This is a multi-app repo using a 5-tier `.NET 11` library split: `apps/desktop` and `apps/mobile` are the independent `.NET 11 MAUI` clients over `packages/MostaqlK.Maui.Shared`, `apps/admin` hosts
 the Blazor admin, shared libraries live in `packages/` (`MostaqlK.Types`, `MostaqlK.Foundation`),
 `capabilities/` (`MostaqlK.Capabilities`), `runtime/` (`MostaqlK.Runtime`), and `sources/` (`MostaqlK.Sources.*`)
 (wired via root `MostaqlK.slnx` and `apps/admin/MostaqlK.Web.slnx`), and `apps/web` is the Astro/bun
@@ -402,7 +402,7 @@ privacy rules apply to every artifact you write.
     ChannelIdentity.cs; secrets never logged/committed; rebuild ⇒ version bump + changelog entry; new
     UI unit ⇒ docs/units/<app>.md row same task; 5-tier DAG boundaries + IAuthorityBus respected
     (docs/decisions/repository-topology.md).
-15. FACTS — Section 16's verified facts WIN OVER training memory (plain-net10.0 shared tier libs,
+15. FACTS — Section 16's verified facts WIN OVER training memory (plain-net11.0 shared tier libs,
     stowed-exception fail-fasts, animatable CompositionGeometricClip.Radius, PS 5.1 ANSI pitfall,
     inert in-process bundle-extraction env var, canary-all ships nothing).
 16. VOICE — User replies: concise, answer-first, mirror the user's language. Public docs
@@ -655,7 +655,7 @@ would assume**. The rules are fixed:
 - **Bullet format:** `- **<subject>** — <the truth here>. Prior belief: <what memory said>. Verified
   <YYYY-MM-DD> by <method / source>.`
 
-- **The shared 5-tier libraries (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, `sources/MostaqlK.Sources.*`) are plain `net10.0` libraries, not MAUI.** They cannot use MAUI APIs; each host calls
+- **The shared 5-tier libraries (`packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `capabilities/MostaqlK.Capabilities`, `runtime/MostaqlK.Runtime`, `sources/MostaqlK.Sources.*`) are plain `net11.0` libraries, not MAUI.** They cannot use MAUI APIs; each host calls
   `CurrentPlatform.Initialize` once (MAUI via `#if`, Admin selects `Headless`). Prior belief: shared
   libraries could use MAUI types. Verified 2026-12-10 by the 5-tier `.csproj` files + call sites (historical baseline: retired `MostaqlK.Engine.csproj`).
 - **WinUI dispatcher-timer exceptions are stowed, not thrown.** They bypass `Application.UnhandledException`

@@ -549,9 +549,12 @@ namespace MostaqlK.CI
 
     $testArguments = @(
         "test", (Join-Path $repo "apps\admin\tests\MostaqlK.E2E\MostaqlK.E2E.csproj"),
-        "-c", "Debug", "--no-build", "--nologo", "-v", "minimal",
-        "--logger", "console;verbosity=normal",
-        "--logger", "trx;LogFileName=admin-e2e.trx",
+        "-c", "Debug", "--no-build", "--nologo",
+        # Microsoft.Testing.Platform runner: --logger is VSTest-only; TRX comes from the
+        # TrxReport extension instead.
+        "--output", "normal",
+        "--report-trx",
+        "--report-trx-filename", "admin-e2e.trx",
         "--results-directory", $resultsDirectory
     )
     if ($hasFilter) {

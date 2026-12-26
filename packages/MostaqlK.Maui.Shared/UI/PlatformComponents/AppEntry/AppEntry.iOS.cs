@@ -63,12 +63,15 @@ public partial class AppEntry
         }
 
         var weakField = new WeakReference<UITextField>(textField);
+        var doneStyle = OperatingSystem.IsIOSVersionAtLeast(26)
+            ? UIBarButtonItemStyle.Prominent
+            : UIBarButtonItemStyle.Done;
         var toolbar = new UIToolbar(CoreGraphics.CGRect.Empty)
         {
             Items =
             [
                 new UIBarButtonItem(UIBarButtonSystemItem.FlexibleSpace),
-                new UIBarButtonItem("تم", UIBarButtonItemStyle.Done, (_, _) =>
+                new UIBarButtonItem("تم", doneStyle, (_, _) =>
                 {
                     if (weakField.TryGetTarget(out var target))
                     {

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — shared Engine and Blazor Admin
 
+### Changed (1.0.13)
+
+- Migrated the whole solution from .NET 10 to .NET 11: all `net10.0` TFMs are now `net11.0`, `global.json` pins SDK `11.0.101`, and the Microsoft.* / EF Core / SQLite / Extensions packages moved to the `11.0.x` train (Admin, tests, tools, and the shared `packages/`/`capabilities/`/`runtime/`/`sources/` libraries all ride this bump).
+
 ### Added
 
 - Environment SSOT (repo-wide, `docs/decisions/environment-ssot.md`): new pure core module

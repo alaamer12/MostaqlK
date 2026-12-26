@@ -31,7 +31,7 @@ from snip_tool import capture_window, find_target_windows, setup_logging  # noqa
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "tools")
 TEMP_ROOT = os.path.join(TOOLS, "temp")
-EXE = os.path.join(ROOT, "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe")
+EXE = os.path.join(ROOT, "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe")
 PYTHON = os.path.join(TOOLS, ".venv", "Scripts", "python.exe")
 # MVP + v3 shipped surfaces, then the v4 wave. A v4 page only means something with the fixture
 # seeded and onboarding skipped, which `launch()` now always passes — see that method's note.

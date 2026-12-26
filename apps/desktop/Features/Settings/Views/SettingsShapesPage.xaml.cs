@@ -102,10 +102,10 @@ public partial class SettingsShapesPage : ContentPage
         var overriddenCookie = ComposedCookieRow();
 
         return
-        [
+        (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.ShapeSpec[])[
             new("toggle", "Toggle", "مفتاح",
                 "قيمة منطقية واحدة: تشغيل/إيقاف. يُكتب فورًا عبر الطابور المؤجَّل.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح — مفعّل", "valid",
                         Toggle("gallery.toggle.on", "تنبيهات هذه المنصة") with
                         { HintAr = S("لن تصلك تنبيهات من هذه المنصة أثناء الإيقاف") }, Value: true),
@@ -118,7 +118,7 @@ public partial class SettingsShapesPage : ContentPage
 
             new("numeric", "NumericBounded", "رقم ذو حدَّين",
                 "min/max/step + وحدة + رسالة خطأ من الـ descriptor نفسه (Template {0}={min} {1}={max}).", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح", "valid", Numeric("gallery.numeric.interval", "فاصل الفحص", "ثانية"), Value: 30),
                     new Cell("مقصوص عند الحد", "clamped", Numeric("gallery.numeric.clamped", "حد الطلبات", "طلب/دقيقة") with
                     {
@@ -134,7 +134,7 @@ public partial class SettingsShapesPage : ContentPage
 
             new("text", "TextEntry", "نص",
                 "عزل LTR إلزامي للقيم التقنية داخل واجهة عربية.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح — معزول LTR", "valid",
                         Text("gallery.text.params", "معاملات البحث") with
                         { HintAr = S("تُضاف كما هي إلى رابط بحث المنصة") },
@@ -145,14 +145,14 @@ public partial class SettingsShapesPage : ContentPage
 
             new("enum", "EnumPicker", "قائمة اختيار",
                 "خياراتها من Options في الـ descriptor — لا مصفوفات عربية في الكود.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح", "valid", GroupingMode("gallery.enum.mode"), Value: "batch"),
                     new Cell("معطّل", "disabled", GroupingMode("gallery.enum.disabled"), Value: "batch", Disabled: true),
                 ]),
 
             new("cookie", "CookieEditor", "محرر الجلسة",
                 "مركّب: حالة + رفع + حفظ + مسح، بحالات انشغال/نجاح/فشل. النص قابل للتجاوز الجزئي من كل منصة.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("مرتبط", "valid",
                         Cookie("gallery.cookie.linked", "ارفع ملف ال cookies الخاص بك") with
                         { SecondaryLabelAr = S("إلغاء الربط"), HintTone = SettingsHintTone.Success },
@@ -173,7 +173,7 @@ public partial class SettingsShapesPage : ContentPage
 
             new("switches", "PlatformSwitches", "مفاتيح المنصات",
                 "مركّب: مفتاح لكل منصة مسجّلة — تُسرَد المنصات من سجلّها، فلا يُسمّى أي منها في الشيفرة. الإيقاف صمتٌ شبكي لا حذف: يتوقف الفحص والإثراء والتنبيهات وتبقى المشاريع والتنقّل. آخر منصة مفعّلة تُرسم مقفلة مع سببها بدل أن يُرفض نقرها.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("كلها مفعّلة", "valid", PlatformSwitches("gallery.switches.all"),
                         Platforms: SwitchItems(secondOn: true)),
                     new Cell("منصة معطّلة — الباقية مقفلة", "locked",
@@ -183,7 +183,7 @@ public partial class SettingsShapesPage : ContentPage
                 ]),
 
             new("stat", "ReadOnlyStat", "إحصاء + فعل", null, false,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح", "valid",
                         new SettingsDescriptor(K("gallery.stat.archive"), SettingsShape.ReadOnlyStat, SettingsScope.PerSource,
                             S("الأرشيف"), S("gallery"), N(0)) { SecondaryLabelAr = S("عرض"), CommandName = S("ViewArchive") },
@@ -191,7 +191,7 @@ public partial class SettingsShapesPage : ContentPage
                 ]),
 
             new("action", "ActionButton", "زر فعل", null, true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("أساسي / شبحي", "valid",
                         new SettingsDescriptor(K("gallery.action.save"), SettingsShape.ActionButton, SettingsScope.Global,
                             S("حفظ التغييرات"), S("gallery"), N(0))
@@ -203,7 +203,7 @@ public partial class SettingsShapesPage : ContentPage
                 ]),
 
             new("link", "LinkOut", "رابط خارجي", null, false,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح", "valid",
                         new SettingsDescriptor(K("gallery.link.source"), SettingsShape.LinkOut, SettingsScope.PerSource,
                             S("صفحة المنصة"), S("gallery"), N(0))
@@ -211,7 +211,7 @@ public partial class SettingsShapesPage : ContentPage
                 ]),
 
             new("info", "InfoBanner", "تنويه", null, false,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح", "valid",
                         new SettingsDescriptor(K("gallery.info.v1"), SettingsShape.InfoBanner, SettingsScope.Global,
                             S("هذه إعدادات النسخة الأولى؛ التخصيص الذكي لكل منصة يصل لاحقًا."), S("gallery"), N(0))),
@@ -223,14 +223,14 @@ public partial class SettingsShapesPage : ContentPage
                 false, []),
 
             new("slider", "Slider", "مؤشر متدرّج", "مدى + قيمة حية بجانب المقبض.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("صحيح", "valid", RateSlider("gallery.slider.ceiling", "سقف الطلبات في الدقيقة"), Value: 12),
                     new Cell("معطّل", "disabled", RateSlider("gallery.slider.ceilingDisabled", "سقف الطلبات"), Value: 30, Disabled: true),
                 ]),
 
             new("chips", "MultiChoiceChips", "رقائق متعددة",
                 "نفس شكل رقائق الفلاتر — مجموعة قيم مقبولة من Options.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("محدد/غير محدد", "valid", Skills("gallery.chips.skills"),
                         Value: new List<string> { "web", "design" }),
                     new Cell("لا اختيار", "error", Skills("gallery.chips.none"),
@@ -238,13 +238,13 @@ public partial class SettingsShapesPage : ContentPage
                 ]),
 
             new("segmented", "SegmentedButtons", "أزرار مجزّأة", null, true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("ثلاث حالات", "valid", Appearance("gallery.segmented.theme"), Value: "dark"),
                     new Cell("معطّل", "disabled", Appearance("gallery.segmented.disabled"), Value: "light", Disabled: true),
                 ]),
 
             new("file", "FilePicker", "اختيار ملف", "اسم الملف فقط يظهر؛ المحتوى لا يُنسخ لأي مكان.", true,
-                [
+                (global::MostaqlK.Features.Settings.Views.SettingsShapesPage.Cell[])[
                     new Cell("ملف مختار", "valid",
                         new SettingsDescriptor(K("gallery.file.picked"), SettingsShape.FilePicker, SettingsScope.PerSource,
                             S("ملف الجلسة"), S("gallery"), N(0)) { SecondaryLabelAr = S("تغيير"), CommandName = S("PickFile") },
@@ -294,7 +294,7 @@ public partial class SettingsShapesPage : ContentPage
     /// </summary>
     private static IReadOnlyList<SettingsPlatformSwitchItem> SwitchItems(bool secondOn)
     {
-        var sources = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]).All;
+        var sources = new SourceRegistry((global::MostaqlK.Core.Sources.ISourceDescriptor[])[MostaqlSource.Instance, NafezlySource.Instance]).All;
         var flags = sources.Select((_, index) => index == 0 || secondOn).ToList();
         var enabledCount = flags.Count(on => on);
 
@@ -310,7 +310,7 @@ public partial class SettingsShapesPage : ContentPage
         new(K(key), SettingsShape.EnumPicker, SettingsScope.Global, S("نمط التجميع"), S("gallery"), N(0))
         {
             Value = SettingsValueKind.Enum,
-            Options = [Opt("platform", "حسب المنصة"), Opt("batch", "دفعة واحدة"), Opt("single", "فردي")],
+            Options = (global::MostaqlK.Core.Sources.FilterFacetOption[])[Opt("platform", "حسب المنصة"), Opt("batch", "دفعة واحدة"), Opt("single", "فردي")],
         };
 
     private static SettingsDescriptor RateSlider(string key, string label) =>
@@ -321,14 +321,14 @@ public partial class SettingsShapesPage : ContentPage
         new(K(key), SettingsShape.MultiChoiceChips, SettingsScope.PerSource, S("المهارات المتابَعة"), S("gallery"), N(0))
         {
             Value = SettingsValueKind.String,
-            Options = [Opt("web", "تطوير الويب"), Opt("design", "تصميم جرافيك"), Opt("content", "كتابة محتوى")],
+            Options = (global::MostaqlK.Core.Sources.FilterFacetOption[])[Opt("web", "تطوير الويب"), Opt("design", "تصميم جرافيك"), Opt("content", "كتابة محتوى")],
         };
 
     private static SettingsDescriptor Appearance(string key) =>
         new(K(key), SettingsShape.SegmentedButtons, SettingsScope.Global, S("المظهر"), S("gallery"), N(0))
         {
             Value = SettingsValueKind.Enum,
-            Options = [Opt("light", "فاتح"), Opt("dark", "داكن"), Opt("auto", "تلقائي")],
+            Options = (global::MostaqlK.Core.Sources.FilterFacetOption[])[Opt("light", "فاتح"), Opt("dark", "داكن"), Opt("auto", "تلقائي")],
         };
 
     /// <summary>
@@ -337,7 +337,7 @@ public partial class SettingsShapesPage : ContentPage
     /// </summary>
     private static SettingsDescriptor ComposedCookieRow()
     {
-        var composed = SettingsCatalog.Compose(NafezlySource.Instance, [new CookieLabelOverride()]);
+        var composed = SettingsCatalog.Compose(NafezlySource.Instance, (global::MostaqlK.Core.Sources.ISourceSettingsContribution[])[new CookieLabelOverride()]);
         return composed.Descriptors.FirstOrDefault(d => string.Equals(d.Key.AsPlain().Value, "session-cookie", StringComparison.Ordinal))
             ?? Cookie("session-cookie", "ارفع ملف ال cookies الخاص بك لموقع نفذلي");
     }
@@ -349,7 +349,7 @@ public partial class SettingsShapesPage : ContentPage
         public IReadOnlyList<SettingsDescriptor> Adds => [];
 
         public IReadOnlyList<SettingsDescriptorPatch> Overrides =>
-        [
+        (global::MostaqlK.Core.Sources.SettingsDescriptorPatch[])[
             new(K("session-cookie")) { LabelAr = S("ارفع ملف ال cookies الخاص بك لموقع نفذلي") },
         ];
     }

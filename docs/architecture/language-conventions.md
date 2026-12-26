@@ -1,17 +1,17 @@
 # Language & Compiler Hygiene Architecture
 
-> Compiler standards, typing rigor, C# 14 / .NET 10 idioms, TypeScript 7 strict mode (`apps/web`), Python tooling, and PowerShell 5.1 rules.
+> Compiler standards, typing rigor, C# 14 / .NET 11 idioms, TypeScript 7 strict mode (`apps/web`), Python tooling, and PowerShell 5.1 rules.
 > Three-tier `/typing` & Bugfree rules: [`typing-and-contracts.md`](typing-and-contracts.md) · SQL conventions: [`db-architecture.md`](db-architecture.md) · Enforcement gates: [`gates-architecture.md`](gates-architecture.md).
 
 ---
 
-## 1. `.NET 10` / C# 14 Standards (`packages/`, `capabilities/`, `runtime/`, `sources/`, `apps/`)
+## 1. `.NET 11` / C# 14 Standards (`packages/`, `capabilities/`, `runtime/`, `sources/`, `apps/`)
 
 ### 1.1 SDK, Central Packages & Analyzer Stack
 
-- **SDK & Test Runner:** Root [`global.json`](../../global.json) pins `.NET 10.0.302` (`rollForward: latestFeature`) and `Microsoft.Testing.Platform`.
+- **SDK & Test Runner:** Root [`global.json`](../../global.json) pins `.NET 11.0.302` (`rollForward: latestFeature`) and `Microsoft.Testing.Platform`.
 - **Central Package Management (CPM):** Root [`Directory.Build.props`](../../Directory.Build.props) enforces `ManagePackageVersionsCentrally=true`; all 50+ NuGet versions live solely in [`Directory.Packages.props`](../../Directory.Packages.props). Individual `.csproj` files never carry `Version=`.
-- **Compiler Flags (All Shipped Targets):** `<TargetFramework>net10.0</TargetFramework>` (or platform TFMs in MAUI), `<Nullable>enable</Nullable>`, `<ImplicitUsings>enable</ImplicitUsings>`, `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`, `<AllowUnsafeBlocks>false</AllowUnsafeBlocks>`.
+- **Compiler Flags (All Shipped Targets):** `<TargetFramework>net11.0</TargetFramework>` (or platform TFMs in MAUI), `<Nullable>enable</Nullable>`, `<ImplicitUsings>enable</ImplicitUsings>`, `<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>`, `<AllowUnsafeBlocks>false</AllowUnsafeBlocks>`.
 - **Analyzer Baseline (Warnings-Only Ratchet):** Every non-tooling project runs 8 Roslyn analyzers (`Meziantou.Analyzer`, `SonarAnalyzer.CSharp`, `Microsoft.VisualStudio.Threading.Analyzers`, `Roslynator.Analyzers`, `BannedApiAnalyzers`, `SecurityCodeScan.VS2019`, `ErrorProne.NET.CoreAnalyzers`, `ErrorProne.NET.Structs`), governed by [`Directory.Build.props`](../../Directory.Build.props), [`.globalconfig`](../../.globalconfig), and [`.editorconfig`](../../.editorconfig).
   - `IDE0051`/`IDE0052` stay `suggestion` because single-TFM builds cannot see partial members used only on sibling platforms.
   - `Microsoft.CodeAnalysis.PublicApiAnalyzers` locks the public API of `MostaqlK.Types` and `MostaqlK.Foundation` via `PublicAPI.Shipped.txt` / `PublicAPI.Unshipped.txt` (`RS0016`/`RS0017`).
@@ -19,7 +19,7 @@
 ### 1.2 Banned Symbols & C# 14 Language Discipline
 
 - **Banned APIs ([`BannedSymbols.txt`](../../BannedSymbols.txt)):** `System.DateTime.Now`, `System.DateTime.Today`, and `Newtonsoft.Json` are banned repo-wide. Always use `UtcInstant` / `CanonicalTimestamp` / `TimeProvider` and `System.Text.Json`.
-- **C# 14 / .NET 10 Idioms & Breaking-Change Guards:**
+- **C# 14 / .NET 11 Idioms & Breaking-Change Guards:**
   - Prefer C# 14 `field`-backed properties, `extension(...)` blocks for cohesive extension members, null-conditional assignments (`target?.Prop = value`), and `nameof(UnboundGeneric<>)` where clearer.
   - Guard against C# 14 breaking changes: never name identifiers `extension` unescaped; note that collection expressions targeting `Span<T>`/`ReadOnlySpan<T>` have block-scoped ref-safety (use explicit arrays when crossing conditional scopes); partial interface members with default bodies default to virtual.
 - **Type Declaration Hierarchy:**

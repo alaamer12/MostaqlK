@@ -68,7 +68,7 @@ public static class DashboardEndpoints
             return Problem(cohortError);
         }
 
-        var filters = ReadFilters(context, ["format", "rows", "maxBytes"], out var filterError);
+        var filters = ReadFilters(context, new HashSet<string>(StringComparer.Ordinal) { "format", "rows", "maxBytes" }, out var filterError);
         if (filterError is not null)
         {
             return Problem(filterError);
@@ -135,7 +135,7 @@ public static class DashboardEndpoints
             return Problem(cohortError);
         }
 
-        var filters = ReadFilters(context, ["format", "rows", "maxBytes"], out var filterError);
+        var filters = ReadFilters(context, new HashSet<string>(StringComparer.Ordinal) { "format", "rows", "maxBytes" }, out var filterError);
         if (filterError is not null)
         {
             return Problem(filterError);

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks>
+		<TargetFrameworks>net11.0-android;net11.0-ios</TargetFrameworks>
 		<OutputType>Exe</OutputType>
 		<RootNamespace>MostaqlK</RootNamespace>
 		<AssemblyName>MostaqlK.Mobile</AssemblyName>
@@ -24,16 +24,16 @@
 		<ApplicationId>com.mostaqlk$(ChannelSuffixLower)</ApplicationId>
 
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
-		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
 	</PropertyGroup>
 
 	<PropertyGroup Label="MobileVersion">
-		<ApplicationDisplayVersion>0.1.0.dev9</ApplicationDisplayVersion>
-		<ApplicationVersion>9</ApplicationVersion>
+		<ApplicationDisplayVersion>0.1.0.dev10</ApplicationDisplayVersion>
+		<ApplicationVersion>10</ApplicationVersion>
 		<Version>0.1.0</Version>
-		<InformationalVersion>0.1.0.dev9</InformationalVersion>
-		<FileVersion>0.1.0.9</FileVersion>
-		<AssemblyVersion>0.1.0.9</AssemblyVersion>
+		<InformationalVersion>0.1.0.dev10</InformationalVersion>
+		<FileVersion>0.1.0.10</FileVersion>
+		<AssemblyVersion>0.1.0.10</AssemblyVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -62,27 +62,27 @@
 		<ProjectReference Include="../../packages/MostaqlK.Maui.Shared/MostaqlK.Maui.Shared.csproj" />
 		<ProjectReference Include="../../packages/MostaqlK.Types/MostaqlK.Types.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="../../packages/MostaqlK.Foundation/MostaqlK.Foundation.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="../../capabilities/MostaqlK.Capabilities/MostaqlK.Capabilities.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="../../runtime/MostaqlK.Runtime/MostaqlK.Runtime.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="../../sources/MostaqlK.Sources.Mostaql/MostaqlK.Sources.Mostaql.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 		<ProjectReference Include="../../sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj"
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
-		                  SetTargetFramework="TargetFramework=net10.0"
+		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
 	</ItemGroup>
 

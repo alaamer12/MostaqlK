@@ -215,7 +215,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private LocalizedTerm ResolveLocalizedTerm(SemanticTerm term)
     {
         IReadOnlyList<ISourceDescriptor> selected = ActiveDescriptor is { } descriptor
-            ? [descriptor]
+            ? (global::MostaqlK.Core.Sources.ISourceDescriptor[])[descriptor]
             : [];
         return LexiconShortcuts.LocalizedTerm(term, selected, LanguageTag.Arabic);
     }
@@ -225,7 +225,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         IReadOnlyList<ISourceDescriptor> allSources = _registry.All;
         IReadOnlyList<ISourceDescriptor> selectedSources = ActiveDescriptor is { } descriptor
-            ? [descriptor]
+            ? (global::MostaqlK.Core.Sources.ISourceDescriptor[])[descriptor]
             : [];
         return FeatureAccess.Check(selectedSources, allSources, capabilityId, gateFlag, _featureFlags);
     }
@@ -235,7 +235,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         IReadOnlyList<ISourceDescriptor> allSources = _registry.All;
         IReadOnlyList<ISourceDescriptor> selectedSources = ActiveDescriptor is { } descriptor
-            ? [descriptor]
+            ? (global::MostaqlK.Core.Sources.ISourceDescriptor[])[descriptor]
             : [];
         return CapabilityEvaluator.Evaluate(selectedSources, capabilityId, allSources);
     }

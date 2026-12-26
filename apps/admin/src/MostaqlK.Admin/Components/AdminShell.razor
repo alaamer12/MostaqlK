@@ -423,6 +423,7 @@
         }
     }
 
+#pragma warning disable BL0012 // DismissAfterAsync's timer path has no auto-render; the toast must repaint when it fires.
     private void DismissToast(Guid id)
     {
         _toasts.RemoveAll(t => t.Id == id);
@@ -433,6 +434,7 @@
         }
         StateHasChanged();
     }
+#pragma warning restore BL0012
 
     public void Dispose()
     {

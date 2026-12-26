@@ -1,6 +1,6 @@
 # Repository Layout & 5-Tier Boundaries
 
-> Annotated repository map across the 5 `.NET 10` tiers, `apps/web`, `docs/`, `design/`, and `tools/`.
+> Annotated repository map across the 5 `.NET 11` tiers, `apps/web`, `docs/`, `design/`, and `tools/`.
 > Constitutional DAG and `IAuthorityBus` ADR: [`../../../decisions/repository-topology.md`](../../../decisions/repository-topology.md).
 
 ```text

@@ -28,7 +28,7 @@ namespace MostaqlK.Core.Platform;
 public static class DeferredPreferences
 {
     private static readonly object Gate = new();
-    private static readonly Dictionary<string, Func<Task>> Pending = [];
+    private static readonly Dictionary<string, Func<Task>> Pending = new(StringComparer.Ordinal);
     private static readonly Queue<string> Order = [];
     private static Task? _currentWrite;
     private static Task? _drainLoop;

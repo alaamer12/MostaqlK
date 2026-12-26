@@ -771,7 +771,7 @@ public sealed class DesignDataSeeder
     {
         var siteProjectId = SiteProjectId.From(PlainLong.From(V3DetailsNafezlyProjectId));
         return
-        [
+        (global::MostaqlK.Models.ProjectBidder[])[
             new()
             {
                 Source = V3Nafezly, SiteProjectId = siteProjectId,
@@ -807,7 +807,7 @@ public sealed class DesignDataSeeder
     private static IEnumerable<UserProfile> BuildV4Profiles()
     {
         static IReadOnlyList<ProfileTag> Tags(params string[] names) =>
-            [.. names.Select(name =>
+            (global::MostaqlK.Models.ProfileTag[])[.. names.Select(name =>
             {
                 var nonEmpty = NonEmptyString.From(PlainString.From(name));
                 return new ProfileTag(nonEmpty, nonEmpty);

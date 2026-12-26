@@ -1,6 +1,6 @@
 # MostaqlK Admin Workbench (`apps/admin`)
 
-The `.NET 10` Blazor Admin dashboard (`MostaqlK.Admin`) composing the shared 5-tier `.NET` assemblies (`packages/`, `capabilities/`, `runtime/`, `sources/`) used across both the Admin web portal and the MAUI app.
+The `.NET 11` Blazor Admin dashboard (`MostaqlK.Admin`) composing the shared 5-tier `.NET` assemblies (`packages/`, `capabilities/`, `runtime/`, `sources/`) used across both the Admin web portal and the MAUI app.
 
 **Version:** `<Version>` in `src/MostaqlK.Admin/MostaqlK.Admin.csproj`. Release history: [`CHANGELOG.md`](CHANGELOG.md) (this directory). Admin docs: [`../../docs/steering/tech/admin/index.md`](../../docs/steering/tech/admin/index.md) · ADRs: [`../../docs/decisions/adr/admin/index.md`](../../docs/decisions/adr/admin/index.md) · Railway runbook: [`../../docs/steering/tech/admin/railway-deployment.md`](../../docs/steering/tech/admin/railway-deployment.md) · Decision ledger: [`../../docs/decisions/states.md`](../../docs/decisions/states.md).
 

@@ -1054,7 +1054,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
 
         Cells.Add(new ProfileEditCell(
             TargetBandKey, "نطاقك السعري", "تُعدَّل هنا", "لا يُقرأ من الموقع",
-            ["10–25", "25–50", "50–100", "100–250", "+250"], true, MarkDirty)
+            (string[])["10–25", "25–50", "50–100", "100–250", "+250"], true, MarkDirty)
         { Column = 0 });
         Cells.Add(new ProfileEditCell(
             DeliveryKey, "تسليمك المعتاد", "أيام", "يقارن بموعد المشروع",
@@ -1062,7 +1062,7 @@ public sealed partial class ProfileEntryViewModel : ObservableObject
         { Column = 1 });
         Cells.Add(new ProfileEditCell(
             AvailabilityKey, "متاح الآن", "لمشروع جديد", "بلاه أنت خارج المنافسة",
-            ["نعم", "لا", "بعد أسبوع"], false, MarkDirty)
+            (string[])["نعم", "لا", "بعد أسبوع"], false, MarkDirty)
         { Column = 2 });
     }
 

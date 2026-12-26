@@ -19,18 +19,18 @@ switch ($Platform) {
         # NOTE: no -p:TargetFrameworks= here — that global leaks into the shared tier
         # libraries' implicit restore and breaks them (NETSDK1005). -f alone is enough
         # for a RID-less build; see release-windows.ps1 for the publish variant.
-        dotnet build apps/desktop/MostaqlK.Desktop.csproj -f net10.0-windows10.0.19041.0 -c $Configuration -p:Channel=$Channel
+        dotnet build apps/desktop/MostaqlK.Desktop.csproj -f net11.0-windows10.0.19041.0 -c $Configuration -p:Channel=$Channel
     }
     "macOS" {
         & "$PSScriptRoot\build-macos.ps1" -Configuration $Configuration
     }
     "Android" {
         Write-Host "Building MostaqlK for Android ($Configuration)..." -ForegroundColor Cyan
-        dotnet build apps/mobile/MostaqlK.Mobile.csproj -f net10.0-android -c $Configuration -p:Channel=$Channel
+        dotnet build apps/mobile/MostaqlK.Mobile.csproj -f net11.0-android -c $Configuration -p:Channel=$Channel
     }
     "iOS" {
         Write-Host "Building MostaqlK for iOS ($Configuration)..." -ForegroundColor Cyan
-        dotnet build apps/mobile/MostaqlK.Mobile.csproj -f net10.0-ios -c $Configuration -p:Channel=$Channel
+        dotnet build apps/mobile/MostaqlK.Mobile.csproj -f net11.0-ios -c $Configuration -p:Channel=$Channel
     }
     "Linux" {
         & "$PSScriptRoot\build-linux.ps1"

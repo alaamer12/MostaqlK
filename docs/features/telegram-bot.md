@@ -1,7 +1,7 @@
 # Telegram Bot — Product & Domain Specification
 
 > **Status:** `canary` (`feat/telegram`)
-> **Host:** `apps/telegram` (`MostaqlK.Telegram`, `net10.0` headless exe)
+> **Host:** `apps/telegram` (`MostaqlK.Telegram`, `net11.0` headless exe)
 > **Backend:** Platform API v1 on `apps/admin` (`docs/api/API-CONTRACT.md`) — the bot is **Consumer #1**
 > **ADR:** [`../decisions/platform-api-and-telegram-bot-architecture.md`](../decisions/platform-api-and-telegram-bot-architecture.md)
 > **Execution spec:** `telegram-bot-plan.md` (repo root)

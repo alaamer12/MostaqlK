@@ -19,7 +19,7 @@
     [string]$Channel = "stable"
 )
 
-$target = "net10.0-windows10.0.19041.0"
+$target = "net11.0-windows10.0.19041.0"
 $projectName = "MostaqlK"
 $rid = "win-$Arch"
 # Absolute path anchored at the project dir: `dotnet publish` resolves its default
@@ -140,6 +140,10 @@ if ($LASTEXITCODE -eq 0) {
     }
 
     $appDir = Join-Path $outputBase "app"
+    # Both channels share this publish dir: a previous run already moved its payload into
+    # app\, so Move-Item below would collide on every existing directory. Drop the stale
+    # payload first — the publish output at the top level is the fresh source of truth.
+    if (Test-Path $appDir) { Remove-Item -LiteralPath $appDir -Recurse -Force }
     New-Item -ItemType Directory -Path $appDir -Force | Out-Null
     Get-ChildItem -Path $outputBase -Force | Where-Object { $_.Name -ne "app" } |
         Move-Item -Destination $appDir -Force

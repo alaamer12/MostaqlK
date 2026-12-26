@@ -1,6 +1,6 @@
 # Telegram Stack
 
-Engineering detail for `apps/telegram` (`MostaqlK.Telegram`, `net10.0` headless exe).
+Engineering detail for `apps/telegram` (`MostaqlK.Telegram`, `net11.0` headless exe).
 Product scope lives in [`../../perception/telegram/telegram-product.md`](../../perception/telegram/telegram-product.md);
 the binding spec is [`../../../features/telegram-bot.md`](../../../features/telegram-bot.md).
 

@@ -20,7 +20,7 @@ public class AppiumSetup
         // 1. Automatically start WinAppDriver before test session
         await StartWinAppDriver();
 
-        // Path to built .NET 10 MAUI Windows app executable dynamically without hardcoded absolute path
+        // Path to built .NET 11 MAUI Windows app executable dynamically without hardcoded absolute path
         var baseDir = AppContext.BaseDirectory;
         var appPath = string.Empty;
 
@@ -28,7 +28,7 @@ public class AppiumSetup
         var currentDir = new DirectoryInfo(baseDir);
         while (currentDir != null)
         {
-            var candidate = Path.Combine(currentDir.FullName, "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe");
+            var candidate = Path.Combine(currentDir.FullName, "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe");
             if (File.Exists(candidate))
             {
                 appPath = candidate;
@@ -39,7 +39,7 @@ public class AppiumSetup
             var csprojCandidate = Path.Combine(currentDir.FullName, "MostaqlK.Desktop.csproj");
             if (File.Exists(csprojCandidate))
             {
-                var binCandidate = Path.Combine(currentDir.FullName, "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe");
+                var binCandidate = Path.Combine(currentDir.FullName, "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe");
                 if (File.Exists(binCandidate))
                 {
                     appPath = binCandidate;
@@ -54,10 +54,10 @@ public class AppiumSetup
         if (string.IsNullOrEmpty(appPath) || !File.Exists(appPath))
         {
             string[] relativePaths = {
-                Path.Combine(baseDir, "..", "..", "..", "..", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe"),
-                Path.Combine(baseDir, "..", "..", "..", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe"),
-                Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "..", "..", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe"),
-                Path.Combine(Directory.GetCurrentDirectory(), "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe")
+                Path.Combine(baseDir, "..", "..", "..", "..", "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe"),
+                Path.Combine(baseDir, "..", "..", "..", "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe"),
+                Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "..", "..", "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe"),
+                Path.Combine(Directory.GetCurrentDirectory(), "bin", "Debug", "net11.0-windows10.0.19041.0", "win-x64", "MostaqlK.exe")
             };
 
             foreach (var path in relativePaths)

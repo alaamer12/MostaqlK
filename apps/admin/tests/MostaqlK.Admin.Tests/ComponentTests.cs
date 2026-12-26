@@ -536,6 +536,7 @@ public sealed class ComponentTests
         // boundary: Blazor IJSRuntime interop identifiers are raw strings
         public List<string> Identifiers { get; } = [];
 
+#pragma warning disable BL0016 // Test double: records interop identifiers; no JS runtime exists to guard against.
         // boundary: Blazor IJSRuntime interop signature
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
             Invoke<TValue>(identifier);
@@ -543,6 +544,7 @@ public sealed class ComponentTests
         // boundary: Blazor IJSRuntime interop signature
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
             Invoke<TValue>(identifier);
+#pragma warning restore BL0016
 
         private ValueTask<TValue> Invoke<TValue>(string identifier)
         {

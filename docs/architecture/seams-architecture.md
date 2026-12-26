@@ -14,7 +14,7 @@
 
 ---
 
-## 2. Five-Tier `.NET 10` DAG & Target Host Isolation
+## 2. Five-Tier `.NET 11` DAG & Target Host Isolation
 
 Compile-time `<ProjectReference>` boundaries (`TopologyBoundaryGate`) enforce upward-blindness across tiers:
 
@@ -26,7 +26,7 @@ Compile-time `<ProjectReference>` boundaries (`TopologyBoundaryGate`) enforce up
 | **`sources/`** | `MostaqlK.Sources.{Mostaql,Nafezly}` | `packages/`, `capabilities/`, `runtime/` | Never references sibling `MostaqlK.Sources.*` or `apps/*` |
 | **`apps/`** | `apps/desktop` + `apps/mobile` (sharing `packages/MostaqlK.Maui.Shared`), `apps/admin`, `apps/web` | `.NET` apps -> `capabilities/`, `sources/`, `runtime/`, `packages/` (plus `MostaqlK.Maui.Shared` for both MAUI heads); `apps/web` -> zero `.NET` deps | Zero cross-app imports (`desktop` <-> `mobile` <-> `admin` <-> `web`); reusable cross-surface domain scoring must live in `capabilities/` |
 
-> Both `apps/desktop` and `apps/mobile` remain `.NET 10 MAUI` composition heads sharing `packages/MostaqlK.Maui.Shared` and all lower `.NET` tiers — they are separate executable host targets, not different UI frameworks.
+> Both `apps/desktop` and `apps/mobile` remain `.NET 11 MAUI` composition heads sharing `packages/MostaqlK.Maui.Shared` and all lower `.NET` tiers — they are separate executable host targets, not different UI frameworks.
 
 ---
 

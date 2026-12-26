@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev125`)
+## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev126`)
+
+### Changed (dev126)
+
+- Migrated the whole solution from .NET 10 to .NET 11: every `net10.0*` TFM is now `net11.0*` (`net11.0-windows10.0.19041.0`, `net11.0-maccatalyst`, shared `net11.0` libraries), `global.json` pins SDK `11.0.101`, and the Microsoft.* / EF Core / SQLite / Extensions packages moved to the `11.0.x` train. `CommunityToolkit.Maui` 13→17, `Sentry.Maui` 6.9→7.1 (`UseSentry` options unchanged; v7 keeps MAUI init on `UseSentry`), `Plugin.Maui.BottomSheet` 10→11. .NET 11 minimums applied: Android API 24, Mac Catalyst 17.
 
 ### Added (dev125)
 

@@ -5,7 +5,11 @@ All notable changes to the MostaqlK Mobile head app (`apps/mobile`) will be docu
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev9`)
+## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev10`)
+
+### Changed (mobile-dev10)
+
+- Migrated the mobile head and the whole shared stack from .NET 10 to .NET 11: TFMs are now `net11.0-android` / `net11.0-ios` (shared library adds `net11.0-maccatalyst` / `net11.0-windows10.0.19041.0`), `global.json` pins SDK `11.0.101`, and `CommunityToolkit.Maui` 13→17, `Sentry.Maui` 6.9→7.1, `Plugin.Maui.BottomSheet` 10→11. .NET 11 minimums applied: Android API 24 (was 21). iOS stays at 15.0.
 
 ### Added (mobile-dev9)
 

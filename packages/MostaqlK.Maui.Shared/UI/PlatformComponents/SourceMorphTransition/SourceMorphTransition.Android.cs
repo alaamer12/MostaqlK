@@ -8,9 +8,9 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem.BrandTokens;
 using AColor = Android.Graphics.Color;
+using APaint = Android.Graphics.Paint;
 using APath = Android.Graphics.Path;
 using AView = Android.Views.View;
-using APaint = Android.Graphics.Paint;
 
 namespace MostaqlK.UI.PlatformComponents;
 

@@ -6,12 +6,12 @@
 
 | Surface | Path | Stable (`main`) | Integration (`canary`) | Status Summary |
 |---|---|---|---|---|
-| **Shared `.NET 10` Tiers** | `packages/`, `capabilities/`, `runtime/`, `sources/` | `1.0.x` | `1.0.11` (implicit with Admin) | **canary** — 5-tier Topology ADR, `/typing` Tiers, Bugfree, `IAuthorityBus`, Capabilities, WAF mint |
+| **Shared `.NET 11` Tiers** | `packages/`, `capabilities/`, `runtime/`, `sources/` | `1.0.x` | `1.0.11` (implicit with Admin) | **canary** — 5-tier Topology ADR, `/typing` Tiers, Bugfree, `IAuthorityBus`, Capabilities, WAF mint |
 | **Desktop (`Windows MAUI`)** | `apps/desktop/` (`DesktopVersion`) | `1.0.3` (`mvp` baseline) | `1.0.4.dev124` (build `129`) | **canary** — Multi-source morph (`Mostaql` + `Nafezly`), v4 Profile + D41 chrome reversal |
 | **Mobile (`Android / iOS MAUI`)** | `apps/mobile/` (`MobileVersion`) | — (unshipped on `main`) | `0.1.0.dev6` (build `6`) | **canary** — Touch layouts (`Dashboard`, `Projects`, `Search`, `More`, `Details`, `Profile`) |
 | **Admin (`Blazor Server`)** | `apps/admin/` | — (unshipped on `main`) | `1.0.12` | **canary** — 11 analytics/ops routes, DuckDB projection, Hangfire, Identity (`/admin/parity`, `/admin/abuse` deferred) |
 | **Web & Academy (`Astro`)** | `apps/web/` | `1.0.0` | `1.0.0` | **canary** — Arabic SSR academy, PocketBase, download bridge, editor studio |
-| **Telegram Bot (`.NET 10` headless)** | `apps/telegram/` | — (unshipped on `main`) | `0.1.0` (`feat/telegram`) | **canary** — Consumer #1 of Platform API v1: onboarding, per-project alerts, delivery ledger |
+| **Telegram Bot (`.NET 11` headless)** | `apps/telegram/` | — (unshipped on `main`) | `0.1.0` (`feat/telegram`) | **canary** — Consumer #1 of Platform API v1: onboarding, per-project alerts, delivery ledger |
 
 > Full branch, channel, and lifecycle rules: [`releases.md`](releases.md). The matrix above is the **single documentation home for current per-surface versions** — every other doc links here instead of restating numbers (tracked in [`reference/sync-blocks.md`](reference/sync-blocks.md)). Visual mockups & interactive preview: [`../design/index.md`](../design/index.md).
 
