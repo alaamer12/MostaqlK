@@ -17,7 +17,9 @@ namespace MostaqlK;
 /// </summary>
 public partial class App
 {
+#if DEBUG
     private bool _debugSeedApplied;
+#endif
 
     /// <summary>
     /// Applies the flattened parity intent-extra arguments captured by

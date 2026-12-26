@@ -18,7 +18,6 @@ public sealed record ProjectSkillSeed(long ProjectId, string Name);
 /// <param name="Url">Asset URL (<c>url</c>).</param>
 /// <param name="SizeBytes">Size in bytes (<c>size_bytes</c>).</param>
 /// <param name="Extension">File extension without dot (<c>extension</c>).</param>
-/// <param name="RequiresAuth">Whether the asset needs auth (<c>requires_auth</c>); defaults to false.</param>
 public sealed record AssetSeed(
     long ProjectId,
     string FileName,

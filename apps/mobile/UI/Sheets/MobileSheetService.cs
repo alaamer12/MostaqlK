@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
-using Microsoft.Maui.Devices;
 using Microsoft.Maui.Controls.Shapes;
+using Microsoft.Maui.Devices;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Pipeline.ViewModels;

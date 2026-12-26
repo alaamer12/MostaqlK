@@ -20,6 +20,10 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
 {
     private readonly TelegramBotClient _client;
 
+    /// <summary>
+    /// Creates the adapter around a Bot API token, optionally pointed at a local
+    /// emulator or private bot API server.
+    /// </summary>
     /// <param name="botApiBaseUrl">
     /// Optional Bot API base-URL override for a local emulator or private bot
     /// API server (<c>MOSTAQLK_TG_BOT_API_URL</c>). <see langword="null"/> targets
