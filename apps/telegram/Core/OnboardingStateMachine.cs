@@ -201,7 +201,7 @@ public static class OnboardingStateMachine
         var keyboard = categories
             .Select((cat, index) => new[]
             {
-                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: TelegramCallbackCodec.Category(index)),
+                (Label: (s.Categories.Contains(cat) ? "✅ " : "⬜ ") + cat, CallbackData: TelegramCallbackCodec.Category(NonNegativeInt.From(PlainInt.From(index)))),
             })
             .ToList();
         keyboard.Add([(copy.NextStep(s.LanguageTag), TelegramCallbackCodec.Next)]);

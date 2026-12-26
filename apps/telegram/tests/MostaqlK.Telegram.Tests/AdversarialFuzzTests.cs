@@ -361,8 +361,8 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
             (TelegramCallbackCodec.Language(LanguageTag.English), BotCallbackKind.LanguageSwitch),
             (TelegramCallbackCodec.Source(SourceId.Mostaql), BotCallbackKind.SourceToggle),
             (TelegramCallbackCodec.Source(NafezlyId), BotCallbackKind.SourceToggle),
-            (TelegramCallbackCodec.Category(0), BotCallbackKind.CategoryToggle),
-            (TelegramCallbackCodec.Category(9999), BotCallbackKind.CategoryToggle),
+            (TelegramCallbackCodec.Category(NonNegativeInt.From(PlainInt.From(0))), BotCallbackKind.CategoryToggle),
+            (TelegramCallbackCodec.Category(NonNegativeInt.From(PlainInt.From(9999))), BotCallbackKind.CategoryToggle),
         };
 
         foreach (var (data, kind) in cases)

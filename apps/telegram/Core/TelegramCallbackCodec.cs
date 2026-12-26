@@ -58,8 +58,8 @@ public static class TelegramCallbackCodec
     /// Category callbacks carry the ordinal into the fetched vocabulary, not the slug —
     /// skill names are unbounded-length UTF-8 and would blow the 64-byte wire cap.
     /// </summary>
-    public static TelegramCallbackData Category(int categoryIndex) =>
-        Build(CategoryPrefix + categoryIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    public static TelegramCallbackData Category(NonNegativeInt categoryIndex) =>
+        Build(CategoryPrefix + categoryIndex.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>
     /// Upgrade-intent callback carrying the <see cref="UpgradeActionKey"/> wire
