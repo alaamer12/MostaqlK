@@ -27,13 +27,14 @@ public static class AccessHttpProblemMapper
     /// window reset.
     /// </summary>
     /// <exception cref="InvalidOperationException">Verdict is Allowed/Degraded — not a denial.</exception>
-    public static async Task<PlatformApiProblem> WriteAsync(HttpContext http, AccessVerdict verdict)
+    public static async Task<PlatformApiProblem> WriteAsync(
+        HttpContext http, AccessVerdict verdict, TimeProvider clock)
     {
         var problem = ToProblem(verdict);
         await PlatformApiProblemMapper.WriteAsync(http, problem).ConfigureAwait(false);
         if (verdict is AccessVerdict.AccessQuotaExceeded quota)
         {
-            var seconds = Math.Max(1, (long)(quota.ResetAtUtc.Primitive.Value - DateTimeOffset.UtcNow).TotalSeconds);
+            var seconds = Math.Max(1, (long)(quota.ResetAtUtc.Primitive.Value - clock.GetUtcNow()).TotalSeconds);
             http.Response.Headers[V1ApiRoutes.Headers.RetryAfter] =
                 seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }

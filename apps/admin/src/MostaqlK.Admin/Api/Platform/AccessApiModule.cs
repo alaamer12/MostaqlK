@@ -171,13 +171,13 @@ public sealed class AccessApiModule(
         // Zero-leak: Hidden is indistinguishable from an unknown resource.
         if (verdict is AccessVerdict.AccessHidden)
         {
-            await AccessHttpProblemMapper.WriteAsync(http, verdict);
+            await AccessHttpProblemMapper.WriteAsync(http, verdict, clock);
             return Results.Empty;
         }
 
         if (!verdict.IsUsable.Value)
         {
-            await AccessHttpProblemMapper.WriteAsync(http, verdict);
+            await AccessHttpProblemMapper.WriteAsync(http, verdict, clock);
             return Results.Empty;
         }
 

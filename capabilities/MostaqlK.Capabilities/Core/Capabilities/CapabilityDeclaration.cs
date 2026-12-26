@@ -102,7 +102,7 @@ public sealed record CapabilityDeclaration
                 NonEmptyString.From(PlainString.From($"admin.{page}"))));
         }
 
-        return bindings;
+        return bindings.Distinct().ToList();
     }
 
     /// <summary>Canonical capability identifier.</summary>
