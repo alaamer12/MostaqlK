@@ -38,6 +38,16 @@ single structured error payload across all layers:
 | Field                 | Contract                                                                                                                                                           | Audience                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
 | **`Code`**            | Immutable `{DOMAIN}-{NNN}` identifier (`CORE`, `DB`, `HTTP`, `PARSE`, `POLL`, `ENRICH`, `DIFF`, `SCORE`, `PROFILE`, `UI`, `API`, `TG`) — never reused once retired | Logs, Sentry digests, metrics, tests          |
+
+- **`/ff` × `/fc` families:** The feature-flag/capability matrix adds the
+  `FF-NNN` and `FC-NNN` families — expected failures only (e.g. malformed flag
+  payload `FF-001`, flag-store unavailable `FF-002`, flag-definitions
+  self-inconsistent `FF-003`, undefined capability key `FC-001`, ancestor
+  cycle `FC-002`, manifest missing lexicon/schema pointer `FC-003`, manifest
+  producing required-key collisions `FC-004`, behavior without
+  declaration `FC-005`, unsafe environment assignment `FC-006`, and
+  ops/fallback/expired read unavailable `FC-007`). All carry structured
+  `DomainError` payloads; no `throw` for expected cases.
 | **`InternalMessage`** | Diagnostic context containing dynamic identifiers (URL, selector, source ID, row count) — never leaks raw cookies or tokens                                        | `InteractionLogger`, `crash.log`, developers  |
 | **`ExternalMessage`** | Safe, clear Arabic user message bound directly to UI surfaces                                                                                                      | End users (`LabelWithSubText`, Admin banners) |
 | **`FixMessage`**      | Nullable actionable Arabic guidance (`null` when self-healing, e.g., automatic 429 rate-limit backoff)                                                             | End users (`LabelWithSubText.SubText`)        |

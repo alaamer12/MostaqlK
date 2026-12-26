@@ -1,3 +1,13 @@
 {
-  "tier": "lite"
+  "tier": "scale",
+  "dossier_form": "full",
+  "registry": "required",
+  "naming_pattern": "^(ops|rel|exp|perm)(\\.[a-z][a-z0-9_]*){2,4}$",
+  "naming_enforced": true,
+  "require": { "owner": true, "review_by": true, "cleanup_ticket": true, "parent_resolves": true },
+  "dossier_required_for": ["hard-off", "multi-platform"],
+  "simple_flag_record": "row",
+  "review_days": { "release": 60, "experiment": 45, "ops": 180, "permission": 180 },
+  "code_roots": ["packages", "capabilities", "runtime", "sources", "apps"],
+  "flag_call_patterns": []
 }

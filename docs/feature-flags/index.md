@@ -1,68 +1,69 @@
-# Feature Flags (`lite` tier)
+# Feature Flags (`scale` tier)
 
-This repository uses lightweight `/ff` (`lite`-tier) feature flag support in
-`MostaqlK.Core.FeatureFlags`.
-All declared features are **UP (`true`) by default** across every surface
-(`MauiDesktop`, `MauiAndroid`, `MauiIos`, `AdminWeb`, `TelegramBot`) — except
-the two `release`-type Telegram flags below, which ship dark (`false`) until
-their phase lands.
+This repository uses `/ff` at the **`scale`** tier: enforced hierarchical
+`<type>.<domain>.<sub_feature>[.<scope>]` keys, a machine-managed registry,
+mandatory owner / review-by / cleanup-ticket / parent metadata, per-flag Flag
+Dossiers for hard-to-reverse features, and `ff_check.py` / `ff_audit.py`
+governance. Architecture and migration rationale:
+[`../decisions/ff-scale-and-fc-matrix-architecture.md`](../decisions/ff-scale-and-fc-matrix-architecture.md).
 
-## Registry
+## Map
 
-| Key                         | Constant                               | Default | Owner    | Type    | Review By  | Scope                                                                                                         |
-| --------------------------- | -------------------------------------- | ------- | -------- | ------- | ---------- | ------------------------------------------------------------------------------------------------------------- |
-| `core.personalization`      | `FeatureFlags.CorePersonalization`     | `true`  | platform | ops     | 2027-06-01 | Profile & personalization features                                                                            |
-| `core.bid_history`          | `FeatureFlags.CoreBidHistory`          | `true`  | platform | ops     | 2027-06-01 | Bid history & competitor analysis                                                                             |
-| `core.parity_metrics`       | `FeatureFlags.CoreParityMetrics`       | `true`  | platform | ops     | 2027-06-01 | Passive parity/drift metrics observer                                                                         |
-| `mobile.background_polling` | `FeatureFlags.MobileBackgroundPolling` | `true`  | mobile   | ops     | 2027-06-01 | Kill switch for mobile background polling (`specialUse` FGS / `JobScheduler` / `BGAppRefreshTask`)            |
-| `platform.api_v1`           | `FeatureFlags.PlatformApiV1`           | `true`  | admin    | ops     | 2027-06-01 | Platform API v1 group kill switch — OFF returns `404` RFC 9457 (never `403`)                                  |
-| `telegram.bot_delivery`     | `FeatureFlags.TelegramBotDelivery`     | `true`  | telegram | ops     | 2027-06-01 | Bot send chokepoint — OFF: sync + ledger continue, 0 messages sent                                            |
-| `telegram.new_signups`      | `FeatureFlags.TelegramNewSignups`      | `true`  | telegram | ops     | 2027-06-01 | `/start` for unknown chats — OFF: `TG-008` paused notice; active subscribers unaffected                       |
-| `telegram.digest_batching`  | `FeatureFlags.TelegramDigestBatching`  | `false` | telegram | release | 2027-06-01 | Declared, consumer deferred — digest burst collapsing not yet implemented                                     |
-| `telegram.webhook_mode`     | `FeatureFlags.TelegramWebhookMode`     | `false` | telegram | release | 2027-06-01 | Declared, consumer deferred — signed webhook transport lands in a later phase                                 |
-| `telegram.saved_queries`    | `FeatureFlags.TelegramSavedQueries`    | `false` | telegram | release | 2027-06-01 | `/filter` saved-search registration + per-query feed sync/alerts — ships dark until the live lane is verified |
+| Document | Scope |
+| -------- | ----- |
+| [`README.md`](README.md) | **Canonical flag registry** — the 11-column `ff-registry` table inside `<!-- ff-registry:start/end -->` markers, plus the legacy-alias migration note and the data-safety rule |
+| [`ff.config.json`](ff.config.json) | Tier configuration consumed by `ff_check.py` / `ff_audit.py` (`scale`, enforced naming, required metadata, `code_roots`) |
+| `<flag-key>/index.md` | **Flag Dossier** per hard-off or multi-platform flag (full 17-field form); authored as each flag's platform matrix lands |
 
-## Evaluation & Overrides
+## Evaluation model (summary)
 
-`FeatureFlagEvaluator.IsEnabled(flagKey)` resolves flags in this order:
+Flags resolve through a single 6-step chain evaluated once per
+request/poll-tick/VM-activation and captured as a snapshot:
 
-1. **Runtime overrides** (`runtimeOverrides` dictionary passed to
-   `FeatureFlagEvaluator`).
-2. **Environment variable** named `MOSTAQLK_FF_<FLAG_KEY>` where `.` and `-`
-   become `_` and letters are uppercased:
-   - `core.personalization` → `MOSTAQLK_FF_CORE_PERSONALIZATION`
-   - `core.bid_history` → `MOSTAQLK_FF_CORE_BID_HISTORY`
-   - `core.parity_metrics` → `MOSTAQLK_FF_CORE_PARITY_METRICS`
-   - `mobile.background_polling` → `MOSTAQLK_FF_MOBILE_BACKGROUND_POLLING`
-   - `platform.api_v1` → `MOSTAQLK_FF_PLATFORM_API_V1`
-   - `telegram.bot_delivery` → `MOSTAQLK_FF_TELEGRAM_BOT_DELIVERY`
-   - `telegram.new_signups` → `MOSTAQLK_FF_TELEGRAM_NEW_SIGNUPS`
-   - `telegram.digest_batching` → `MOSTAQLK_FF_TELEGRAM_DIGEST_BATCHING`
-   - `telegram.webhook_mode` → `MOSTAQLK_FF_TELEGRAM_WEBHOOK_MODE`
-   - `telegram.saved_queries` → `MOSTAQLK_FF_TELEGRAM_SAVED_QUERIES`
-   - Accepted values (case-insensitive): `true`, `1`, `on` (enabled) and
-     `false`, `0`, `off` (disabled). Malformed values are ignored and fall
-     through.
-3. **Global settings repository** (`ISettingsRepository.ContainsGlobal` /
-   `GetGlobal`) using key `ff_<flag_key>` with `.` and `-` replaced by `_` and
-   lowercased:
-   - `core.personalization` → `ff_core_personalization`
-   - `core.bid_history` → `ff_core_bid_history`
-   - `core.parity_metrics` → `ff_core_parity_metrics`
-   - `mobile.background_polling` → `ff_mobile_background_polling`
-   - `platform.api_v1` → `ff_platform_api_v1`
-   - `telegram.bot_delivery` → `ff_telegram_bot_delivery`
-   - `telegram.new_signups` → `ff_telegram_new_signups`
-   - `telegram.digest_batching` → `ff_telegram_digest_batching`
-   - `telegram.webhook_mode` → `ff_telegram_webhook_mode`
-   - `telegram.saved_queries` → `ff_telegram_saved_queries`
-   - Provider exceptions fall back to the safe default.
-4. **Built-in defaults** (`FeatureFlags.Defaults`): `true` for declared flags,
-   `false` for unknown flags.
+1. Ancestor ceiling (parent `ops.*` OFF ⇒ every child OFF)
+2. `IAuthorityBus` runtime override (`FeatureFlagOverridden` /
+   `FeatureFlagOverrideCleared`)
+3. Environment variable `MOSTAQLK_FF_<KEY>` (`.`/`-` → `_`, uppercased;
+   canonical key first, legacy alias second during migration)
+4. `IFeatureFlagSource` (settings repository → admin SQLite authority →
+   remote snapshot cache, per host)
+5. `FlagTargetingRule[]` (surface × channel × environment × source ×
+   app-version × capabilities × rollout permille)
+6. Compiled `SafeDefault` (`true` for `ops`, `false` for `release` /
+   `experiment` / `permission`)
+
+Surfaces never call the evaluator directly: each host exposes a domain facade
+(`ISourcesFeatureFacade`, `IPersonalizationFeatureFacade`,
+`IAnalyticsFeatureFacade`, `IMobileFeatureFacade`,
+`IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`) so UI and business
+logic read capabilities, not flag keys.
+
+## Legacy `lite` constants (migration window)
+
+Until Phase 2 lands the tier-owned catalogs, the compiled constants in
+`packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs` remain the
+code-facing keys. Each dual-reads its canonical `scale` key first, then the
+legacy key, per the precedence chain above. Registry rows live in
+[`README.md`](README.md).
+
+| Constant | Legacy key | Canonical `scale` key | Dossier |
+| -------- | ---------- | --------------------- | ------- |
+| `FeatureFlags.CorePersonalization` | `core.personalization` | `ops.personalization.module.enabled` | [dossier](ops.personalization.module.enabled/index.md) |
+| `FeatureFlags.CoreBidHistory` | `core.bid_history` | `ops.analytics.bid_history.enabled` | [dossier](ops.analytics.bid_history.enabled/index.md) |
+| `FeatureFlags.CoreParityMetrics` | `core.parity_metrics` | `ops.diagnostics.parity_metrics.enabled` | — |
+| `FeatureFlags.MobileBackgroundPolling` | `mobile.background_polling` | `ops.mobile.background_polling.enabled` | — |
+| `FeatureFlags.PlatformApiV1` | `platform.api_v1` | `ops.platform_api.v1.enabled` | [dossier](ops.platform_api.v1.enabled/index.md) |
+| `FeatureFlags.TelegramBotDelivery` | `telegram.bot_delivery` | `ops.telegram.delivery.enabled` | — |
+| `FeatureFlags.TelegramNewSignups` | `telegram.new_signups` | `ops.telegram.signups.enabled` | — |
+| `FeatureFlags.TelegramDigestBatching` | `telegram.digest_batching` | `rel.telegram.delivery.digest_batching` | — |
+| `FeatureFlags.TelegramWebhookMode` | `telegram.webhook_mode` | `rel.telegram.transport.webhook_mode` | — |
+| `FeatureFlags.TelegramSavedQueries` | `telegram.saved_queries` | `rel.telegram.queries.saved_queries` | — |
+
+Legacy aliases are removed one release cycle after every host ships
+canonical-key builds (see the ADR's two-step migration).
 
 ## Data Safety Rule
 
 **Data is never what you turn off.** Toggling a flag off disables feature
-behavior/surfaces only — never drop database tables, columns, or persisted user
-data when a flag is switched off. Schema changes remain separate
-expand/contract migrations.
+behavior/surfaces only — never drop database tables, columns, or persisted
+user data. Schema changes remain separate expand/contract migrations.

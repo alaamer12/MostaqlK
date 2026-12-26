@@ -93,6 +93,14 @@ every host owns a completely independent local database:
    `SchemaMigrationRunner.ExecuteStep` disables `PRAGMA foreign_keys` outside
    the step transaction and asserts `PRAGMA foreign_key_check` is clean before
    commit.
+6. **Admin flag authority (`admin.feature_flags` v1):** The `/ff` scale
+   upgrade adds `AdminFeatureFlagSchemaModule` — strict 3NF tables
+   `ff_definitions`, `ff_targeting_rules` (NULL = wildcard, `CHECK`
+   constraints), `ff_rule_capabilities` (junction), and `ff_overrides`
+   (time-bounded kill switches) — all `INTEGER 0/1` with `CHECK`, UTC ISO-8601
+   `"O"` timestamps, zero JSON rule blobs, `ON DELETE CASCADE` FKs verified by
+   `PRAGMA foreign_key_check`. Flags never own feature data: OFF removes
+   behavior, never schema.
 
 ---
 

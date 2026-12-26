@@ -2,7 +2,7 @@
 
 > Open/Closed configuration catalogs, System vs. Per-Platform vs. Host-Surface
 > scoping, atomic container persistence, frame-decoupled writes, and
-> `lite`-tier feature flags.
+> `scale`-tier feature flags.
 > Catalog mirror:
 > [`../reference/configuration-reference.md`](../reference/configuration-reference.md)
 > · Feature flags: [`../feature-flags/index.md`](../feature-flags/index.md) ·
@@ -88,16 +88,26 @@ through
 
 ---
 
-## 4. `lite`-Tier Feature Flags (`Core/FeatureFlags/`)
+## 4. `scale`-Tier Feature Flags (`Core/FeatureFlags/` + tier-owned catalogs)
 
-- **Registry:** Declared in [`ff.config.json`](../feature-flags/ff.config.json)
-  and `FeatureFlags.cs` (`core.personalization`, `core.bid_history`,
-  `core.parity_metrics`), defaulting `true` across `MauiDesktop`,
-  `MauiAndroid`, `AdminWeb`, plus **`MauiIos`** (Wave 2 addition to
-  `FeatureSurface`).
-- **Precedence:** Runtime overrides → `MOSTAQLK_FF_<KEY>` env var → global
-  `ff_<key>` in `ISettingsRepository` → built-in defaults (`false` for
-  undeclared flags).
+- **Registry:** Canonical `scale` keys live in the owning tier's flag catalog
+  (`MostaqlKFlags` in `capabilities/`, `MobileFlags`/`AdminFlags`/`TelegramFlags`
+  in their apps) and are mirrored in the machine-managed
+  [`../feature-flags/README.md`](../feature-flags/README.md) registry
+  (`ff.config.json` tier `scale`). `MostaqlK.Foundation` holds only the
+  domain-pure engine (`FlagRuleEngine`, `FlagEvaluationContext`,
+  `FlagTargetingRule`, `IFeatureFlagSource`) — zero product flag names.
+- **Precedence (single chain, evaluated once per request/tick):** ancestor
+  ceiling → `IAuthorityBus` override → `MOSTAQLK_FF_<KEY>` env var (canonical
+  key, then legacy alias during migration) → `IFeatureFlagSource`
+  (settings → admin 3NF authority → remote snapshot cache) →
+  `FlagTargetingRule[]` → compiled `SafeDefault` (`true` for `ops`, `false`
+  for `release`/`experiment`/`permission`).
+- **Offline resilience:** `LocalFlagSnapshotCache` persists the last evaluated
+  snapshot atomically (temp+replace) with TTL, stale-fallback for `ops`,
+  `304`-only timestamp refresh, and corrupt-file preservation.
 - **Data Safety:** Toggling a flag off disables surfaces/behaviors only — never
   drops tables or deletes user data. `FeatureFlagGate` bans raw
-  `"MOSTAQLK_FF_"` or literal `IsEnabled("...")` bypasses.
+  `"MOSTAQLK_FF_"` or literal `IsEnabled("...")` bypasses, and the new
+  `FacadeBoundaryGate` (G10) bans direct evaluator calls outside domain
+  facades.

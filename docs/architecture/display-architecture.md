@@ -77,8 +77,10 @@ question and container width:
   - **Multi-source context** (Admin cross-platform charts, parity comparisons):
     render canonical neutral terms (`Proposal Count` / neutral Arabic
     equivalents).
-- **Wave-2 Activation Gap:** Static audit confirmed `LexiconResolver` currently
-  has **0 production callers** in
-  `apps/desktop`/`apps/mobile`/`packages/MostaqlK.Maui.Shared` and
-  `apps/admin`. Wave 3 wires UI label providers through `LexiconResolver` so
-  adaptive terms are live rather than hardcoded in XAML/Razor.
+- **Activation:** `LexiconResolver` resolves adaptive terms through
+  `CapabilityEvaluator.EvaluateEffective`, which composes the `/ff` gate inside
+  `/fc` evaluation (kill switch ⇒ uniform `DisabledByFlag`), and surfaces
+  consume it through per-tier Domain Facades
+  (`MostaqlK.Competitor`, `MobileDomain`, `AdminDomain`, `PlatformApiDomain`,
+  `TelegramDomain`, `WebDomain`) so labels and `Full`/`Partial`/`Unavailable`
+  badges never bypass the `ff × fc` matrix.

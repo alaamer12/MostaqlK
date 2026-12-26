@@ -163,3 +163,11 @@ Enforcement follows **Baseline + Ratchet** (per
   (currently 0 MAUI callers) into Desktop, Mobile, and Admin view presenters so
   single-source native vs. multi-source neutral terms and
   `Full`/`Partial`/`Unavailable` badges come from one source of truth.
+- **`/ff` scale × `/fc` full matrix:** The flag evaluator gains the
+  `IFeatureFlagSource` Date-Don't-Marry seam (`SettingsFeatureFlagSource`,
+  `SqliteFeatureFlagRepository` in Admin, `RemoteFlagSource` in Telegram) so a
+  future SaaS provider swaps in one file. `CapabilityEvaluator.EvaluateEffective`
+  composes the `/ff` gate inside `/fc` evaluation (kill switch ⇒ uniform
+  `DisabledByFlag`), and every surface consumes flags/capabilities only through
+  per-tier Domain Facades — never `IFeatureFlagEvaluator.IsEnabled` or raw
+  manifest lookups in views/handlers (enforced by `FacadeBoundaryGate` G10).
