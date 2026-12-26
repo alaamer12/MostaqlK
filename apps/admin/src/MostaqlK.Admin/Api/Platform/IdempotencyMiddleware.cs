@@ -45,7 +45,13 @@ public sealed class IdempotencyMiddleware
         }
 
         var endpoint = $"{context.Request.Method} {context.Request.Path.Value}";
-        var fingerprint = await ComputeFingerprintAsync(context.Request, context.RequestAborted);
+        var bodyRead = await BoundedBodyReader.ReadAsync(context, context.RequestAborted);
+        if (!bodyRead.Ok)
+        {
+            return; // 413 already written — oversized bodies never claim a key.
+        }
+
+        var fingerprint = ComputeFingerprint(context.Request, bodyRead.Text ?? string.Empty);
         var record = await consumers.GetIdempotencyRecordAsync(
             consumer.ConsumerId.ToString(), endpoint, key, context.RequestAborted);
 
@@ -119,13 +125,8 @@ public sealed class IdempotencyMiddleware
         await context.Response.Body.WriteAsync(responseBytes, context.RequestAborted);
     }
 
-    private static async Task<string> ComputeFingerprintAsync(HttpRequest request, CancellationToken cancellationToken)
+    private static string ComputeFingerprint(HttpRequest request, string body)
     {
-        request.EnableBuffering();
-        using var reader = new StreamReader(request.Body, Encoding.UTF8, leaveOpen: true);
-        var body = await reader.ReadToEndAsync(cancellationToken);
-        request.Body.Position = 0;
-
         var canonicalQuery = string.Join('&',
             request.Query.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .SelectMany(kv => kv.Value.OrderBy(v => v, StringComparer.Ordinal)

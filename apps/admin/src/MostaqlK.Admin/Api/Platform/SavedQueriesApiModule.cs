@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
@@ -44,11 +45,17 @@ public sealed class SavedQueriesApiModule(
             return Results.Empty;
         }
 
+        var bodyRead = await BoundedBodyReader.ReadAsync(http, cancellationToken).ConfigureAwait(false);
+        if (!bodyRead.Ok)
+        {
+            return Results.Empty; // 413 already written
+        }
+
         SavedQueryRegisterRequest? body;
         try
         {
-            body = await http.Request.ReadFromJsonAsync<SavedQueryRegisterRequest>(
-                PlatformApiJson.Options, cancellationToken).ConfigureAwait(false);
+            body = JsonSerializer.Deserialize<SavedQueryRegisterRequest>(
+                bodyRead.Text ?? string.Empty, PlatformApiJson.Options);
         }
         catch (Exception)
         {
@@ -123,11 +130,17 @@ public sealed class SavedQueriesApiModule(
             return Results.Empty;
         }
 
+        var bodyRead = await BoundedBodyReader.ReadAsync(http, cancellationToken).ConfigureAwait(false);
+        if (!bodyRead.Ok)
+        {
+            return Results.Empty; // 413 already written
+        }
+
         SubscriberDeltaRequest? body;
         try
         {
-            body = await http.Request.ReadFromJsonAsync<SubscriberDeltaRequest>(
-                PlatformApiJson.Options, cancellationToken).ConfigureAwait(false);
+            body = JsonSerializer.Deserialize<SubscriberDeltaRequest>(
+                bodyRead.Text ?? string.Empty, PlatformApiJson.Options);
         }
         catch (Exception)
         {

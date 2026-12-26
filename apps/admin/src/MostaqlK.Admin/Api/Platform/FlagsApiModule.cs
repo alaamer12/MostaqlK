@@ -450,9 +450,8 @@ public sealed class FlagsApiModule(
 
     private static async Task<string?> ReadBodyAsync(HttpContext http, CancellationToken cancellationToken)
     {
-        using var reader = new StreamReader(http.Request.Body);
-        var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-        return body;
+        var read = await BoundedBodyReader.ReadAsync(http, cancellationToken).ConfigureAwait(false);
+        return read.Ok ? read.Text : null; // null → 413 already written
     }
 
     private sealed record PatchBody(
@@ -594,7 +593,12 @@ public sealed class FlagsApiModule(
             return Results.Empty;
         }
 
-        var body = await ReadJsonBodyAsync(http, cancellationToken).ConfigureAwait(false);
+        var (tooLarge, body) = await ReadJsonBodyAsync(http, cancellationToken).ConfigureAwait(false);
+        if (tooLarge)
+        {
+            return Results.Empty; // 413 already written
+        }
+
         if (body is null)
         {
             await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.BadRequest(
@@ -675,7 +679,12 @@ public sealed class FlagsApiModule(
             return Results.Empty;
         }
 
-        var body = await ReadJsonBodyAsync(http, cancellationToken).ConfigureAwait(false);
+        var (tooLarge, body) = await ReadJsonBodyAsync(http, cancellationToken).ConfigureAwait(false);
+        if (tooLarge)
+        {
+            return Results.Empty; // 413 already written
+        }
+
         if (body is null)
         {
             await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.BadRequest(
@@ -716,17 +725,23 @@ public sealed class FlagsApiModule(
         }
     }
 
-    private static async Task<JsonObject?> ReadJsonBodyAsync(HttpContext http, CancellationToken cancellationToken)
+    private static async Task<(bool TooLarge, JsonObject? Body)> ReadJsonBodyAsync(
+        HttpContext http, CancellationToken cancellationToken)
     {
+        var read = await BoundedBodyReader.ReadAsync(http, cancellationToken).ConfigureAwait(false);
+        if (!read.Ok)
+        {
+            return (true, null); // 413 already written
+        }
+
         try
         {
-            var node = await JsonNode.ParseAsync(http.Request.Body, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
-            return node as JsonObject ?? new JsonObject();
+            var node = JsonNode.Parse(read.Text ?? string.Empty);
+            return (false, node as JsonObject ?? new JsonObject());
         }
         catch (System.Text.Json.JsonException)
         {
-            return null;
+            return (false, null);
         }
     }
 
