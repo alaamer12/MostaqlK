@@ -46,12 +46,22 @@ single structured error payload across all layers:
 - **`/ff` × `/fc` families:** The feature-flag/capability matrix adds the
   `FF-NNN` and `FC-NNN` families — expected failures only (e.g. malformed flag
   payload `FF-001`, flag-store unavailable `FF-002`, flag-definitions
-  self-inconsistent `FF-003`, undefined capability key `FC-001`, ancestor
+  self-inconsistent `FF-003`, remote snapshot fetch failed `FF-004`, corrupt
+  snapshot `FF-005`, flag override rejected `FF-006`, optimistic-
+  concurrency precondition failed `FF-007`, idempotency conflict `FF-008`,
+  undefined capability key `FC-001`, ancestor
   cycle `FC-002`, manifest missing lexicon/schema pointer `FC-003`, manifest
   producing required-key collisions `FC-004`, behavior without
   declaration `FC-005`, unsafe environment assignment `FC-006`, and
   ops/fallback/expired read unavailable `FC-007`). All carry structured
   `DomainError` payloads; no `throw` for expected cases.
+- **`ACC-NNN` access-snapshot family (ADR-0021):** the entitlement/quota
+  snapshot ports behind the access vessel return `ACC-001` snapshot store
+  unreachable, `ACC-002` snapshot corrupt, `ACC-003` plan unknown,
+  `ACC-004` quota window invalid, `ACC-005` subject unknown,
+  `ACC-006` provider unreachable, `ACC-007` snapshot stale, `ACC-008`
+  internal. Same contract: structured `DomainError`, never `throw` for
+  expected unavailability — souls map them to fail-closed verdicts.
 
 ---
 

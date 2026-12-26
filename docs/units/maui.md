@@ -126,6 +126,16 @@ JS-capable engine to register. `.Android.cs` / `.iOS.cs` /
 `.MacCatalyst.cs` partials are added per-unit only when V3 mobile work actually
 starts.
 
+## Access surfaces
+
+Location: `UI/Access/` (`packages/MostaqlK.Maui.Shared/`)
+
+| Unit                              | Base MAUI type              | Purpose                                                                                                                                                                                                                                      | Status      |
+| --------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `AccessGateView`                  | `ContentView`               | Renders a typed `AccessVerdict` (ADR-0021 vessel output): `Hidden` → empty view (zero-leak existence hiding), `Forbidden`/`UnsupportedOnHost` → neutral notice with no CTA, `RequiresUpgrade`/`QuotaExceeded`/`UnavailableBySource` → remediation surface with upgrade/source-picker actions; never re-derives precedence. | Implemented |
+| `ClampProvenanceBadge`            | `Border`                    | Small provenance chip for config-bounds clamping (`ClampedBySafety`/`ClampedBySurface`/`ClampedByPlan`/`DisjointFallback`) shown beside clamped settings values.                                                                            | Implemented |
+| `IAccessUpgradeHandler`           | interface                   | Host-injected seam fired by `AccessGateView` remediation CTAs — each host (Desktop/Mobile) routes to its own upgrade/billing surface; the shared view never navigates directly.                                                              | Implemented |
+
 ## Platform Concepts
 
 Location: `UI/PlatformConcepts/<Unit>.cs`

@@ -21,7 +21,9 @@
   Bounded settings (`max_requests_per_minute`, `max_concurrent_detail_fetches`,
   `poll_interval_seconds`) are **clamped** by `EffectiveConfigResolver`
   ([access-and-configuration-bounds.md](../architecture/access-and-configuration-bounds.md))
-  across six layers — System safety, per-`ISourceDescriptor` ceilings, the
+  across six layers — System safety (`SettingsCatalog` ceilings: poll
+  interval `10..3600`s, detail fetches `1..16`, requests/minute `1..300`),
+  per-`ISourceDescriptor` ceilings, the
   host `ISurfaceConfigEnvelope` (Admin `1..120` RPM / `1..8` workers, Desktop
   `1..24` / `1..4`, Mobile `1..10` / `1..2`, Telegram `0`), Channel ×
   Environment, Plan, and the stored user value — returning
@@ -133,9 +135,9 @@ here, not a rumour.
 | Key                                      | Arabic row                      | Default                                               | Storage      | Since |
 | ---------------------------------------- | ------------------------------- | ----------------------------------------------------- | ------------ | ----- |
 | `settings_disabled_platforms`            | المنصات (per-platform switches) | *(empty — every platform on)*                         | system       | dev57 |
-| `settings_poll_interval_seconds`         | فاصل الفحص                      | 30 (floored per site by `MinSafePollIntervalSeconds`) | system       | v1    |
+| `settings_poll_interval_seconds`         | فاصل الفحص                      | 30 (floored per site; system bounds 10–3600s)          | system       | v1    |
 | `settings_safe_requests`                 | الطلبات الآمنة                  | true                                                  | system       | v1    |
-| `settings_max_concurrent_detail_fetches` | تحميل التفاصيل المتوازي         | 2                                                     | system       | v1    |
+| `settings_max_concurrent_detail_fetches` | تحميل التفاصيل المتوازي         | 2 (system ceiling 16; surface envelopes narrow it further) | system       | v1    |
 | `settings_notification_grouping_enabled` | تجميع التنبيهات                 | true                                                  | system       | v2    |
 | `settings_grouping_mode`                 | نمط التجميع                     | `EndOfMinute`                                         | system       | v2    |
 | `settings_grouping_threshold`            | حد التجميع                      | 5                                                     | system       | v2    |
@@ -146,7 +148,7 @@ here, not a rumour.
 | `close_behavior_remembered`              | تذكر خياري                      | false                                                 | system       | v3    |
 | `settings_is_polling_active`             | *(Start/Pause state, no row)*   | false                                                 | system       | v1    |
 | `mostaqlk-source`                        | *(projected source, no row)*    | default source                                        | system       | v3    |
-| `settings_max_requests_per_minute`       | حد الطلبات                      | mostaql 2 · nafezly 8                                 | per-platform | v1    |
+| `settings_max_requests_per_minute`       | حد الطلبات                      | mostaql 2 · nafezly 8 (system ceiling 300)                | per-platform | v1    |
 | `settings_query_params`                  | معاملات البحث                   | *(empty)*                                             | per-platform | v2    |
 | `settings_include_assets`                | تحميل مرفقات المشاريع           | false                                                 | per-platform | v2    |
 | `settings_enable_source_notifications`   | تنبيهات هذه المنصة              | true                                                  | per-platform | v3    |

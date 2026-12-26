@@ -247,3 +247,30 @@ findings:
   served by the `.long-value` disclosure over 220 characters instead, which
   keeps long values readable rather than clipped. See
   `.repertoire/agents/ui-states-resource-auditor.md`.
+
+## 2026-12-27 — /ff scale × /fc matrix + ADR-0021 access vessel landed
+
+- `feat/access-vessel` branch delivered both plans end to end: the scale-tier
+  `/ff` core (Foundation engine, Runtime shell, Admin 3NF flag authority +
+  FlagsApiModule), the full `/fc` matrix (Partial state, ancestor ceiling,
+  artifact/flag bindings, degradation profiles, EffectiveSourceCatalog),
+  Ring 1–4 test coverage with contract-verified fakes and hostile API tests,
+  G1–G10 mechanical gates, 15 flag dossiers with ff_check --drift --strict
+  clean, and ops governance docs (monthly audit, kill-switch drills,
+  LegacyAliases Step-B hold rule).
+- ADR-0021 access vessel + 6-layer config bounds: Dunet unions in
+  Foundation, ten Tier-2 brands, six souls, surface envelopes, contributors,
+  EffectiveConfigResolver enforcement in SourcePipelineFactory/SourceRuntime,
+  admin 3NF entitlement store + AccessApiModule, MAUI AccessGateView /
+  ClampProvenanceBadge, Telegram TelegramAccessRenderer, golden matrices and
+  contract fakes. quality-gate -Quick 8/8 PASS; ParserTests 1349/0;
+  Engine.Tests 641/0; Admin.Tests 383/0; Telegram.Tests 125/0.
+- Real defects the rings caught and fixed: missing ff_*/entitlement schema
+  modules in AdminDatabaseMigrator, snake_case FlagStatus/FlagMode parse
+  bypass, unclamped limiter, fail-open pipeline arm, subject-mismatch souls,
+  dishonest IntMin-only catalog bounds, unconsumed CanOverrideFeatureFlags
+  capability, LegacyDefaultSource startup crash coupling (CreateNeutral
+  fallback), TimeProvider bypass in AccessHttpProblemMapper.
+- Deferred by design: LegacyAliases removal (one release cycle + min-version
+  hold), DormantFF tombstones (no hard-off flags yet), Upwork parser fidelity
+  (pending live capture), ff_audit monthly cadence (operator-run).
