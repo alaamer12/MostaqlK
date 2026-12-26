@@ -565,10 +565,18 @@ def check_production_file(path: Path, rel: str, cfg: Dict) -> List[Violation]:
             low_slashed = low.replace(".", "/")
             bad_tokens = [
                 "tests/", "test/", "__tests__", "test-support", "test_support", "__mocks__",
-                ".test", ".spec", "pytest", "vitest", "@jest/globals", "unittest.mock", "unittest/mock",
+                ".test", "pytest", "vitest", "@jest/globals", "unittest.mock", "unittest/mock",
             ]
             support_hit = any(d.strip("/").lower() in low or d.strip("/").lower() in low_slashed for d in support_dirs)
-            token_hit = any(tok in low or tok in low_slashed for tok in bad_tokens)
+            # ".spec" is matched on identifier boundaries: a bare substring test also fires on
+            # BCL imports like System.Collections.Specialized (".spec" + "ialized").
+            spec_hit = (
+                ".spec." in low
+                or low.endswith(".spec")
+                or ".spec/" in low_slashed
+                or low_slashed.endswith("/spec")
+            )
+            token_hit = spec_hit or any(tok in low or tok in low_slashed for tok in bad_tokens)
             if token_hit or support_hit:
                 violations.append(
                     Violation(
