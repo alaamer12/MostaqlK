@@ -25,8 +25,35 @@ export default defineConfig({
       APP_ENV: envField.enum({
         context: "server",
         access: "secret",
-        values: ["development", "test", "staging", "production"],
+        values: [
+          "development",
+          "dev",
+          "local",
+          "test",
+          "tests",
+          "staging",
+          "stage",
+          "stg",
+          "production",
+          "prod",
+        ],
         default: "development",
+      }),
+      // Canonical project mode — wins over APP_ENV when both are set
+      // (same precedence as MOSTAQLK_ENV on the .NET surfaces).
+      MOSTAQLK_ENV: envField.string({
+        context: "server",
+        access: "secret",
+        optional: true,
+        max: 32,
+      }),
+      // Release channel stamp for cookie/identity isolation: stable | canary.
+      APP_CHANNEL: envField.string({
+        context: "server",
+        access: "secret",
+        optional: true,
+        default: "stable",
+        max: 16,
       }),
       SITE_URL: envField.string({
         context: "server",

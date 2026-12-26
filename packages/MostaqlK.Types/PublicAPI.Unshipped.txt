@@ -23,10 +23,20 @@ MostaqlK.Types.Brands.AppSurface
 MostaqlK.Types.Brands.AppSurface.Admin = 2 -> MostaqlK.Types.Brands.AppSurface
 MostaqlK.Types.Brands.AppSurface.Desktop = 0 -> MostaqlK.Types.Brands.AppSurface
 MostaqlK.Types.Brands.AppSurface.Mobile = 1 -> MostaqlK.Types.Brands.AppSurface
-MostaqlK.Types.Brands.AppSurface.Web = 3 -> MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurface.PlatformApi = 4 -> MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurface.PublicWeb = 5 -> MostaqlK.Types.Brands.AppSurface
+MostaqlK.Types.Brands.AppSurface.Telegram = 3 -> MostaqlK.Types.Brands.AppSurface
 MostaqlK.Types.Brands.AppSurfaceExtensions
 MostaqlK.Types.Brands.AppSurfaceJsonConverter
 MostaqlK.Types.Brands.AppSurfaceJsonConverter.AppSurfaceJsonConverter() -> void
+MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.AdminWeb = 2 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.MauiAndroid = 1 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.MauiDesktop = 0 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.MauiIos = 3 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.PlatformApi = 6 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.PublicWeb = 5 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.TelegramBot = 4 -> MostaqlK.Types.Brands.FeatureSurface
 MostaqlK.Types.Brands.AssetId
 MostaqlK.Types.Brands.AssetId.AssetId() -> void
 MostaqlK.Types.Brands.AssetId.Equals(MostaqlK.Types.Brands.AssetId other) -> bool

@@ -49,14 +49,34 @@ public sealed class Program
 {
     private Program() { }
 
+    /// <summary>
+    /// Maps <c>MOSTAQLK_CHANNEL</c> onto the <see cref="ChannelIdentity"/> suffix:
+    /// <c>canary</c> → <c>.Canary</c>, any other set value → stable (<c>""</c>),
+    /// unset → <see langword="null"/> (the compiled channel variant decides).
+    /// </summary>
+    private static string? ResolveChannelSuffix()
+    {
+        var raw = MostaqlK.Core.Environment.ProcessEnvironment.Get(
+            MostaqlK.Core.Environment.EnvironmentVariableNames.Channel);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return raw.Trim().Equals("canary", StringComparison.OrdinalIgnoreCase) ? ".Canary" : string.Empty;
+    }
+
     public static async Task<int> Main(string[] args)
     {
-        CurrentPlatform.Initialize(AppPlatform.Headless);
+        CurrentPlatform.Initialize(AppPlatform.Headless, AppSurface.Admin);
         DotEnvLoader.LoadIfPresent(PlainString.From(Directory.GetCurrentDirectory()));
         var builder = WebApplication.CreateBuilder(args);
         // Canonical mode resolution + strict env validation before any service
         // reads capabilities (MOSTAQLK_ENV wins; ASPNETCORE_ENVIRONMENT maps).
         AdminEnvironment.Initialize(builder.Configuration, builder.Environment);
+        // Channel stamp before any data-root/identity path is evaluated: MOSTAQLK_CHANNEL
+        // wins, an unset var defers to the channel this binary was compiled as.
+        ChannelIdentity.SetHostChannel(ResolveChannelSuffix());
         // Published output carries its own wwwroot; the manifest-backed asset pipeline is a
         // development-time facility and its runtime manifest is deliberately not published.
         if (builder.Environment.IsDevelopment())
@@ -114,7 +134,7 @@ public sealed class Program
         });
 
         var dataProtection = builder.Services.AddDataProtection()
-            .SetApplicationName("MostaqlK.Admin")
+            .SetApplicationName($"MostaqlK.Admin{ChannelIdentity.Suffix}")
             .PersistKeysToFileSystem(new DirectoryInfo(options.KeysDirectory));
         if (OperatingSystem.IsWindows())
         {

@@ -195,9 +195,9 @@ MostaqlK.Core.ErrorOutcomeAttribute.Label.get -> string?
 MostaqlK.Core.ErrorOutcomeAttribute.Label.set -> void
 MostaqlK.Core.ErrorOutcomeAttribute.Outcome.get -> MostaqlK.Core.ErrorOutcome
 MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator
-MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.FeatureFlagEvaluator(MostaqlK.Core.FeatureFlags.FeatureSurface surface, MostaqlK.Core.Sources.ISettingsRepository? settings = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>? runtimeOverrides = null, System.Func<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Types.Primitives.PlainString?>? readEnv = null) -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.FeatureFlagEvaluator(MostaqlK.Types.Brands.FeatureSurface surface, MostaqlK.Core.Sources.ISettingsRepository? settings = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>? runtimeOverrides = null, System.Func<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Types.Primitives.PlainString?>? readEnv = null) -> void
 MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.Surface.get -> MostaqlK.Types.Brands.FeatureSurface
 MostaqlK.Core.FeatureFlags.FeatureFlags
 MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts
 MostaqlK.Core.FeatureFlags.FeatureGates
@@ -207,15 +207,10 @@ MostaqlK.Core.FeatureFlags.FeatureGates.CanUseMobileBackgroundPolling.get -> Mos
 MostaqlK.Core.FeatureFlags.FeatureGates.CanUsePersonalization.get -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.FeatureGates.FeatureGates(MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator) -> void
 MostaqlK.Core.FeatureFlags.FeatureGates.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey key) -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureGates.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
-MostaqlK.Core.FeatureFlags.FeatureSurface
-MostaqlK.Core.FeatureFlags.FeatureSurface.AdminWeb = 2 -> MostaqlK.Core.FeatureFlags.FeatureSurface
-MostaqlK.Core.FeatureFlags.FeatureSurface.MauiAndroid = 1 -> MostaqlK.Core.FeatureFlags.FeatureSurface
-MostaqlK.Core.FeatureFlags.FeatureSurface.MauiDesktop = 0 -> MostaqlK.Core.FeatureFlags.FeatureSurface
-MostaqlK.Core.FeatureFlags.FeatureSurface.MauiIos = 3 -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.FeatureGates.Surface.get -> MostaqlK.Types.Brands.FeatureSurface
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.Surface.get -> MostaqlK.Core.FeatureFlags.FeatureSurface
+MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.Surface.get -> MostaqlK.Types.Brands.FeatureSurface
 MostaqlK.Core.Languages.BuiltInLanguagePacks
 MostaqlK.Core.Languages.DurationUnitScale
 MostaqlK.Core.Languages.DurationUnitScale.ConvertToDays(MostaqlK.Types.Primitives.PositiveDecimal amount) -> MostaqlK.Types.Primitives.PositiveInt
@@ -294,6 +289,8 @@ MostaqlK.Core.Layers.LayerAxis
 MostaqlK.Core.Layers.LayerAxis.Channel = 1 -> MostaqlK.Core.Layers.LayerAxis
 MostaqlK.Core.Layers.LayerAxis.Source = 0 -> MostaqlK.Core.Layers.LayerAxis
 MostaqlK.Core.Layers.LayerAxis.Surface = 2 -> MostaqlK.Core.Layers.LayerAxis
+MostaqlK.Core.Layers.LayerAxis.Environment = 3 -> MostaqlK.Core.Layers.LayerAxis
+MostaqlK.Core.Layers.EnvironmentLayer
 MostaqlK.Core.Layers.LayerContext
 MostaqlK.Core.Layers.LayerCoordinate
 MostaqlK.Core.Layers.LayerCoordinate.<Clone>$() -> MostaqlK.Core.Layers.LayerCoordinate!
@@ -350,6 +347,7 @@ MostaqlK.Core.Platform.CurrentPlatform
 MostaqlK.Core.Platform.DeferredPreferences
 MostaqlK.Core.Platform.LogDirectoryPurger
 MostaqlK.Core.Platform.PlatformCapability<T>
+MostaqlK.Core.Platform.SurfaceMapper
 MostaqlK.Core.Platform.SurfaceSelect
 MostaqlK.Core.Primitives.CanonicalEnum
 MostaqlK.Core.Primitives.CanonicalTimestamp
@@ -504,7 +502,8 @@ static MostaqlK.Core.Languages.LexicalNumericRule.operator ==(MostaqlK.Core.Lang
 static MostaqlK.Core.Layers.ChannelLayer.Canary.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.ChannelLayer.Stable.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerContext.Channel.get -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey = null, MostaqlK.Types.Brands.AppSurface? surfaceOverride = null) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
+static MostaqlK.Core.Layers.LayerContext.Environment.get -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.Layers.LayerContext.For(MostaqlK.Types.Brands.SourceId? sourceKey = null, MostaqlK.Types.Brands.AppSurface? surfaceOverride = null, MostaqlK.Types.Primitives.LowercaseString? channelOverride = null, MostaqlK.Core.Environment.EnvironmentMode? environmentOverride = null) -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>!
 static MostaqlK.Core.Layers.LayerContext.Surface.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.LayerCoordinate.operator !=(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool
 static MostaqlK.Core.Layers.LayerCoordinate.operator ==(MostaqlK.Core.Layers.LayerCoordinate? left, MostaqlK.Core.Layers.LayerCoordinate? right) -> bool
@@ -514,7 +513,15 @@ static MostaqlK.Core.Layers.LayerKey.ForSurface(MostaqlK.Types.Brands.AppSurface
 static MostaqlK.Core.Layers.SurfaceLayer.Admin.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.SurfaceLayer.Desktop.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.SurfaceLayer.Mobile.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.SurfaceLayer.PlatformApi.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.SurfaceLayer.Telegram.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.EnvironmentLayer.Development.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.EnvironmentLayer.Production.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.EnvironmentLayer.Staging.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Layers.EnvironmentLayer.Test.get -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Core.Layers.SurfaceLayer.Web.get -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Core.Platform.SurfaceMapper.ToAppSurface(MostaqlK.Types.Brands.FeatureSurface surface) -> MostaqlK.Types.Brands.AppSurface
+static MostaqlK.Core.Platform.SurfaceMapper.ToFeatureSurface(MostaqlK.Types.Brands.AppSurface surface, MostaqlK.Core.Platform.AppPlatform? platform = null) -> MostaqlK.Types.Brands.FeatureSurface
 static MostaqlK.Core.Layers.LayerRegistration<T>.operator !=(MostaqlK.Core.Layers.LayerRegistration<T>? left, MostaqlK.Core.Layers.LayerRegistration<T>? right) -> bool
 static MostaqlK.Core.Layers.LayerRegistration<T>.operator ==(MostaqlK.Core.Layers.LayerRegistration<T>? left, MostaqlK.Core.Layers.LayerRegistration<T>? right) -> bool
 static MostaqlK.Core.Layers.LayerResolver.Resolve<T>(MostaqlK.Types.Primitives.NonEmptyString seamId, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Layers.LayerRegistration<T>!>! layers, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Core.Layers.LayerAxis, MostaqlK.Types.Primitives.NonEmptyString>! context) -> T
@@ -543,7 +550,7 @@ static MostaqlK.Core.Platform.ChannelSelect.WithSuffix(MostaqlK.Types.Primitives
 static MostaqlK.Core.Platform.CurrentPlatform.IsDesktop.get -> MostaqlK.Types.Primitives.PlainBool
 static MostaqlK.Core.Platform.CurrentPlatform.Surface.get -> MostaqlK.Types.Brands.AppSurface
 static MostaqlK.Core.Platform.CurrentPlatform.Current.get -> MostaqlK.Core.Platform.AppPlatform
-static MostaqlK.Core.Platform.CurrentPlatform.Initialize(MostaqlK.Core.Platform.AppPlatform platform) -> void
+static MostaqlK.Core.Platform.CurrentPlatform.Initialize(MostaqlK.Core.Platform.AppPlatform platform, MostaqlK.Types.Brands.AppSurface? surface = null) -> void
 static MostaqlK.Core.Platform.CurrentPlatform.IsHeadless.get -> MostaqlK.Types.Primitives.PlainBool
 static MostaqlK.Core.Platform.CurrentPlatform.IsMobile.get -> MostaqlK.Types.Primitives.PlainBool
 static MostaqlK.Core.Platform.CurrentPlatform.IsWindows.get -> MostaqlK.Types.Primitives.PlainBool
@@ -716,7 +723,6 @@ static MostaqlK.Core.Primitives.PatchValue<T>.operator ==(MostaqlK.Core.Primitiv
 static MostaqlK.Core.Primitives.CrockfordBase32Id.Encode(long value) -> string!
 static MostaqlK.Core.Primitives.CrockfordBase32Id.EncodeToPlain(long value) -> MostaqlK.Types.Primitives.PlainString
 static MostaqlK.Core.Primitives.CrockfordBase32Id.TryDecode(MostaqlK.Types.Primitives.PlainString input, out long value) -> bool
-MostaqlK.Core.FeatureFlags.FeatureSurface.TelegramBot = 4 -> MostaqlK.Core.FeatureFlags.FeatureSurface
 static MostaqlK.Core.FeatureFlags.FeatureFlags.PlatformApiV1.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramBotDelivery.get -> MostaqlK.Types.Brands.FeatureFlagKey
 static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramDigestBatching.get -> MostaqlK.Types.Brands.FeatureFlagKey
@@ -727,6 +733,7 @@ MostaqlK.Core.Environment.EnvironmentBusiness
 MostaqlK.Core.Environment.EnvironmentCapabilities
 MostaqlK.Core.Environment.EnvironmentCapabilities.AllowLoopbackOrigins.get -> bool
 MostaqlK.Core.Environment.EnvironmentCapabilities.AllowLoopbackWildcardCors.get -> bool
+MostaqlK.Core.Environment.EnvironmentCapabilities.CanOverrideFeatureFlags.get -> bool
 MostaqlK.Core.Environment.EnvironmentCapabilities.CanUseDevShortcuts.get -> bool
 MostaqlK.Core.Environment.EnvironmentCapabilities.CanUseLocalSeededData.get -> bool
 MostaqlK.Core.Environment.EnvironmentCapabilities.CanUseTestMocks.get -> bool
@@ -803,6 +810,7 @@ const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminDataRoot = "Admin_
 const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminDataRootAlias = "ADMIN_DATA_ROOT" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminEmail = "ADMIN_EMAIL" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminPassword = "ADMIN_PASSWORD" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.Channel = "MOSTAQLK_CHANNEL" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.Ci = "CI" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetBundleExtractBaseDir = "DOTNET_BUNDLE_EXTRACT_BASE_DIR" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetRunningInContainer = "DOTNET_RUNNING_IN_CONTAINER" -> string!
@@ -838,8 +846,10 @@ const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramBotApiUrl = "MO
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramBotToken = "MOSTAQLK_TG_BOT_TOKEN" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramDataRoot = "MOSTAQLK_TG_DATA_ROOT" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramFeedFilter = "MOSTAQLK_TG_FEED_FILTER" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramMaxQueryFeedsPerCycle = "MOSTAQLK_TG_MAX_QUERY_FEEDS_PER_CYCLE" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramPlatformApiUrl = "MOSTAQLK_TG_PLATFORM_API_URL" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramPollIntervalSeconds = "MOSTAQLK_TG_POLL_INTERVAL_SECONDS" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.WebAppChannel = "APP_CHANNEL" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.WebAppEnv = "APP_ENV" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.WebContactRecipient = "CONTACT_RECIPIENT" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.WebE2eBaseUrl = "E2E_BASE_URL" -> string!

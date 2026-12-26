@@ -1,5 +1,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
+ARG CHANNEL=stable
 
 COPY apps/admin/MostaqlK.Web.slnx apps/admin/MostaqlK.Web.slnx
 COPY packages/MostaqlK.Types/MostaqlK.Types.csproj packages/MostaqlK.Types/
@@ -22,10 +23,12 @@ RUN dotnet publish apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj \
     -r linux-x64 \
     --self-contained false \
     -o /app \
-    /p:UseAppHost=false
+    /p:UseAppHost=false \
+    /p:Channel=$(CHANNEL)
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
+ARG CHANNEL=stable
 
 # DuckDB's native library is linked against libstdc++ and requires GLIBCXX_3.4.22 or newer; without it
 # the projection fails to load at startup, before any endpoint exists, so the container never becomes
@@ -39,7 +42,8 @@ COPY --from=build /app ./
 
 # Railway mounts its volume over /data at runtime, which resets ownership to root unless the
 # platform is told which uid the image runs as; 1000 is the `app` user in the aspnet image.
-ENV RAILWAY_RUN_UID=1000
+ENV RAILWAY_RUN_UID=1000 \
+    MOSTAQLK_CHANNEL=${CHANNEL}
 RUN mkdir -p /data && chown -R app:app /data
 USER app
 ENV ASPNETCORE_ENVIRONMENT=Production \

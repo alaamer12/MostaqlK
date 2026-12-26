@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { APIContext } from "astro";
 import {
+  APP_CHANNEL,
   SESSION_COOKIE_NAME,
   SESSION_COOKIE_SECURE,
   SESSION_SECRET,
@@ -22,6 +23,16 @@ const payloadSchema = z.strictObject({
 });
 
 type SessionPayload = z.infer<typeof payloadSchema>;
+
+/**
+ * Channel-isolated cookie name: a canary deployment gets its own session
+ * cookie so stable and canary builds on the same host never share or clobber
+ * each other's session state. `__Host-` prefixes stay valid — the suffix is
+ * appended after the configured name.
+ */
+const EFFECTIVE_COOKIE_NAME = `${SESSION_COOKIE_NAME}${
+  APP_CHANNEL?.trim().toLowerCase() === "canary" ? "_canary" : ""
+}`;
 
 export interface SessionIdentity {
   collection: "users" | "staff";
@@ -62,7 +73,7 @@ function sign(payload: string): string {
 
 function serializeCookie(value: string, maxAgeSec: number): string {
   const secure = SESSION_COOKIE_SECURE ? "; Secure" : "";
-  return `${SESSION_COOKIE_NAME}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`;
+  return `${EFFECTIVE_COOKIE_NAME}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure}`;
 }
 
 function encode(payload: SessionPayload): string {
@@ -118,7 +129,7 @@ export function readSessionCookie(request: Request): string | null {
     if (separator === -1) {
       continue;
     }
-    if (part.slice(0, separator).trim() === SESSION_COOKIE_NAME) {
+    if (part.slice(0, separator).trim() === EFFECTIVE_COOKIE_NAME) {
       return part.slice(separator + 1).trim();
     }
   }
@@ -229,7 +240,7 @@ export function writeSessionCookie(
   const separator = pair.indexOf("=");
   const value = pair.slice(separator + 1);
   const maxAgeMatch = fact.setCookie.match(/Max-Age=(\d+)/i);
-  context.cookies.set(SESSION_COOKIE_NAME, value, {
+  context.cookies.set(EFFECTIVE_COOKIE_NAME, value, {
     path: "/",
     httpOnly: true,
     secure: SESSION_COOKIE_SECURE,

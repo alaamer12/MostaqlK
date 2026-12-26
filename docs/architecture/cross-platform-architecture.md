@@ -128,7 +128,7 @@ executable calls `CurrentPlatform.Initialize(...)` once at bootstrap:
      `IFeedViewportAdapter` or into `apps/desktop` vs. `apps/mobile`).
 4. **Naming Consistency Fixes (Wave 2):**
    - Add `FeatureSurface.MauiIos` to
-     [`FeatureSurface.cs`](../../packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureSurface.cs)
+     [`FeatureSurface.cs`](../../packages/MostaqlK.Types/Brands/FeatureSurface.cs)
      (currently iOS maps to `MauiAndroid`).
    - Rename `DesktopSecretProtector` → `PlatformSecretProtector` (delegates to
      `ISecretProtector` across both Desktop and Mobile).

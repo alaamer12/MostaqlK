@@ -1,4 +1,5 @@
 using System.Net;
+using MostaqlK.Core.Platform;
 
 namespace MostaqlK.Admin.Configuration;
 
@@ -23,14 +24,21 @@ public sealed class AdminOptions
     /// </summary>
     public string QueryPollCron { get; set; } = DefaultQueryPollCron;
 
-    public string LiveDatabasePath => Path.Combine(DataRoot, "admin_live.db");
-    public string IdentityDatabasePath => Path.Combine(DataRoot, "identity.db");
-    public string HangfireDatabasePath => Path.Combine(DataRoot, "hangfire.db");
-    public string AnalyticsDatabasePath => Path.Combine(DataRoot, "analytics.duckdb");
-    public string ArchiveDirectory => Path.Combine(DataRoot, "archive");
-    public string KeysDirectory => Path.Combine(DataRoot, "keys");
-    public string SettingsPath => Path.Combine(DataRoot, "settings.json");
-    public string AttachmentsDirectory => Path.Combine(DataRoot, "attachments");
+    /// <summary>
+    /// Channel file suffix derived from <see cref="ChannelIdentity"/>: stable artifacts keep their
+    /// historical names; canary artifacts carry <c>.canary</c> so both channels can share one
+    /// <see cref="DataRoot"/> without ever opening the same database or settings file.
+    /// </summary>
+    private static string ChannelFileSuffix => ChannelIdentity.IsCanary ? ".canary" : string.Empty;
+
+    public string LiveDatabasePath => Path.Combine(DataRoot, $"admin_live{ChannelFileSuffix}.db");
+    public string IdentityDatabasePath => Path.Combine(DataRoot, $"identity{ChannelFileSuffix}.db");
+    public string HangfireDatabasePath => Path.Combine(DataRoot, $"hangfire{ChannelFileSuffix}.db");
+    public string AnalyticsDatabasePath => Path.Combine(DataRoot, $"analytics{ChannelFileSuffix}.duckdb");
+    public string ArchiveDirectory => Path.Combine(DataRoot, $"archive{ChannelFileSuffix}");
+    public string KeysDirectory => Path.Combine(DataRoot, $"keys{ChannelFileSuffix}");
+    public string SettingsPath => Path.Combine(DataRoot, $"settings{ChannelFileSuffix}.json");
+    public string AttachmentsDirectory => Path.Combine(DataRoot, $"attachments{ChannelFileSuffix}");
 
     /// <summary>
     /// True when the trusted-proxy list is still the shipped default. Those ranges cover every private

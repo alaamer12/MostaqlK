@@ -10,6 +10,10 @@ public static class EnvironmentVariableNames
     // Canonical mode
     public const string Mode = "MOSTAQLK_ENV";
 
+    // Release channel override for non-MAUI hosts (admin, telegram); MAUI hosts
+    // stamp the channel from their own build metadata instead.
+    public const string Channel = "MOSTAQLK_CHANNEL";
+
     // Admin host
     public const string AdminDataRoot = "Admin__DataRoot";
     public const string AdminDataRootAlias = "ADMIN_DATA_ROOT";
@@ -29,9 +33,11 @@ public static class EnvironmentVariableNames
     public const string TelegramDataRoot = "MOSTAQLK_TG_DATA_ROOT";
     public const string TelegramPollIntervalSeconds = "MOSTAQLK_TG_POLL_INTERVAL_SECONDS";
     public const string TelegramFeedFilter = "MOSTAQLK_TG_FEED_FILTER";
+    public const string TelegramMaxQueryFeedsPerCycle = "MOSTAQLK_TG_MAX_QUERY_FEEDS_PER_CYCLE";
 
     // Web (Astro SSR + scripts)
     public const string WebAppEnv = "APP_ENV";
+    public const string WebAppChannel = "APP_CHANNEL";
     public const string WebSiteUrl = "SITE_URL";
     public const string WebPbUrl = "PB_URL";
     public const string WebPbSuperuserEmail = "PB_SUPERUSER_EMAIL";

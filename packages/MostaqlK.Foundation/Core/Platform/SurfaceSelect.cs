@@ -16,21 +16,21 @@ public static class SurfaceSelect
         AppSurface.Desktop => desktop,
         AppSurface.Mobile => mobile,
         AppSurface.Admin => admin,
-        AppSurface.Web => web,
+        AppSurface.PublicWeb => web,
         _ => throw new InvalidOperationException($"Unsupported AppSurface '{CurrentPlatform.Surface}'."),
     };
 
     /// <summary>
     /// Returns the value corresponding to <see cref="CurrentPlatform.Surface"/> for client hosts
     /// (<see cref="AppSurface.Desktop"/> or <see cref="AppSurface.Mobile"/>), or <see langword="default"/>
-    /// on <see cref="AppSurface.Admin"/> and <see cref="AppSurface.Web"/>.
+    /// on <see cref="AppSurface.Admin"/> and <see cref="AppSurface.PublicWeb"/>.
     /// </summary>
     public static T? ForClient<T>(T? desktop = default, T? mobile = default) => CurrentPlatform.Surface switch
     {
         AppSurface.Desktop => desktop,
         AppSurface.Mobile => mobile,
         AppSurface.Admin => default,
-        AppSurface.Web => default,
+        AppSurface.PublicWeb => default,
         _ => default,
     };
 
@@ -64,11 +64,11 @@ public static class SurfaceSelect
         }
     }
 
-    /// <summary>Invokes <paramref name="action"/> when <see cref="CurrentPlatform.Surface"/> is <see cref="AppSurface.Web"/>.</summary>
+    /// <summary>Invokes <paramref name="action"/> when <see cref="CurrentPlatform.Surface"/> is <see cref="AppSurface.PublicWeb"/>.</summary>
     public static void WhenWeb(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (CurrentPlatform.Surface == AppSurface.Web)
+        if (CurrentPlatform.Surface == AppSurface.PublicWeb)
         {
             action();
         }

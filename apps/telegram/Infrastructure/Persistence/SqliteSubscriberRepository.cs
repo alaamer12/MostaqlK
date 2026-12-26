@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Telegram.Core;
@@ -8,12 +9,17 @@ using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Infrastructure.Persistence;
 
-/// <summary>Shared factory for the bot's own store (<c>telegram.sv1.db</c>).</summary>
+/// <summary>
+/// Shared factory for the bot's own store (<c>telegram[.canary].sv1.db</c> —
+/// the channel suffix comes from <see cref="ChannelIdentity"/>, so stable and
+/// canary bots never share subscriber state under one data root).
+/// </summary>
 public static class TelegramDatabase
 {
     public static SqliteConnectionFactory CreateFactory(string dataRoot)
     {
-        var path = Path.Combine(dataRoot, "telegram.sv1.db");
+        var channel = ChannelIdentity.IsCanary ? ".canary" : string.Empty;
+        var path = Path.Combine(dataRoot, $"telegram{channel}.sv1.db");
         Directory.CreateDirectory(dataRoot);
         return new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(path)),

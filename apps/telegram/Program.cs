@@ -10,12 +10,24 @@ using MostaqlK.Telegram.Infrastructure.Persistence;
 using MostaqlK.Telegram.Infrastructure.PlatformApi;
 using MostaqlK.Telegram.Infrastructure.Telegram;
 using MostaqlK.Telegram.Ports;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 var builder = Host.CreateApplicationBuilder(args);
 
 // ---- configuration: single env seam (process env > .env > defaults, boot-validated) ----
 var options = TelegramEnvironment.Load(PlainString.From(builder.Environment.ContentRootPath));
+
+// ---- canonical axes: headless OS platform, Telegram product surface ----
+MostaqlK.Core.Platform.CurrentPlatform.Initialize(
+    MostaqlK.Core.Platform.AppPlatform.Headless, AppSurface.Telegram);
+
+// ---- channel stamp: MOSTAQLK_CHANNEL wins; unset defers to the compiled variant ----
+var channelRaw = MostaqlK.Core.Environment.ProcessEnvironment.Get(
+    MostaqlK.Core.Environment.EnvironmentVariableNames.Channel);
+MostaqlK.Core.Platform.ChannelIdentity.SetHostChannel(
+    string.IsNullOrWhiteSpace(channelRaw) ? null
+        : channelRaw.Trim().Equals("canary", StringComparison.OrdinalIgnoreCase) ? ".Canary" : string.Empty);
 
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(TimeProvider.System);

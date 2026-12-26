@@ -18,7 +18,8 @@ public readonly record struct EnvironmentCapabilities
         bool shouldExposeErrorDebug,
         bool allowLoopbackWildcardCors,
         bool allowLoopbackOrigins,
-        bool useSecureCookies)
+        bool useSecureCookies,
+        bool canOverrideFeatureFlags)
     {
         IsProductionBehavior = isProductionBehavior;
         CanUseDevShortcuts = canUseDevShortcuts;
@@ -29,6 +30,7 @@ public readonly record struct EnvironmentCapabilities
         AllowLoopbackWildcardCors = allowLoopbackWildcardCors;
         AllowLoopbackOrigins = allowLoopbackOrigins;
         UseSecureCookies = useSecureCookies;
+        CanOverrideFeatureFlags = canOverrideFeatureFlags;
     }
 
     /// <summary>Staging and production run strict (production) behavior.</summary>
@@ -58,6 +60,15 @@ public readonly record struct EnvironmentCapabilities
     /// <summary>Secure cookies — always in production; by-protocol elsewhere.</summary>
     public bool UseSecureCookies { get; }
 
+    /// <summary>
+    /// End-user/runtime flag-override surfaces (settings <c>ff_*</c> keys, in-app
+    /// flag playgrounds) may steer flag evaluation — dev and test only. In
+    /// staging/production, flags resolve from compiled defaults plus host-level
+    /// authority (deploy env vars, the admin flag store); a client-side override
+    /// is never honored there.
+    /// </summary>
+    public bool CanOverrideFeatureFlags { get; }
+
     /// <summary>The single capability matrix. Edit here, nowhere else.</summary>
     public static EnvironmentCapabilities For(EnvironmentMode mode) => mode switch
     {
@@ -70,7 +81,8 @@ public readonly record struct EnvironmentCapabilities
             shouldExposeErrorDebug: true,
             allowLoopbackWildcardCors: true,
             allowLoopbackOrigins: true,
-            useSecureCookies: false),
+            useSecureCookies: false,
+            canOverrideFeatureFlags: true),
         EnvironmentMode.Test => new(
             isProductionBehavior: false,
             canUseDevShortcuts: true,
@@ -80,7 +92,8 @@ public readonly record struct EnvironmentCapabilities
             shouldExposeErrorDebug: true,
             allowLoopbackWildcardCors: true,
             allowLoopbackOrigins: true,
-            useSecureCookies: false),
+            useSecureCookies: false,
+            canOverrideFeatureFlags: true),
         EnvironmentMode.Staging => new(
             isProductionBehavior: true,
             canUseDevShortcuts: false,
@@ -90,7 +103,8 @@ public readonly record struct EnvironmentCapabilities
             shouldExposeErrorDebug: false,
             allowLoopbackWildcardCors: false,
             allowLoopbackOrigins: false,
-            useSecureCookies: true),
+            useSecureCookies: true,
+            canOverrideFeatureFlags: false),
         EnvironmentMode.Production => new(
             isProductionBehavior: true,
             canUseDevShortcuts: false,
@@ -100,7 +114,8 @@ public readonly record struct EnvironmentCapabilities
             shouldExposeErrorDebug: false,
             allowLoopbackWildcardCors: false,
             allowLoopbackOrigins: false,
-            useSecureCookies: true),
+            useSecureCookies: true,
+            canOverrideFeatureFlags: false),
         _ => throw EnvironmentModeParser.UnknownMode(mode),
     };
 }

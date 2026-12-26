@@ -25,6 +25,7 @@ public static class CurrentPlatform
 {
     private static readonly Lock Gate = new();
     private static AppPlatform? _current;
+    private static AppSurface? _surfaceOverride;
 
     /// <summary>The platform selected by the current process host.</summary>
     public static AppPlatform Current
@@ -38,14 +39,27 @@ public static class CurrentPlatform
         }
     }
 
-    /// <summary>The executable host surface derived from <see cref="Current"/>.</summary>
-    public static AppSurface Surface => Current switch
+    /// <summary>
+    /// The executable host surface derived from <see cref="Current"/>, or the
+    /// explicit override a headless host declared at <see cref="Initialize"/>
+    /// (e.g. the Telegram bot reports <see cref="AppSurface.Telegram"/> rather
+    /// than the default headless <see cref="AppSurface.Admin"/>).
+    /// </summary>
+    public static AppSurface Surface
     {
-        AppPlatform.Windows or AppPlatform.MacCatalyst => AppSurface.Desktop,
-        AppPlatform.Android or AppPlatform.iOS => AppSurface.Mobile,
-        AppPlatform.Headless => AppSurface.Admin,
-        _ => AppSurface.Admin,
-    };
+        get
+        {
+            lock (Gate)
+            {
+                return _surfaceOverride ?? Current switch
+                {
+                    AppPlatform.Windows or AppPlatform.MacCatalyst => AppSurface.Desktop,
+                    AppPlatform.Android or AppPlatform.iOS => AppSurface.Mobile,
+                    _ => AppSurface.Admin,
+                };
+            }
+        }
+    }
 
     /// <summary>True when running on the Windows desktop target.</summary>
     public static PlainBool IsWindows => PlainBool.From(Current == AppPlatform.Windows);
@@ -59,11 +73,21 @@ public static class CurrentPlatform
     /// <summary>True when running without a MAUI platform host, including the Linux Admin and headless tests.</summary>
     public static PlainBool IsHeadless => PlainBool.From(Current == AppPlatform.Headless);
 
-    public static void Initialize(AppPlatform platform)
+    /// <summary>
+    /// Initializes the process platform. <paramref name="surface"/> optionally pins the
+    /// <see cref="AppSurface"/> identity for hosts whose surface is not derivable from the
+    /// OS platform (headless bots, API hosts); pass <see langword="null"/> to derive it.
+    /// </summary>
+    public static void Initialize(AppPlatform platform, AppSurface? surface = null)
     {
         if (!Enum.IsDefined(platform))
         {
             throw new ArgumentOutOfRangeException(nameof(platform));
+        }
+
+        if (surface is { } s && !Enum.IsDefined(s))
+        {
+            throw new ArgumentOutOfRangeException(nameof(surface));
         }
 
         lock (Gate)
@@ -75,15 +99,22 @@ public static class CurrentPlatform
             }
 
             _current = platform;
+            _surfaceOverride = surface;
         }
     }
 
-    internal static AppPlatform? SwapForTests(AppPlatform? platform)
+    /// <summary>
+    /// Test hook: swaps the platform (and optionally the surface override) and returns
+    /// the previous platform. The previous surface override is not restored — callers
+    /// that need it pass it explicitly on the restore call.
+    /// </summary>
+    internal static AppPlatform? SwapForTests(AppPlatform? platform, AppSurface? surface = null)
     {
         lock (Gate)
         {
             var previous = _current;
             _current = platform;
+            _surfaceOverride = surface;
             return previous;
         }
     }

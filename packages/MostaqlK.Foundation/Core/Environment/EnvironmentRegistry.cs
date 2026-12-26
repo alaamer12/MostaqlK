@@ -79,6 +79,18 @@ public static class EnvironmentRegistry
 
         // ---- Admin host (apps/admin) ----
         new(
+            EnvironmentVariableNames.Channel,
+            EnvironmentExposure.ServerConfig,
+            EnvironmentLoadingPhase.RuntimeServer,
+            "admin/telegram/web",
+            "Release channel stamp for non-MAUI hosts: stable | canary. MAUI hosts derive the channel from build metadata; this var pins ChannelIdentity on server/headless surfaces so their data roots and identities stay channel-isolated.",
+            "stable | canary",
+            RequiredIn: Array.Empty<EnvironmentMode>(),
+            Secret: false,
+            Default: "stable",
+            AcceptedExamples: "stable, canary",
+            RejectedExamples: "anything else -> treated as stable"),
+        new(
             EnvironmentVariableNames.AdminDataRoot,
             EnvironmentExposure.ServerConfig,
             EnvironmentLoadingPhase.RuntimeServer,
@@ -205,6 +217,16 @@ public static class EnvironmentRegistry
             "hermetic filter expression",
             RequiredIn: Array.Empty<EnvironmentMode>(),
             Secret: false),
+        new(
+            EnvironmentVariableNames.TelegramMaxQueryFeedsPerCycle,
+            EnvironmentExposure.ServerConfig,
+            EnvironmentLoadingPhase.RuntimeServer,
+            "telegram",
+            "Round-robin cap on per-cycle query-feed fan-out (adversarial-audit bound).",
+            "positive integer",
+            RequiredIn: Array.Empty<EnvironmentMode>(),
+            Secret: false,
+            Default: "registry default in TelegramOptions"),
 
         // ---- Web surface (apps/web, Astro SSR) ----
         new(
@@ -219,6 +241,18 @@ public static class EnvironmentRegistry
             Default: "development (local only)",
             AcceptedExamples: "development, test, staging, production",
             RejectedExamples: "unrecognized -> astro:env validation failure"),
+        new(
+            EnvironmentVariableNames.WebAppChannel,
+            EnvironmentExposure.ServerSecret,
+            EnvironmentLoadingPhase.SsrHydrated,
+            "web",
+            "Web release-channel stamp: stable | canary. Canary deployments get a '_canary'-suffixed session cookie so channels never share session state.",
+            "stable | canary",
+            RequiredIn: Array.Empty<EnvironmentMode>(),
+            Secret: false,
+            Default: "stable",
+            AcceptedExamples: "stable, canary",
+            RejectedExamples: "anything else -> treated as stable"),
         new(
             EnvironmentVariableNames.WebSiteUrl,
             EnvironmentExposure.ServerConfig,

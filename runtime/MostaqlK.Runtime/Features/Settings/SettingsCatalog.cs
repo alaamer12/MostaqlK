@@ -33,6 +33,15 @@ public static partial class SettingsCatalog
 
         void Register(LayerKey key, SettingsDescriptor d)
         {
+            // OnlyForSurface rides the layer system: the descriptor is bound to a
+            // {surface=…} coordinate so the resolver — not a manual post-filter —
+            // decides visibility. Headless composition (activeSurface null) keeps
+            // the legacy include-everything behavior.
+            if (d.OnlyForSurface is { } requiredSurface && activeSurface is not null)
+            {
+                key = WithSurfaceCoordinate(key, requiredSurface);
+            }
+
             if (!rows.TryGetValue(d.Key, out var list))
             {
                 list = [];
@@ -40,6 +49,17 @@ public static partial class SettingsCatalog
             }
 
             list.Add(new LayerRegistration<SettingsDescriptor>(key, d));
+        }
+
+        static LayerKey WithSurfaceCoordinate(LayerKey key, AppSurface surface)
+        {
+            if (key.Coordinates.Any(c => c.Axis == LayerAxis.Surface))
+            {
+                return key;
+            }
+
+            return new LayerKey(
+                [.. key.Coordinates, new LayerCoordinate(LayerAxis.Surface, NonEmptyString.From(surface.ToWire()))]);
         }
 
         foreach (var d in baseLayer ?? Builtin)
@@ -64,7 +84,11 @@ public static partial class SettingsCatalog
 
         // Overrides aimed at keys that no longer exist are dropped, not fatal: removing a
         // descriptor must not break the source that once customized it.
-        var ignored = patches.Where(p => !rows.ContainsKey(p.Value.Key)).Select(p => p.Value.Key).Distinct().ToList();
+        var ignored = patches
+            .Where(p => p.Key.Matches(ctx).Value && !rows.ContainsKey(p.Value.Key))
+            .Select(p => p.Value.Key)
+            .Distinct()
+            .ToList();
 
         var result = new List<SettingsDescriptor>();
 
@@ -88,7 +112,7 @@ public static partial class SettingsCatalog
                 fieldOwners.Clear();
             }
 
-            foreach (var reg in patches.Where(p => p.Value.Key == key).OrderBy(p => p.Key.Specificity.Value))
+            foreach (var reg in patches.Where(p => p.Value.Key == key && p.Key.Matches(ctx).Value).OrderBy(p => p.Key.Specificity.Value))
             {
                 foreach (var field in reg.Value.SetFields())
                 {
@@ -103,13 +127,6 @@ public static partial class SettingsCatalog
                 }
 
                 descriptor = reg.Value.ApplyTo(descriptor);
-            }
-
-            if (descriptor.OnlyForSurface is { } requiredSurface
-                && activeSurface is { } currentSurface
-                && requiredSurface != currentSurface)
-            {
-                continue;
             }
 
             if (descriptor.Visible.Value && EvaluateFlag(descriptor.VisibilityFlag, source).Value)

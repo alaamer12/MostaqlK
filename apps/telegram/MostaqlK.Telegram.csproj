@@ -9,6 +9,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- Channel isolation: -p:Channel=canary flows transitively into
+         MostaqlK.Foundation's ChannelIdentity.Canary partial; MOSTAQLK_CHANNEL
+         stamps the runtime suffix for the bot's SQLite filename. -->
+    <Channel Condition="'$(Channel)' == ''">stable</Channel>
   </PropertyGroup>
 
   <ItemGroup>
