@@ -89,8 +89,8 @@ Exhausted`), pure `decide`/thin `interpret` split, and
 
 | Host | Strategy |
 |---|---|
-| `apps/admin` (linux-x64 container, 160 MiB GC cap) | Phase-2 spike winner: in-process native `.so` (curl-impersonate / tls-client) **or** loopback sidecar — one-file swap seam |
-| `apps/desktop` Windows | `[LibraryImport]` P/Invoke wrapper verified under single-file publish + trim analyzer |
+| `apps/admin` (linux-x64 container, 160 MiB GC cap) | **Spike-locked:** `Loxifi.CurlImpersonate` 2.0.3 in-process `.so` (curl-impersonate; +13 MiB WS over 500-request burst on win-x64; `libcurl-impersonate.so` + `cacert.pem` publish flat into the linux-x64 output for the Dockerfile `COPY`). Loopback sidecar remains the documented 1-file swap if container RSS ever proves tight — no Docker runtime was available on the spike host, so the 160 MiB container measurement is a CI follow-up, not a blocker |
+| `apps/desktop` Windows | `Loxifi.CurlImpersonate` `CurlClient` verified under `PublishSingleFile` + `EnableTrimAnalyzer`; **caveat:** the package's `.targets` copies `libcurl-impersonate.dll` + `cacert.pem` as loose content beside the exe (not self-extracted) — the installer/package step must ship them, or the adapter sets `IncludeNativeLibrariesForSelfExtract` after repackaging the native as a RID asset |
 | `apps/desktop` MacCatalyst | `NSUrlSessionHandler` (authentic WebKit TLS) or `UnavailableCffiHttpEngine` |
 | `apps/mobile` iOS | `NSUrlSessionHandler` — Safari/WebKit fingerprint, 0 native binaries, AOT-safe |
 | `apps/mobile` Android | `AndroidMessageHandler` default; optional 16 KB-aligned NDK swap slot |
@@ -101,6 +101,33 @@ Exhausted`), pure `decide`/thin `interpret` split, and
 adding a `Custom` transport = one contribution inside its source module;
 swapping the Cffi vendor = one adapter file; adding an
 `ImpersonationProfile` = one allowlist row.
+
+### 4.1 Phase-2 spike evidence (`scratch/cffi-spike`, throwaway)
+
+`Loxifi.CurlImpersonate` 2.0.3 (curl-impersonate wrapper, `CurlClient` +
+`BrowserProfile` enum, `AllowAutoRedirect=false`, `CookieContainer`) was
+benchmark against the alternatives on `win-x64`; `linux-x64` was verified by
+self-contained publish layout (no container runtime on the spike host):
+
+- **JA3/JA4 echo** (`tls.peet.ws/api/all`): `Chrome131` → `t13d1516h2_…`,
+  `Firefox135` → `t13d1717h2_…`, `Safari180` → `t13d2014h2_…` — genuine browser
+  fingerprints over HTTP/2, versus stock `SocketsHttpHandler` `t12d217_…`
+  (TLS 1.2, .NET signature). Impersonation is real, not cosmetic.
+- **Burst**: 500 concurrent loopback GETs → 500/500 OK in ~7.6 s; process peak
+  `WorkingSet64` 52 MiB vs 39 MiB baseline (**+13 MiB** incl. native curl heap)
+  — comfortably inside the Admin 160 MiB GC-cap envelope per-request; the
+  container-level measurement remains a CI follow-up.
+- **Redirect fidelity**: `AllowAutoRedirect=false` returns the raw `302` +
+  `Location` (relative locations must be absolutized by the caller — the
+  pipeline already owns redirect policy); manual follow returns `200`.
+- **Publish**: `win-x64` single-file + `EnableTrimAnalyzer` builds clean and
+  the exe runs standalone **with** `libcurl-impersonate.dll`/`cacert.pem`
+  beside it; `linux-x64` self-contained publish emits `libcurl-impersonate.so`
+  + `cacert.pem` flat at the publish root — a one-line Dockerfile `COPY`.
+- **Mapping**: `CurlException`/`Curl error *` → `TR-006`; non-2xx →
+  `HttpFailurePolicy.ClassifyTransport`; `ImpersonationProfile` allowlist rows
+  map 1:1 onto `BrowserProfile` (`chrome_latest`→`Chrome131`-track,
+  `chrome_131`, `safari_ios`→`Safari180`-track).
 
 ## 5. State, errors, API
 
