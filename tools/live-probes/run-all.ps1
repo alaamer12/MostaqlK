@@ -4,8 +4,7 @@
 # Exit: 0 only when every probe exits 0.
 [CmdletBinding()]
 param(
-    [string[]]$Only,
-    [string]$ListingUrlOverride
+    [string[]]$Only
 )
 
 $ErrorActionPreference = 'Continue'
@@ -26,9 +25,7 @@ foreach ($p in $probes) {
     Write-Host ""
     Write-Host "=== $($p.Name) (Tier $($p.Tier)) ===" -ForegroundColor Cyan
     $scriptPath = Join-Path $probeDir $p.Script
-    $probeArgs = @{}
-    if ($ListingUrlOverride) { $probeArgs['ListingUrl'] = $ListingUrlOverride }
-    & $scriptPath @probeArgs
+    & $scriptPath
     $code = $LASTEXITCODE
     $status = if ($code -eq 0) { 'PASS' } elseif ($code -eq 2) { 'BLOCKED' } else { "FAIL($code)" }
     $results += [pscustomobject]@{ Probe = $p.Name; Tier = $p.Tier; Exit = $code; Status = $status }

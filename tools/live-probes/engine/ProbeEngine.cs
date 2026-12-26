@@ -84,16 +84,20 @@ try
 
     List<string> detailLinks;
     List<CardCapture> listingCards;
+    // Discovered links are attacker-influenced content: restrict fetches to the
+    // listing host (plus explicitly allowed hosts) so a hostile page cannot turn
+    // the probe into an arbitrary-URL fetcher.
+    var allowedHosts = ComputeAllowedHosts(cfg);
     if (cfg.ListingKind == "sitemap")
     {
-        detailLinks = DiscoverSitemapLinks(listing.Html!, cfg);
+        detailLinks = DiscoverSitemapLinks(listing.Html!, cfg, allowedHosts);
         listingCards = [];
         summary.Add($"listing.kind: sitemap");
     }
     else
     {
         var listingDoc = Parse(listing.Html!);
-        detailLinks = DiscoverDetailLinks(listingDoc, cfg, listing.FinalUrl);
+        detailLinks = DiscoverDetailLinks(listingDoc, cfg, listing.FinalUrl, allowedHosts);
         listingCards = cfg.CardXPath is { } cardXp
             ? ExtractCards(listingDoc, cardXp)
             : new List<CardCapture>();
@@ -135,6 +139,12 @@ try
         // JSON-API detail mode (e.g. elharefa): resolve {permalink} from the detail URL,
         // fetch the API document, flatten every leaf field losslessly.
         var permalink = ExtractPermalink(detailTarget ?? "", cfg);
+        if (permalink.Length == 0)
+        {
+            summary.Add("detail.result: SKIPPED_EMPTY_PERMALINK");
+            WriteOutputs(listingCards, detailLinks, detailTarget, null, null, cfg, outDir, summary, exitCode, sw);
+            return exitCode;
+        }
         var apiUrl = apiTemplate.Replace("{permalink}", Uri.EscapeDataString(permalink), StringComparison.Ordinal);
         summary.Add($"detail.apiUrl: {apiUrl}");
         var apiPage = await GetPageAsync(apiUrl, cfg.OfflineDetailHtml);
@@ -331,7 +341,29 @@ static string Clean(string? text)
     return string.Join(' ', parts);
 }
 
-static List<string> DiscoverDetailLinks(HtmlDocument doc, ProbeConfig cfg, string baseUrl)
+static HashSet<string> ComputeAllowedHosts(ProbeConfig cfg)
+{
+    var hosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var candidate in new[] { cfg.ListingUrl, cfg.DetailApiUrlTemplate })
+    {
+        if (candidate is null || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri)) continue;
+        hosts.Add(uri.Host);
+        // allow sibling subdomains of the same registrable root is NOT attempted -
+        // exact host match plus explicit config hosts only (fail closed).
+    }
+    foreach (var extra in cfg.AllowedHosts ?? [])
+        if (!string.IsNullOrWhiteSpace(extra)) hosts.Add(extra.Trim().ToLowerInvariant());
+    return hosts;
+}
+
+static bool IsAllowedHost(string absoluteUrl, HashSet<string> allowedHosts)
+{
+    if (!Uri.TryCreate(absoluteUrl, UriKind.Absolute, out var uri)) return false;
+    if (uri.Scheme is not ("http" or "https")) return false;
+    return allowedHosts.Contains(uri.Host);
+}
+
+static List<string> DiscoverDetailLinks(HtmlDocument doc, ProbeConfig cfg, string baseUrl, HashSet<string> allowedHosts)
 {
     var links = new List<string>();
     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -346,7 +378,7 @@ static List<string> DiscoverDetailLinks(HtmlDocument doc, ProbeConfig cfg, strin
         string absolute;
         try { absolute = new Uri(new Uri(baseUrl), href).ToString(); }
         catch { continue; }
-        if (!absolute.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;
+        if (!IsAllowedHost(absolute, allowedHosts)) continue;
         if (patterns.Count > 0 && !patterns.Any(p => p.IsMatch(absolute))) continue;
         if (seen.Add(absolute)) links.Add(absolute);
     }
@@ -380,7 +412,7 @@ static List<CardCapture> ExtractCards(HtmlDocument doc, string cardXPath)
 
 // ---------- sitemap listing + JSON-API detail modes ----------
 
-static List<string> DiscoverSitemapLinks(string xml, ProbeConfig cfg)
+static List<string> DiscoverSitemapLinks(string xml, ProbeConfig cfg, HashSet<string> allowedHosts)
 {
     var links = new List<string>();
     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -388,6 +420,7 @@ static List<string> DiscoverSitemapLinks(string xml, ProbeConfig cfg)
     foreach (Match m in Regex.Matches(xml, @"<loc>\s*([^<]+?)\s*</loc>", RegexOptions.IgnoreCase))
     {
         var url = m.Groups[1].Value.Trim();
+        if (!IsAllowedHost(url, allowedHosts)) continue;
         if (patterns.Count > 0 && !patterns.Any(p => p.IsMatch(url))) continue;
         if (seen.Add(url)) links.Add(url);
     }
@@ -837,6 +870,7 @@ sealed class ProbeConfig
     public List<string>? SkillHrefSubstrings { get; set; }
     public string? ListingKind { get; set; }
     public string? DetailApiUrlTemplate { get; set; }
+    public List<string>? AllowedHosts { get; set; }
 }
 
 sealed class AttributeRowSpec
