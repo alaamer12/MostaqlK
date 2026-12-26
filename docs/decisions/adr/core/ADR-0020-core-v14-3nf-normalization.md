@@ -8,7 +8,7 @@
 | Technical area | Database, core schema (`CoreSchemaModule` v13 → v14)                               |
 | Supersedes     | —                                                                                  |
 | Superseded by  | —                                                                                  |
-| Plan           | [`core-3nf-migration-plan.md`](../../../../core-3nf-migration-plan.md) (repo root) |
+| Plan           | `core-3nf-migration-plan.md` (repo root, removed after execution)                  |
 
 ## Question the work asked
 
