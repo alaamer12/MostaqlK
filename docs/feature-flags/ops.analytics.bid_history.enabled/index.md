@@ -39,7 +39,7 @@ It does NOT own the monitored-projects feed itself — that is
 ## Why it is flagged / closed (decision record)
 
 - **Date and decider:** 2026-12-26, platform architecture review
-  (`ff-fc-platform-matrix-plan.md`, ADR
+  ([`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md), ADR
   `ff-scale-and-fc-matrix-architecture.md`).
 - **Reason:** v4 feature behind an ops kill switch so a bad enrichment wave or
   a competitor-data incident can be stopped without a deploy; also the
@@ -132,5 +132,5 @@ the flag. No migration is reversible-dependent on this flag.
 
 - Base ref (state before the change): `d7753b8`
 - Change ref (commit/PR that closed or gated it): TBD
-- Tickets / PRs / dashboards: `ff-fc-platform-matrix-plan.md` §5;
+- Tickets / PRs / dashboards: [`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md) §5;
   `docs/decisions/ff-scale-and-fc-matrix-architecture.md`

@@ -41,7 +41,7 @@ that are not source-scoped).
 ## Why it is flagged / closed (decision record)
 
 - **Date and decider:** 2026-12-26, platform architecture review
-  (`ff-fc-platform-matrix-plan.md`, ADR
+  ([`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md), ADR
   `ff-scale-and-fc-matrix-architecture.md`).
 - **Reason:** a single switch that silences all marketplace scraping is the
   first lever during a source-side incident (WAF escalation, IP block,
@@ -138,6 +138,6 @@ OFF never drops rows.
 
 - Base ref (state before the change): `44d7cc4`
 - Change ref (commit/PR that closed or gated it): `06c6e4e`
-- Tickets / PRs / dashboards: `ff-fc-platform-matrix-plan.md` §5–§6;
+- Tickets / PRs / dashboards: [`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md) §5–§6;
   `docs/decisions/ff-scale-and-fc-matrix-architecture.md`;
   `docs/feature-flags/rel.sources.upwork.enabled/index.md` (OCP walkthrough)

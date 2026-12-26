@@ -38,7 +38,7 @@ implicit. Boundaries: it does not gate the sources module itself
 ## Why it is flagged / closed (decision record)
 
 - **Date and decider:** 2026-12-26, platform architecture review
-  (`ff-fc-platform-matrix-plan.md`, ADR
+  ([`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md), ADR
   `ff-scale-and-fc-matrix-architecture.md`).
 - **Reason:** the `/ff` scale tier requires every shipped capability to have
   an owner, a review date, and a kill path; a permanently-on flag with a
@@ -102,5 +102,5 @@ OFF drops nothing and ON changes no schema.
 ## References
 
 - Base ref: `06c6e4e` · Change ref: b62b426
-- Tickets / PRs: `ff-fc-platform-matrix-plan.md`; sibling rows
+- Tickets / PRs: [`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md); sibling rows
   `rel.sources.nafezly.enabled`, `rel.sources.upwork.enabled`

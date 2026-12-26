@@ -38,7 +38,7 @@ or bid-history analytics (`ops.analytics.bid_history.enabled`).
 ## Why it is flagged / closed (decision record)
 
 - **Date and decider:** 2026-12-26, platform architecture review
-  (`ff-fc-platform-matrix-plan.md`, ADR
+  ([`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md), ADR
   `ff-scale-and-fc-matrix-architecture.md`).
 - **Reason:** profile scraping touches per-user marketplace state; the kill
   switch lets ops halt crawl/enrichment during source-side incidents without
@@ -120,5 +120,5 @@ refreshes them.
 
 - Base ref (state before the change): `d7753b8`
 - Change ref (commit/PR that closed or gated it): TBD
-- Tickets / PRs / dashboards: `ff-fc-platform-matrix-plan.md` §5;
+- Tickets / PRs / dashboards: [`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md) §5;
   `docs/decisions/ff-scale-and-fc-matrix-architecture.md`

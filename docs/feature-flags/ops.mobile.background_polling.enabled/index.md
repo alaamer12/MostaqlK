@@ -39,7 +39,7 @@ its process alive via the tray host and has no equivalent flag.
 ## Why it is flagged / closed (decision record)
 
 - **Date and decider:** 2026-12-26, mobile architecture review
-  (`ff-fc-platform-matrix-plan.md`, ADR
+  ([`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md), ADR
   `ff-scale-and-fc-matrix-architecture.md`).
 - **Reason:** background execution is the highest battery/radio-cost surface
   on mobile and the most likely source of Play Store / App Store review
@@ -137,5 +137,5 @@ No schema or persisted-state impact. `IsPollingActive`,
 
 - Base ref (state before the change): `44d7cc4`
 - Change ref (commit/PR that closed or gated it): `06c6e4e`
-- Tickets / PRs / dashboards: `ff-fc-platform-matrix-plan.md` §5;
+- Tickets / PRs / dashboards: [`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md) §5;
   `docs/decisions/ff-scale-and-fc-matrix-architecture.md`

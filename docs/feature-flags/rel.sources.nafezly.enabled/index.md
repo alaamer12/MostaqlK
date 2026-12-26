@@ -37,7 +37,7 @@ switch — that is the parent's job.
 ## Why it is flagged / closed (decision record)
 
 - **Date and decider:** 2026-12-26, platform architecture review
-  (`ff-fc-platform-matrix-plan.md`, ADR
+  ([`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md), ADR
   `ff-scale-and-fc-matrix-architecture.md`).
 - **Reason:** scale-tier `/ff` requires owner + review date + kill path on
   every shipped capability; Nafezly is live on desktop/mobile/admin, so the
@@ -99,5 +99,5 @@ drops nothing, ON changes no schema.
 ## References
 
 - Base ref: `06c6e4e` · Change ref: b62b426
-- Tickets / PRs: `ff-fc-platform-matrix-plan.md`; sibling rows
+- Tickets / PRs: [`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md); sibling rows
   `rel.sources.mostaql.enabled`, `rel.sources.upwork.enabled`

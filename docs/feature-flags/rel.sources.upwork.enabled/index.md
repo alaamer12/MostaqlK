@@ -41,7 +41,7 @@ kill switch — once rolled out it stays on until retired via SRC-101.
 ## Why it is flagged / closed (decision record)
 
 - **Date and decider:** 2026-12-26, platform architecture review
-  (`ff-fc-platform-matrix-plan.md` Phase 6, ADR
+  ([`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md) Phase 6, ADR
   `ff-scale-and-fc-matrix-architecture.md`).
 - **Reason:** Upwork is the first source whose capability surface diverges
   materially (connects/billing model, different schema columns); shipping it
@@ -215,7 +215,7 @@ namespacing collision-free. No schema change; OFF drops nothing.
 
 - Base ref (state before the change): `06c6e4e`
 - Change ref (commit/PR that closed or gated it): b62b426
-- Tickets / PRs / dashboards: `ff-fc-platform-matrix-plan.md` §6;
+- Tickets / PRs / dashboards: [`ff-fc-platform-matrix-plan.md`](../../../ff-fc-platform-matrix-plan.md) §6;
   `docs/decisions/ff-scale-and-fc-matrix-architecture.md`;
   sibling registry rows `rel.sources.mostaql.enabled` /
   `rel.sources.nafezly.enabled` (fully rolled out — registry-only flags)
