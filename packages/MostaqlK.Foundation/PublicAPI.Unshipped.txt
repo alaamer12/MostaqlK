@@ -909,3 +909,12 @@ static MostaqlK.Core.Environment.ProcessEnvironment.Get(string! name) -> string?
 static MostaqlK.Core.Environment.ProcessEnvironment.GetOrDefault(string! name, string! fallback) -> string!
 static MostaqlK.Core.Environment.ProcessEnvironment.IsSet(string! name) -> bool
 static MostaqlK.Core.Environment.ProcessEnvironment.OverrideReaderForTests(System.Func<string!, string?>? reader) -> void
+MostaqlK.Infrastructure.Http.TransportErrors
+static MostaqlK.Infrastructure.Http.TransportErrors.CffiEngineFailure(System.Exception! cause, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.CffiUnavailableUnderAuto() -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.DuplicateCustomPluginKey(MostaqlK.Types.Brands.TransportPluginKey key) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.MandatoryCffiUnavailable() -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.MissingCustomPluginKey(MostaqlK.Types.Shapes.TransportRequirement! requirement) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.ResponseTooLarge(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.PositiveInt bytesRead) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.SecurityViolation(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.NonEmptyString detail) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.TlsOrWafBlocked(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!

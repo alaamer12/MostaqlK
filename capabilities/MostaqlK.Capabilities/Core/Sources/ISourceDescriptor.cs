@@ -6,6 +6,7 @@ using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Terminology;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Core.Sources;
 
@@ -152,6 +153,15 @@ public interface ISourceDescriptor
     public NonEmptyString? OwnerFallbackMeta { get; }
 
     public SourceCapabilities Capabilities { get; }
+
+    /// <summary>
+    /// This source's declared transport tier (<c>Requests</c>/<c>Cffi</c>/<c>Custom</c>/<c>Auto</c>)
+    /// consumed by the transport ladder dispatch matrix. The default is the managed-HTTP baseline;
+    /// a source behind a TLS/WAF-sensitive edge (e.g. Cloudflare) declares
+    /// <see cref="TransportTier.Auto"/> so the persisted hysteresis ladder can escalate
+    /// <c>Requests</c> → <c>Cffi</c> only when block signals justify the cost.
+    /// </summary>
+    public TransportRequirement Transport => TransportRequirement.Requests;
 
     /// <summary>
     /// The source's parse-text vocabulary (labels, statuses, currency/proposal words, file

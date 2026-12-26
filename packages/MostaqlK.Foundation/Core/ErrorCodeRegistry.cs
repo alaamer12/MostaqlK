@@ -8,6 +8,7 @@ namespace MostaqlK.Core;
 ///   CORE    - cross-cutting/shared infrastructure errors (Result/DomainError plumbing itself)
 ///   DB      - Infrastructure/Database (SQLite access, schema, repositories)
 ///   HTTP    - Infrastructure/Http (scraper HTTP calls, network failures)
+///   TR      - Infrastructure/Http/TransportErrors (transport ladder tier/plugin failures)
 ///   PARSE   - Infrastructure/Http/Parsers (HTML listing/detail parsing failures)
 ///   POLL    - Services/Pipeline PollService (listing poll orchestration)
 ///   ENRICH  - Services/Pipeline EnrichmentService (per-project enrichment)
