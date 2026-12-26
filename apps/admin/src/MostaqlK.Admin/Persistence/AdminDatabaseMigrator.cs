@@ -17,6 +17,7 @@ public static class AdminDatabaseMigrator
         new AdminIngestionSchemaModule(),
         new AdminAnalyticsSchemaModule(),
         new AdminPlatformApiSchemaModule(),
+        new TransportStateSchemaModule(),
     ];
 
     public static async Task InstallAsync(

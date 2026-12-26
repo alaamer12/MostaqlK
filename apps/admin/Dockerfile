@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY apps/admin/MostaqlK.Web.slnx apps/admin/MostaqlK.Web.slnx
@@ -24,7 +24,7 @@ RUN dotnet publish apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj \
     -o /app \
     /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 
 # DuckDB's native library is linked against libstdc++ and requires GLIBCXX_3.4.22 or newer; without it

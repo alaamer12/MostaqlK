@@ -65,6 +65,11 @@ public static class HttpFailurePolicy
             return new TransportFailureAssessment(TransportSignalKind.SecurityViolation, PlainBool.False);
         }
 
+        if (string.Equals(code, "TR-005", StringComparison.Ordinal))
+        {
+            return new TransportFailureAssessment(TransportSignalKind.TlsOrWafBlocked, PlainBool.False);
+        }
+
         if (string.Equals(code, HttpErrors.WafChallengeCode.Value, StringComparison.Ordinal))
         {
             return new TransportFailureAssessment(TransportSignalKind.WafTokenRequired, PlainBool.False);

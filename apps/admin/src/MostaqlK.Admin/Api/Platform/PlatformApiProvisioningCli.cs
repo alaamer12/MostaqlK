@@ -25,6 +25,7 @@ public static class PlatformApiProvisioningCli
                 new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
                 new MostaqlK.Admin.Persistence.AdminIngestionSchemaModule(),
                 new MostaqlK.Admin.Persistence.AdminPlatformApiSchemaModule(),
+                new MostaqlK.Infrastructure.Database.Schema.TransportStateSchemaModule(),
             ]);
         await AdminDatabaseMigrator.InstallAsync(factory).ConfigureAwait(false);
 

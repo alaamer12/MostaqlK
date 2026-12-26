@@ -31,6 +31,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
 using MostaqlK.Services;
@@ -126,6 +127,7 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, AdminIngestionSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminAnalyticsSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminPlatformApiSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, TransportStateSchemaModule>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
@@ -160,6 +162,20 @@ public sealed class Program
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
         builder.Services.AddSingleton<HttpClient>(sp => sp.GetRequiredService<IHttpClientPolicyFactory>()
             .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
+        // Transport ladder (Requests/Cffi/Custom/Auto): the Cffi engine adapter lands per-host in
+        // Phase 4 — until then the honest UnavailableCffiHttpEngine keeps Auto on Requests (TR-003)
+        // and mandatory Cffi fails cleanly (TR-004) instead of crashing.
+        builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
+        builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetServices<ISourceTransportContribution>()));
+        builder.Services.AddSingleton<ITransportLadderStateStore>(sp => new SqliteTransportLadderStateStore(
+            sp.GetRequiredService<SqliteConnectionFactory>()));
+        builder.Services.AddSingleton<SourceTransportPipeline>(sp => new SourceTransportPipeline(
+            sp.GetRequiredService<TransportPluginRegistry>(),
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>(),
+            sp.GetRequiredService<ITransportLadderStateStore>()));
         builder.Services.AddSingleton<AssetDownloadService>(sp => new AssetDownloadService(
             sp.GetRequiredService<IHttpClientPolicyFactory>(),
             sp.GetRequiredService<SourceRegistry>(),
@@ -169,7 +185,8 @@ public sealed class Program
             {
                 MaxBytes = PositiveLong.From(PlainLong.From(options.MaxAttachmentBytes)),
                 AttachmentDirectory = FilePathBrand.From(PlainString.From(options.AttachmentsDirectory)),
-            }));
+            },
+            sp.GetRequiredService<SourceTransportPipeline>()));
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
 

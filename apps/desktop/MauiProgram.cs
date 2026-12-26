@@ -18,6 +18,7 @@ using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Features.Settings.Views;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
@@ -187,6 +188,22 @@ public static class MauiProgram
         builder.Services.AddNafezlySource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
+        // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
+        // DefaultRequestsPerMinute (Admin uses the richer SourceRateController instead).
+        builder.Services.AddSingleton<SourceRequestGateBootstrap>();
+        // Transport ladder (Requests/Cffi/Custom/Auto): the Windows Cffi engine adapter lands in
+        // Phase 4 — until then UnavailableCffiHttpEngine keeps Auto on Requests (TR-003).
+        builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
+        builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetServices<ISourceTransportContribution>()));
+        builder.Services.AddSingleton<ITransportLadderStateStore>(sp => new SqliteTransportLadderStateStore(
+            sp.GetRequiredService<SqliteConnectionFactory>()));
+        builder.Services.AddSingleton<SourceTransportPipeline>(sp => new SourceTransportPipeline(
+            sp.GetRequiredService<TransportPluginRegistry>(),
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>(),
+            sp.GetRequiredService<ITransportLadderStateStore>()));
         // Index of every per-source contribution (settings sections, pages) built from the DI
         // collections, mirroring SourceRegistry. Adding a source's contribution is only a module-side
         // registration — the shared UI asks the registry for the ACTIVE source's sections and never
@@ -282,7 +299,8 @@ public static class MauiProgram
             sp.GetRequiredService<SourceRegistry>(),
             sp.GetRequiredService<ICookieJarProvider>(),
             sp.GetRequiredService<SourceReadiness>(),
-            new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(AppPaths.AttachmentsDirectory)) }));
+            new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(AppPaths.AttachmentsDirectory)) },
+            sp.GetRequiredService<SourceTransportPipeline>()));
         builder.Services.AddSingleton<DesignDataSeeder>();
         // v4 D57: a source that declares a field without a label or a retrieval is a bug in that
         // source's own map. It used to become a silently missing row; now it reaches the log.
@@ -521,6 +539,8 @@ public static class MauiProgram
         // happen before the first window binds to the projection.
         _ = app.Services.GetRequiredService<SourcePipelineOrchestrator>();
         _ = app.Services.GetRequiredService<PipelineStoreBridge>();
+        // Registers per-source ISourceRequestGate instances before any fetcher runs.
+        _ = app.Services.GetRequiredService<SourceRequestGateBootstrap>();
 
         // Settings, schema, secret store, and every source cookie jar must be ready before any
         // fetcher or attachment download is allowed to perform network I/O.

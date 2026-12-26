@@ -27,6 +27,7 @@ using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.SearchIndex;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
 using MostaqlK.Services;
@@ -181,6 +182,22 @@ public static class MauiProgram
         builder.Services.AddNafezlySource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
+        // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
+        // DefaultRequestsPerMinute (Admin uses the richer SourceRateController instead).
+        builder.Services.AddSingleton<SourceRequestGateBootstrap>();
+        // Transport ladder (Requests/Cffi/Custom/Auto): the iOS/Android Cffi engine adapters land
+        // in Phase 4 — until then UnavailableCffiHttpEngine keeps Auto on Requests (TR-003).
+        builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
+        builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetServices<ISourceTransportContribution>()));
+        builder.Services.AddSingleton<ITransportLadderStateStore>(sp => new SqliteTransportLadderStateStore(
+            sp.GetRequiredService<SqliteConnectionFactory>()));
+        builder.Services.AddSingleton<SourceTransportPipeline>(sp => new SourceTransportPipeline(
+            sp.GetRequiredService<TransportPluginRegistry>(),
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>(),
+            sp.GetRequiredService<ITransportLadderStateStore>()));
         builder.Services.AddSingleton<SourceContributionRegistry>(sp =>
             new SourceContributionRegistry(
                 sp.GetServices<ISourcePageContribution>(),
@@ -280,7 +297,8 @@ public static class MauiProgram
             sp.GetRequiredService<SourceRegistry>(),
             sp.GetRequiredService<ICookieJarProvider>(),
             sp.GetRequiredService<SourceReadiness>(),
-            new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(AppPaths.AttachmentsDirectory)) }));
+            new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(AppPaths.AttachmentsDirectory)) },
+            sp.GetRequiredService<SourceTransportPipeline>()));
 
         DetailSchemaRenderer.FaultSink = static (label, ex) =>
         {
@@ -484,6 +502,8 @@ public static class MauiProgram
         // Eagerly construct the bridge so its pipeline subscriptions exist before the first
         // poll cycle can fire (registration order alone would defer it to first resolution).
         _ = app.Services.GetRequiredService<PipelineStoreBridge>();
+        // Registers per-source ISourceRequestGate instances before any fetcher runs.
+        _ = app.Services.GetRequiredService<SourceRequestGateBootstrap>();
         app.Services.GetRequiredService<SourceReadiness>().Initialize(() =>
             app.Services.GetRequiredService<ICookieStoreProvider>().InitializeAllAsync());
 
