@@ -56,8 +56,8 @@ contract: either single-layer ownership (`OoU`) or an all-layer shared protocol
   bounded per-field schema-drift telemetry separately from interactive
   diagnostic logs.
 - [HTTP Failure Classification](http_failure_classification.md) — classifies
-  HTTP failures into rate-limited versus missing-resource states and computes
-  symmetric backoff jitter.
+  HTTP failures into the closed `TransportSignalKind` ladder signal set and
+  computes symmetric backoff jitter.
 - [Identifier Key Normalization](identifier_key_normalization.md) — enforces
   locale-invariant key folding, universal script digit conversion, and
   composite cross-source entity keys.

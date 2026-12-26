@@ -10,6 +10,17 @@ and this project adheres to
 
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev10`)
 
+### Added (mobile-dev11)
+
+- Transport ladder (4-tier plugin architecture,
+  `docs/decisions/transport-tiers-plugin-architecture.md`): source fetches now
+  route through `SourceTransportPipeline` — `Requests`/`Cffi`/`Custom`/`Auto`
+  tiers chosen by the audited pure decider, per-hop SSRF/redirect/WAF-cookie
+  guards, `runtime.transport_state` rung persistence, and automatic
+  Requests→Cffi escalation/de-escalation with hysteresis. Mobile registers
+  `HandlerBackedCffiHttpEngine` adapters over the Android/iOS
+  `HttpMessageHandler` stacks.
+
 ### Changed (mobile-dev10)
 
 - Migrated the mobile head and the whole shared stack from .NET 10 to .NET 11:

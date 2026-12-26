@@ -350,6 +350,15 @@ through
 into `api_project_query_hits`. Consecutive failures are stamped per query and
 auto-disable at the threshold; a disabled source skips without a failure stamp.
 
+Transport diagnostics (admin-internal, cookie-auth): `GET /api/v1/admin/transports`
+lists every registered source's ladder state (current tier, last
+`TransportSignalKind`, probe timestamps) from `runtime.transport_state`;
+`POST /api/v1/admin/transports/{sourceId}/resetLadder` (idempotency-keyed,
+`validateOnly` supported) clears the persisted rung so the next fetch restarts
+at the descriptor's declared `TransportRequirement`. See
+[`docs/decisions/transport-tiers-plugin-architecture.md`](../decisions/transport-tiers-plugin-architecture.md)
+for the tier model these endpoints observe.
+
 ---
 
 ## 8. Security Model — 4 Pillars

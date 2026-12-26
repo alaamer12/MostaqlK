@@ -9,6 +9,17 @@ and this project adheres to
 
 ## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev126`)
 
+### Added (dev127)
+
+- Transport ladder (4-tier plugin architecture,
+  `docs/decisions/transport-tiers-plugin-architecture.md`): source fetches now
+  route through `SourceTransportPipeline` — `Requests`/`Cffi`/`Custom`/`Auto`
+  tiers chosen by the audited pure decider, per-hop SSRF/redirect/WAF-cookie
+  guards, `runtime.transport_state` rung persistence, and automatic
+  Requests→Cffi escalation/de-escalation with hysteresis. Desktop registers a
+  `HandlerBackedCffiHttpEngine` so the Cffi tier runs on the Windows
+  `HttpMessageHandler` stack.
+
 ### Changed (dev126)
 
 - Migrated the whole solution from .NET 10 to .NET 11: every `net10.0*` TFM is

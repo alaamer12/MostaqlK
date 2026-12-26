@@ -20,6 +20,17 @@ and this project adheres to
 
 ### Added
 
+- Transport ladder (4-tier plugin architecture,
+  `docs/decisions/transport-tiers-plugin-architecture.md`): `Requests`/`Cffi`/
+  `Custom`/`Auto` tiers resolved per source through `ISourceDescriptor.Transport`,
+  a pure audited decider (`transport-ladder-rules.json` + `ladder_audit.py`),
+  `SourceTransportPipeline` interpret boundary with per-hop SSRF/redirect/WAF
+  guards, `runtime.transport_state` persistence
+  (`TransportStateSchemaModule`), admin diagnostics
+  (`GET /api/v1/admin/transports`, `POST .../resetLadder`), Loxifi-backed
+  `ICffiHttpEngine` adapter, signal-aware `EnrichmentWorker` retries, and
+  `MostaqlFetcher`/`NafezlyFetcher` pipeline migration (cached WAF token on
+  attempt 1, `Retry-After` delta + HTTP-date honored).
 - Environment SSOT (repo-wide, `docs/decisions/environment-ssot.md`): new pure
   core module
   `packages/MostaqlK.Foundation/Core/Environment/` — canonical `MOSTAQLK_ENV`
