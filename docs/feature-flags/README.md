@@ -28,20 +28,20 @@ one release cycle after every host ships canonical-key builds.
 | Key | Title | Type | Mode | Status | Parent | Platforms | Owner | Review by | Cleanup ticket | Dossier |
 |---|---|---|---|---|---|---|---|---|---|---|
 | ops.analytics.bid_history.enabled | Bid history & competitor analysis kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.analytics.bid_history.enabled/index.md) |
-| ops.diagnostics.parity_metrics.enabled | Passive parity/drift metrics emission | ops | soft-gate | on | — | all | platform | 2027-06-24 | — | — |
+| ops.diagnostics.parity_metrics.enabled | Parity/drift metrics emission kill switch | ops | soft-gate | on | — | all | platform | 2027-06-01 | — | [dossier](ops.diagnostics.parity_metrics.enabled/index.md) |
 | ops.mobile.background_polling.enabled | Mobile background polling kill switch | ops | soft-gate | on | — | mobile | mobile | 2027-06-24 | — | [dossier](ops.mobile.background_polling.enabled/index.md) |
 | ops.personalization.module.enabled | Profile & personalization module kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.personalization.module.enabled/index.md) |
 | ops.platform_api.v1.enabled | Platform API v1 group kill switch | ops | soft-gate | on | — | admin,telegram,web | admin | 2027-06-24 | — | [dossier](ops.platform_api.v1.enabled/index.md) |
 | ops.sources.module.enabled | Monitored-sources module master kill switch | ops | soft-gate | on | — | desktop,mobile,admin,telegram,web | platform | 2027-06-24 | — | [dossier](ops.sources.module.enabled/index.md) |
-| ops.telegram.delivery.enabled | Bot delivery worker kill switch | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-24 | — | — |
-| ops.telegram.module.enabled | Telegram bot module master kill switch | ops | soft-gate | on | — | telegram | telegram | 2027-06-24 | — | — |
-| ops.telegram.signups.enabled | /start onboarding for unknown chats | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-24 | — | — |
+| ops.telegram.delivery.enabled | Telegram outbound delivery kill switch | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-01 | — | [dossier](ops.telegram.delivery.enabled/index.md) |
+| ops.telegram.module.enabled | Telegram bot module kill switch | ops | soft-gate | on | — | telegram | telegram | 2027-06-01 | — | [dossier](ops.telegram.module.enabled/index.md) |
+| ops.telegram.signups.enabled | Telegram signup/onboarding flow kill switch | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-01 | — | [dossier](ops.telegram.signups.enabled/index.md) |
 | rel.sources.mostaql.enabled | Mostaql source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-102 | [dossier](rel.sources.mostaql.enabled/index.md) |
 | rel.sources.nafezly.enabled | Nafezly source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-103 | [dossier](rel.sources.nafezly.enabled/index.md) |
 | rel.sources.upwork.enabled | Upwork source rollout (Desktop-Canary reference) | release | soft-gate | draft | ops.sources.module.enabled | desktop | platform | 2027-02-24 | SRC-101 | [dossier](rel.sources.upwork.enabled/index.md) |
-| rel.telegram.delivery.digest_batching | Digest burst collapsing for alert delivery | release | soft-gate | off | ops.telegram.delivery.enabled | telegram | telegram | 2027-02-24 | TG-201 | — |
-| rel.telegram.queries.saved_queries | /filter saved-search feeds & query alerts | release | soft-gate | off | ops.telegram.module.enabled | telegram | telegram | 2027-02-24 | TG-203 | — |
-| rel.telegram.transport.webhook_mode | Signed webhook transport mode | release | soft-gate | off | ops.telegram.module.enabled | telegram | telegram | 2027-02-24 | TG-202 | — |
+| rel.telegram.delivery.digest_batching | Telegram digest batching rollout | release | soft-gate | rolling-out | ops.telegram.delivery.enabled | telegram | telegram | 2027-06-01 | TG-201 | [dossier](rel.telegram.delivery.digest_batching/index.md) |
+| rel.telegram.queries.saved_queries | Telegram saved-queries rollout | release | soft-gate | rolling-out | ops.telegram.module.enabled | telegram | telegram | 2027-06-01 | TG-203 | [dossier](rel.telegram.queries.saved_queries/index.md) |
+| rel.telegram.transport.webhook_mode | Telegram webhook transport rollout | release | soft-gate | rolling-out | ops.telegram.module.enabled | telegram | telegram | 2027-06-01 | TG-202 | [dossier](rel.telegram.transport.webhook_mode/index.md) |
 <!-- ff-registry:end -->
 
 ## Data Safety Rule
@@ -51,3 +51,57 @@ behavior/surfaces only — never drop database tables, columns, or persisted
 user data when a flag is switched off. Schema changes remain separate
 expand/contract migrations (see
 [`../decisions/ff-scale-and-fc-matrix-architecture.md`](../decisions/ff-scale-and-fc-matrix-architecture.md)).
+
+## Operations
+
+Recurring governance for the `scale` tier. Run from the repo root; the
+`ff` skill scripts live under the operator's skill directory
+(`ff_check.py`, `ff_audit.py`, `ff_init.py`, `ff_new.py`).
+
+### Monthly audit
+
+```bash
+python "$USERPROFILE/.gemini/config/skills/ff/scripts/ff_audit.py" --root . --dir docs/feature-flags --age
+python "$USERPROFILE/.gemini/config/skills/ff/scripts/ff_check.py" --dir docs/feature-flags --root . --drift --strict
+```
+
+`ff_audit.py --age` surfaces stale `review_by` dates and aging rollouts;
+`ff_check.py --drift --strict` re-verifies every dossier surface anchor
+against the live tree. Both must exit clean; the same checks are enforced
+per-PR by `FeatureFlagGate` (G7) inside ParserTests, which runs in
+`tools/quality-gate.ps1` and CI.
+
+### Kill-switch drill (post-incident cadence)
+
+Drills prove the OFF path end to end — run quarterly and after any
+incident where a flag was flipped:
+
+1. Pick a non-destructive `ops.*` flag (never drill on `rel.*` release
+   flags or the `ops.platform_api.v1.enabled` group switch in production).
+2. Apply a scoped override:
+   `POST /api/v1/admin/flags/{flagKey}:override` with a mandatory `reason`
+   and short expiry — never a bare status flip for drills.
+3. Verify OFF on the real surface: the gated endpoint returns the same
+   response shape as "never existed" (404 / empty payload), the facade
+   reports disabled, and the authority-bus cascade reaches descendants.
+4. `POST /api/v1/admin/flags/{flagKey}:clearOverride` and verify the
+   surface recovers without restart (host-level env overrides excepted —
+   those need a redeploy by design).
+5. Record the drill outcome in the flag's dossier `## Drift log`.
+
+### Retired-alias hold rule
+
+`LegacyAliases` (`capabilities/.../FeatureFlags/LegacyAliases.cs`) is a
+two-step bridge: Step A dual-reads the 10 retired `lite` keys; **Step B
+deletes the table only after one full release cycle** AND only when the
+minimum supported app version is ≥ the first build that reads canonical
+keys exclusively. Do not remove it early — installed clients still carry
+legacy env/settings names.
+
+### Closed-flag test convention
+
+When a flag is closed by deleting its consumer (hard-off), park its OFF/Fuzz
+tests with `[Trait("Category", "DormantFF")]` instead of deleting them, and
+keep the tombstone `404`/existence-hiding test active permanently — it is
+the proof the flag stays invisible forever. Currently no `hard-off` flags
+exist; the first closure establishes the pattern.

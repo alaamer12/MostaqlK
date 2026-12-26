@@ -43,3 +43,53 @@ ops lever beats redeploying or scaling the poll loop to zero.
 - **Close:** flag `off` via admin authority or
   `MOSTAQLK_FF_OPS_TELEGRAM_MODULE_ENABLED=false` on the telegram host.
 - **Reopen:** flag `on`; long-poll resumes within one cycle.
+
+## Surface inventory
+
+| # | Kind | Location | Anchor | State when OFF | Close action | Reopen action |
+|---|------|----------|--------|----------------|--------------|---------------|
+| 1 | config | `apps/telegram/FeatureFlags/TelegramFlags.cs` | `OpsTelegramModule` | gated | catalog definition (done) | n/a |
+| 2 | api | `apps/telegram/FeatureFlags/TelegramFlags.cs` | `IsModuleEnabled` | gated | facade read (done) | n/a |
+| 3 | ui | `apps/telegram/Program.cs` | `TelegramPollingService` | gated | ancestor ceiling on child flags + facade | n/a |
+| 4 | test | `apps/telegram/tests/MostaqlK.Telegram.Tests/ApplicationFlowTests.cs` | `TelegramFeatureFacade` | gated | flag-off cases (done) | n/a |
+
+## How to close
+
+Flag `off` via the admin flag authority (`ff_overrides` row or
+`PATCH /api/v1/admin/flags/ops.telegram.module.enabled`) or the host env
+override `MOSTAQLK_FF_OPS_TELEGRAM_MODULE_ENABLED=false`. The module
+facade reports disabled and every descendant flag
+(`ops.telegram.delivery`, `ops.telegram.signups`,
+`rel.telegram.transport.webhook_mode`, `rel.telegram.queries.saved_queries`)
+fails closed through the ancestor ceiling — the whole bot surface silences
+in one flip.
+
+## How to reopen
+
+1. Set the flag back `on` — clear the `ff_overrides` row or restore status
+   via `PATCH /api/v1/admin/flags/ops.telegram.module.enabled`.
+2. Descendant flags resume their own evaluation on the next read; no
+   restart or migration is required.
+3. Confirm `IsModuleEnabled` is true and one child flag
+   (e.g. `ops.telegram.delivery.enabled`) evaluates on its own merits.
+
+## Data and migrations
+
+None. Subscriber rows, the delivery ledger, and pending-input state are
+persisted data and are never touched by the flag (data-safety rule).
+
+## Verification
+
+- **Prove OFF:** `TelegramFeatureFacade.IsModuleEnabled` false; a child
+  flag evaluates `AncestorCeiling`; hosted workers observe the facade and
+  idle.
+- **Prove ON:** flag on → module true → children evaluate their own rules.
+- **Invariant tests:** `FeatureFlagsTests` ancestor-ceiling + authority-bus
+  cascade suites; `TelegramEnvironmentTests`/`ApplicationFlowTests` facade
+  coverage.
+
+## Drift log
+
+- 2026-12-26 — Dossier created during `/ff` lite→scale migration; catalog
+  row and `ITelegramFeatureFacade.IsModuleEnabled` landed in the same
+  change.
