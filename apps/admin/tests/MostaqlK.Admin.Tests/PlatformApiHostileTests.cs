@@ -621,7 +621,7 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
                 var clone = doc.RootElement.Clone();
                 var dict = clone.EnumerateObject()
                     .Where(p => p.Name is not ("instance" or "traceId"))
-                    .ToDictionary(p => p.Name, p => p.Value.GetRawText());
+                    .ToDictionary(p => p.Name, p => p.Value.GetRawText(), StringComparer.Ordinal);
                 return JsonDocument.Parse(JsonSerializer.Serialize(dict)).RootElement.Clone();
             }
 

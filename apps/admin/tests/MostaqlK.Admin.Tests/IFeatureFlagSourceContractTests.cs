@@ -56,34 +56,6 @@ public sealed class IFeatureFlagSourceContractTests
         new(surface, ReleaseChannel.Stable, EnvironmentMode.Production,
             Subject: withSubject ? subject ?? DefaultSubject : null);
 
-    private static FeatureFlagDefinition Def(
-        FeatureFlagKey key,
-        FlagStatus status = FlagStatus.On,
-        PlainBool? safeDefault = null,
-        FeatureFlagKey? parent = null) =>
-        new(
-            key,
-            FlagType.Ops,
-            FlagMode.SoftGate,
-            status,
-            parent,
-            NonEmptyString.From(PlainString.From("contract-tests")),
-            safeDefault ?? PlainBool.False);
-
-    private static FlagTargetingRule Rule(
-        string id,
-        FeatureFlagKey key,
-        bool enabled,
-        FeatureSurface? surface = null,
-        NonNegativeInt? permille = null) =>
-        new(
-            FlagRuleId.From(PlainString.From(id)),
-            key,
-            NonNegativeInt.From(PlainInt.From(0)),
-            PlainBool.From(enabled),
-            Surface: surface,
-            RolloutPermille: permille);
-
     [Fact]
     public async Task SnapshotShape_AllKeys_ETagged_TtlAdvertised() =>
         await RunAsync(async harness =>
@@ -99,7 +71,7 @@ public sealed class IFeatureFlagSourceContractTests
             }
 
             Assert.NotNull(snapshot.ETag);
-            Assert.StartsWith("\"", snapshot.ETag!.Value.Value, StringComparison.Ordinal);
+            Assert.StartsWith("\"", snapshot.ETag.Value.Value, StringComparison.Ordinal);
             Assert.NotEqual(default(UtcTimestamp), snapshot.FetchedAtUtc);
             Assert.Equal(PositiveInt.From(PlainInt.From(300)), snapshot.TtlSeconds);
         });
@@ -318,7 +290,7 @@ public sealed class IFeatureFlagSourceContractTests
         {
             var fake = new FakeFeatureFlagSource();
             var harness = new Harness(fake, null, null);
-            harness.SeedFake(fake);
+            SeedFake(fake);
             return harness;
         }
 
@@ -327,11 +299,39 @@ public sealed class IFeatureFlagSourceContractTests
             var db = TestDatabase.Create([new CoreSchemaModule(), new AdminFeatureFlagSchemaModule()]);
             var sqlite = new SqliteFeatureFlagRepository(db.Factory);
             var harness = new Harness(null, db, sqlite);
-            await harness.SeedSqliteAsync().ConfigureAwait(false);
+            await harness.SeedSqliteStoreAsync().ConfigureAwait(false);
             return harness;
         }
 
-        private void SeedFake(FakeFeatureFlagSource fake)
+        private static FeatureFlagDefinition Def(
+            FeatureFlagKey key,
+            FlagStatus status = FlagStatus.On,
+            PlainBool? safeDefault = null,
+            FeatureFlagKey? parent = null) =>
+            new(
+                key,
+                FlagType.Ops,
+                FlagMode.SoftGate,
+                status,
+                parent,
+                NonEmptyString.From(PlainString.From("contract-tests")),
+                safeDefault ?? PlainBool.False);
+
+        private static FlagTargetingRule Rule(
+            string id,
+            FeatureFlagKey key,
+            bool enabled,
+            FeatureSurface? surface = null,
+            NonNegativeInt? permille = null) =>
+            new(
+                FlagRuleId.From(PlainString.From(id)),
+                key,
+                NonNegativeInt.From(PlainInt.From(0)),
+                PlainBool.From(enabled),
+                Surface: surface,
+                RolloutPermille: permille);
+
+        private static void SeedFake(FakeFeatureFlagSource fake)
         {
             fake.AddDefinition(Def(KParent, safeDefault: PlainBool.True));
             fake.AddDefinition(Def(KChild, parent: KParent));
@@ -358,7 +358,7 @@ public sealed class IFeatureFlagSourceContractTests
                 ExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(-1)));
         }
 
-        private async Task SeedSqliteAsync()
+        private async Task SeedSqliteStoreAsync()
         {
             var now = DateTimeOffset.UtcNow.ToString("O");
             await using var connection = _db!.Factory.CreateConnection();

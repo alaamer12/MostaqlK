@@ -184,7 +184,7 @@ public sealed class FlagsApiModuleTests : IAsyncLifetime
         var ok = await PatchAsync(OpsFlag, """{"safeDefault":false}""", ifMatch: etag);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         var newEtag = await CurrentRegistryEtagAsync();
-        Assert.NotEqual(etag, newEtag);
+        Assert.NotEqual(etag, newEtag, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class FlagsApiModuleTests : IAsyncLifetime
     {
         var etag = await CurrentRegistryEtagAsync();
         var versionBefore = (await _flags.LoadAdminStoreAsync()).DefinitionRows
-            .Single(d => d.FlagKey.ToString() == OpsFlag).RowVersion;
+            .Single(d => string.Equals(d.FlagKey.ToString(), OpsFlag, StringComparison.Ordinal)).RowVersion;
 
         // 20 concurrent PATCHes, same key + same body + same If-Match: exactly one
         // claim wins the write; the rest replay the stored response or collide 409.
@@ -257,7 +257,7 @@ public sealed class FlagsApiModuleTests : IAsyncLifetime
         // Exactly one write landed: row_version advanced once and the stored
         // description is the race payload.
         var storeAfter = await _flags.LoadAdminStoreAsync();
-        var row = storeAfter.DefinitionRows.Single(d => d.FlagKey.ToString() == OpsFlag);
+        var row = storeAfter.DefinitionRows.Single(d => string.Equals(d.FlagKey.ToString(), OpsFlag, StringComparison.Ordinal));
         Assert.Equal("race write", row.Description);
         Assert.Equal(versionBefore + 1, row.RowVersion);
     }

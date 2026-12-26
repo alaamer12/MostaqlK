@@ -37,7 +37,7 @@ public sealed class LocalFlagSnapshotCacheTests : IDisposable
     [Fact]
     public async Task FreshSnapshot_PersistedToDisk_AndServedOnInnerFailure()
     {
-        var inner = new SwitchableFlagSource { Snapshot = Snapshot(UtcTimestamp.Now()) };
+        var inner = new SwitchableFlagSource { Payload = Snapshot(UtcTimestamp.Now()) };
         var cache = new LocalFlagSnapshotCache(inner, CachePath);
 
         var fresh = await cache.GetSnapshotAsync(Ctx());
@@ -55,13 +55,13 @@ public sealed class LocalFlagSnapshotCacheTests : IDisposable
     {
         var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
         var stale = Snapshot(UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddMinutes(-10))), ttlSeconds: 300);
-        var inner = new SwitchableFlagSource { Snapshot = stale, Fail = true };
+        var inner = new SwitchableFlagSource { Payload = stale, Fail = true };
         var cache = new LocalFlagSnapshotCache(inner, CachePath, clock, staleGrace: TimeSpan.FromHours(1));
 
         // Persist the stale snapshot via a successful first read, then fail the inner source.
         inner.Fail = false;
-        await cache.GetSnapshotAsync(Ctx());
-        inner.Snapshot = stale;
+        Assert.True((await cache.GetSnapshotAsync(Ctx())).IsOk.Value);
+        inner.Payload = stale;
         inner.Fail = true;
         clock.Advance(TimeSpan.FromMinutes(10));
 
@@ -74,10 +74,10 @@ public sealed class LocalFlagSnapshotCacheTests : IDisposable
     {
         var clock = new MutableTimeProvider(DateTimeOffset.UtcNow);
         var ancient = Snapshot(UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddDays(-3))), ttlSeconds: 300);
-        var inner = new SwitchableFlagSource { Snapshot = ancient };
+        var inner = new SwitchableFlagSource { Payload = ancient };
         var cache = new LocalFlagSnapshotCache(inner, CachePath, clock, staleGrace: TimeSpan.FromHours(1));
 
-        await cache.GetSnapshotAsync(Ctx()); // persists the ancient snapshot
+        Assert.True((await cache.GetSnapshotAsync(Ctx())).IsOk.Value); // persists the ancient snapshot
         inner.Fail = true;
         clock.Advance(TimeSpan.FromDays(3));
 
@@ -125,10 +125,10 @@ public sealed class LocalFlagSnapshotCacheTests : IDisposable
         }
     }
 
-    /// <summary>Minimal switchable inner source: returns <see cref="Snapshot"/> or an error.</summary>
+    /// <summary>Minimal switchable inner source: returns <see cref="Payload"/> or an error.</summary>
     private sealed class SwitchableFlagSource : IFeatureFlagSource
     {
-        public FlagSnapshot? Snapshot { get; set; }
+        public FlagSnapshot? Payload { get; set; }
         public bool Fail { get; set; }
 
         [ErrorOutcome(ErrorOutcome.Handled, Label = "test double scripts an authority-offline error; the cache under test owns the failure path")]
@@ -136,13 +136,13 @@ public sealed class LocalFlagSnapshotCacheTests : IDisposable
             FlagEvaluationContext context,
             CancellationToken cancellationToken = default)
         {
-            if (Fail || Snapshot is null)
+            if (Fail || Payload is null)
             {
                 return ValueTask.FromResult(Result<FlagSnapshot>.Err(
                     FeatureFlagErrors.RemoteFetchFailed(PlainString.From("inner offline"))));
             }
 
-            return ValueTask.FromResult(Result<FlagSnapshot>.Ok(Snapshot));
+            return ValueTask.FromResult(Result<FlagSnapshot>.Ok(Payload));
         }
     }
 }
