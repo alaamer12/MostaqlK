@@ -18,6 +18,15 @@
 - `max_requests_per_minute` — shared budget across listing polls + detail/asset
   fetches. Default: 2/min, user-adjustable. See
   [pipeline-and-concurrency.md](../steering/tech/shared/pipeline-and-concurrency.md).
+  Bounded settings (`max_requests_per_minute`, `max_concurrent_detail_fetches`,
+  `poll_interval_seconds`) are **clamped** by `EffectiveConfigResolver`
+  ([access-and-configuration-bounds.md](../architecture/access-and-configuration-bounds.md))
+  across six layers — System safety, per-`ISourceDescriptor` ceilings, the
+  host `ISurfaceConfigEnvelope` (Admin `1..120` RPM / `1..8` workers, Desktop
+  `1..24` / `1..4`, Mobile `1..10` / `1..2`, Telegram `0`), Channel ×
+  Environment, Plan, and the stored user value — returning
+  `ClampedBySafety`/`ClampedBySurface`/`ClampedByPlan`/`DisjointFallback`
+  provenance.
 - `max_concurrent_detail_fetches` — worker pool size for Tier 2 enrichment.
   Default: 2 (see the table below; the catalog is the executable authority).
 - `safe_requests` — how strictly `max_requests_per_minute` is enforced.

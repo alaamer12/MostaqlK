@@ -28,6 +28,7 @@
 | [`environment-ssot.md`](environment-ssot.md)                                                     | **Environment SSOT:** canonical `MOSTAQLK_ENV` mode, capability matrix, per-surface seams, strict boot validation, `EnvironmentSeamGate`/`EnvironmentHygieneGate` enforcement |
 | [`saved-search-queries.md`](saved-search-queries.md)                                             | Consumer-pasted listing queries as alert channels: verbatim-query saved search, dedup+live-validation, hits attribution, per-query feed, query alerts bypass prefs            |
 | [`transport-tiers-plugin-architecture.md`](transport-tiers-plugin-architecture.md)               | **Accepted Transport ADR:** 4-tier `Requests`/`Cffi`/`Custom`/`Auto` plugin ladder, Ladder A guards + Ladder B Auto escalation, `ICffiHttpEngine` host matrix, `TR-001..008` |
+| [`adr/core/ADR-0021-multi-soul-access-vessel-and-config-bounds.md`](adr/core/ADR-0021-multi-soul-access-vessel-and-config-bounds.md) | **Accepted Access ADR:** fixed-tier soul ladder (`/ff`→`/fc`→entitlement→quota) returning typed `AccessVerdict`, plus 6-layer `EffectiveConfigResolver` bounds intersection with clamping provenance |
 
 ## Execution Ledger
 

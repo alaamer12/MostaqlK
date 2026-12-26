@@ -53,12 +53,18 @@ through
 - **Per-Platform Band (container `"<source_id>"`):** Source-scoped settings
   (`max_requests_per_minute`, `query_params`, `include_assets`,
   `enable_source_notifications`, and contributed site keys).
-- **Wave-2 Host-Surface Filtering Gap:** Today `SettingsCatalog.Compose`
-  resolves `LayerResolver` over `Source` + `Channel` only, causing Desktop-only
-  settings (`CloseBehavior`, `StartWithWindows`) to project into Mobile's
-  `SettingsViewModel`. Wave 2 adds an explicit `AppSurface` (`Desktop` vs.
-  `Mobile` vs. `Admin`) axis to `SettingsDescriptor` / `LayerContext` so each
-  host projects only its valid settings.
+- **Host-Surface & Multi-Axis Bounds:** `SettingsCatalog.Compose`
+  resolves `LayerResolver` over `Source` + `Channel` + `Surface` for
+  visibility, and every bounded numeric setting is additionally clamped by
+  `EffectiveConfigResolver` (see
+  [`access-and-configuration-bounds.md`](access-and-configuration-bounds.md))
+  across six ordered layers — System safety, Source tolerance
+  (`ISourceDescriptor` ceilings), Surface host envelope
+  (`ISurfaceConfigEnvelope`), Channel × Environment, Plan entitlement, and
+  the stored User value — returning `EffectiveNumericResolution` with exact
+  `LimitingLayer`/`ConfigClampOutcome` provenance. Host-specific settings
+  (e.g. Desktop close-to-tray) stay omitted on sibling hosts via the
+  `OnlyForSurface` axis.
 - **1:1 Mirror Gate:** `ParserTests` checks every call-site scope against
   `SettingsCatalog` and asserts 1:1 parity with
   [`configuration-reference.md`](../reference/configuration-reference.md).
@@ -96,7 +102,12 @@ through
   [`../feature-flags/README.md`](../feature-flags/README.md) registry
   (`ff.config.json` tier `scale`). `MostaqlK.Foundation` holds only the
   domain-pure engine (`FlagRuleEngine`, `FlagEvaluationContext`,
-  `FlagTargetingRule`, `IFeatureFlagSource`) — zero product flag names.
+  `FlagTargetingRule`, `IFeatureFlagSource`, and the Access Vessel in
+  `Core/Access/`) — zero product flag names. **`/ff` is Tier 10
+  (`FeatureFlagSoul`) inside the Access Vessel**: flags answer "is this code
+  live?" only — pricing plans, quotas, and RBAC permissions MUST NOT be
+  stored in flags (they belong to Tiers 20/50/60 souls; see
+  [`access-and-configuration-bounds.md`](access-and-configuration-bounds.md)).
 - **Precedence (single chain, evaluated once per request/tick):** ancestor
   ceiling → `IAuthorityBus` override → `MOSTAQLK_FF_<KEY>` env var (canonical
   key, then legacy alias during migration) → `IFeatureFlagSource`

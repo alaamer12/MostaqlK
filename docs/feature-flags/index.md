@@ -38,6 +38,14 @@ Surfaces never call the evaluator directly: each host exposes a domain facade
 `IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`) so UI and business
 logic read capabilities, not flag keys.
 
+**`/ff` is Tier 10 of the Access Vessel**
+([`../architecture/access-and-configuration-bounds.md`](../architecture/access-and-configuration-bounds.md),
+ADR-0021): the `FeatureFlagSoul` answers "is this code live for this
+surface/channel/env?" only. A flag `OFF` yields `Hidden` — a nonexistent
+feature, never a paywall. Pricing plans, quotas, and RBAC permissions MUST
+NOT be stored in flags; they belong to the Tier-20 `SecurityPolicySoul`,
+Tier-50 `EntitlementPlanSoul`, and Tier-60 `UsageQuotaSoul`.
+
 ## Tier-owned catalogs
 
 Each host owns its flag keys in exactly one catalog; cross-surface product

@@ -20,6 +20,9 @@ contract: either single-layer ownership (`OoU`) or an all-layer shared protocol
 
 ## Documents
 
+- [Access Decision Vessel](access_decision_vessel.md) — routes gated feature
+  access through ordered authority souls (ops flag, security, host, source
+  capability, entitlement, quota) into typed verdicts with remediation.
 - [Adaptive Domain Terminology](adaptive_domain_terminology.md) — resolves
   single-source native terms versus multi-source neutral terms by active scope.
 - [Animation Safety](animation_safety.md) — guards UI frame ticks, composition
@@ -90,6 +93,9 @@ contract: either single-layer ownership (`OoU`) or an all-layer shared protocol
 - [Scraped Detail Coercion](scraped_detail_coercion.md) — coerces and validates
   scraped scalar detail attributes cleanly on both ingest and storage read
   paths.
+- [Scoped Configuration Bounds](scoped_configuration_bounds.md) — intersects
+  six ordered bound layers (System→Source→Surface→Channel×Env→Plan→User)
+  into effective values with exact clamping provenance.
 - [Secret and Session Protection](secret_and_session_protection.md) — seals
   session cookies and credentials at rest per platform and forbids secret
   emission in diagnostics.

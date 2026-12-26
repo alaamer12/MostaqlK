@@ -38,6 +38,17 @@ backed by `InFlightTracker`) to yield `unseen`, `inFlight`, and `committed`.
   refilling continuously at `rpm / 60` per second, capped at capacity). When
   `safe_requests = true` (default), enforces >= 1s inter-request spacing; when
   `false`, refills 10× faster without spacing.
+- **Unified clamping (ADR-0021):** every bounded cadence — `MaxRequestsPerMinute`,
+  `PollIntervalSeconds`, `MaxConcurrentDetailFetches`, and Admin `WorkerCount` —
+  is resolved through `EffectiveConfigResolver` intersecting System → Source →
+  Surface → Channel×Environment → Plan → User layers, on **Desktop, Mobile, and
+  Admin alike** (Desktop `1..24` RPM / `1..4` fetches, Mobile `1..10` / `1..2`,
+  Admin `1..120` RPM / `1..8` workers — always still capped by each
+  `ISourceDescriptor` ceiling, so Nafezly/Upwork never exceed `6`). The retired
+  discrepancy (Admin hardcoded `28`/`4`, Desktop/Mobile unclamped) is gone:
+  `SourcePipelineFactory` resolves through the engine at startup and on live
+  settings apply, and clamping provenance (`ClampedBySafety`/`ClampedBySurface`/
+  `ClampedByPlan`) is surfaced to settings UI.
 - **FIFO Backlog Fairness:** `DiscoveryQueue` is unbounded and FIFO; new poll
   cycles append behind older backlog items without stalling the poll timer.
 - **Transaction Boundary:** Enrichment inserts `projects` (`INSERT OR IGNORE`),

@@ -6,6 +6,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Sources.Upwork;
 
@@ -87,6 +88,16 @@ public sealed class UpworkSource : ISourceDescriptor
         // Upwork never exposes competing proposal rows publicly — only the count. This is the
         // honest structural difference from Mostaql/Nafezly, not a gap to paper over.
         HasBidderRows: PlainBool.False);
+
+    /// <summary>
+    /// Adaptive transport: upwork.com sits behind DataDome (403/captcha walls on unpaced bursts),
+    /// so the persisted hysteresis ladder starts on <c>Requests</c> and escalates to
+    /// <c>Cffi</c> only on block signals — never on a plain 429.
+    /// </summary>
+    public TransportRequirement Transport { get; } = new(
+        TransportTier.Auto,
+        ImpersonationProfile.ChromeLatest,
+        null);
 
     /// <summary>
     /// Declarative capability manifest for Upwork. Bidder surfaces are Unsupported because

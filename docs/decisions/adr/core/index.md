@@ -15,3 +15,4 @@
 | `ADR-0018` | WAF Bootstrap and Fetch Posture       | [`ADR-0018-waf-bootstrap-and-fetch-posture.md`](ADR-0018-waf-bootstrap-and-fetch-posture.md)           |
 | `ADR-0019` | Winnability Weight Values             | [`ADR-0019-winnability-weight-values.md`](ADR-0019-winnability-weight-values.md)                       |
 | `ADR-0020` | Core v14 3NF Normalization            | [`ADR-0020-core-v14-3nf-normalization.md`](ADR-0020-core-v14-3nf-normalization.md)                     |
+| `ADR-0021` | Multi-Soul Access Vessel & Config Bounds | [`ADR-0021-multi-soul-access-vessel-and-config-bounds.md`](ADR-0021-multi-soul-access-vessel-and-config-bounds.md) |
