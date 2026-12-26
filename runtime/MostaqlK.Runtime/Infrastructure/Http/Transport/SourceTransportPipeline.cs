@@ -131,7 +131,9 @@ public sealed class SourceTransportPipeline
         var spentCost = 0;
         var totalAttempts = 0;
         DomainError? lastError = null;
-        TransportSignalKind lastSignal = TransportSignalKind.Clean;
+        // Null until an attempt is actually classified — persisting a synthetic Clean on a
+        // zero-attempt exhaustion would wipe consecutive_blocks in the state store.
+        TransportSignalKind? lastSignal = null;
         TransportSendResponse? lastResponse = null;
 
         foreach (var plugin in rungs)
@@ -155,10 +157,10 @@ public sealed class SourceTransportPipeline
 
                 // ---- Tier 1 + Tier 2 pre-attempt guards (Signal = null → only sec/budget/start rules can match)
                 var preFacts = await BuildFactsAsync(
-                    descriptor, request, plugin, options, persisted,
+                    descriptor, request, options, persisted,
                     signal: null, is403Block: false, wafMintAvailable: _wafTokenProvider is not null,
                     wafMintUsed, attemptsRemaining: plugin.MaxRetries.Value - rungAttempts + 1,
-                    spentCost, deadline, cancellationToken).ConfigureAwait(false);
+                    spentCost, totalAttempts, deadline, cancellationToken).ConfigureAwait(false);
                 var pre = TransportLadderDecider.Decide(preFacts);
                 if (pre.Verdict == LadderVerdictKind.Deny)
                 {
@@ -187,7 +189,7 @@ public sealed class SourceTransportPipeline
                         lastSignal = TransportSignalKind.Clean;
                         witnesses.Add(Witness(plugin, LadderRuleId.From(PlainString.From("win.clean")),
                             RungOutcomeKind.Won, TransportSignalKind.Clean));
-                        await PersistOutcomeAsync(descriptor, plugin.Tier, lastSignal, PlainBool.From(probeActive), cancellationToken).ConfigureAwait(false);
+                        await PersistOutcomeAsync(descriptor, plugin.Tier, TransportSignalKind.Clean, PlainBool.From(probeActive), cancellationToken).ConfigureAwait(false);
                         return new TransportAttemptOutcome.Won(
                             response, BuildAudit(winner: plugin.Tier, LadderRuleId.From(PlainString.From("win.clean")),
                                 witnesses, totalBudgetMs, TransportCostUnits.From(PlainInt.From(spentCost))));
@@ -205,11 +207,11 @@ public sealed class SourceTransportPipeline
                 lastError = send.Error;
 
                 var postFacts = await BuildFactsAsync(
-                    descriptor, request, plugin, options, persisted,
+                    descriptor, request, options, persisted,
                     signal: assessment.Signal, is403Block: assessment.Is403Block.Value,
                     wafMintAvailable: _wafTokenProvider is not null, wafMintUsed,
                     attemptsRemaining: plugin.MaxRetries.Value - rungAttempts + 1,
-                    spentCost, deadline, cancellationToken).ConfigureAwait(false);
+                    spentCost, totalAttempts, deadline, cancellationToken).ConfigureAwait(false);
                 var post = TransportLadderDecider.Decide(postFacts);
 
                 switch (post.Action)
@@ -273,6 +275,15 @@ public sealed class SourceTransportPipeline
         }
 
         var decision = start.Value;
+        if (decision.CffiDegraded.Value)
+        {
+            // TR-003 is a warning, not a failure: Auto degrades to Requests-only and the send
+            // proceeds — but the degradation must be visible, never silent.
+            var warning = TransportErrors.CffiUnavailableUnderAuto();
+            InteractionLogger.Mark(PlainString.From("TransportPipeline.TR-003"), PlainString.From("W"),
+                new { Source = descriptor.Id.ToString(), Code = warning.Code.Value });
+        }
+
         if (decision.Kind == AutoStartKind.Custom || requirement.Tier != TransportTier.Auto)
         {
             // Fixed tiers and Custom dispatch resolve exactly one rung — no ladder, no escalation.
@@ -286,7 +297,6 @@ public sealed class SourceTransportPipeline
     private async Task<TransportLadderFacts> BuildFactsAsync(
         ISourceDescriptor descriptor,
         TransportSendRequest request,
-        ITransportPlugin plugin,
         TransportSendOptions options,
         PersistedTransportLadderState? persisted,
         TransportSignalKind? signal,
@@ -295,13 +305,17 @@ public sealed class SourceTransportPipeline
         bool wafMintUsed,
         int attemptsRemaining,
         int spentCost,
+        int totalAttempts,
         DateTimeOffset deadline,
         CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow();
         var remainingMs = (long)(deadline - now).TotalMilliseconds;
         var publicIp = await IsPublicDestinationAsync(request.Url, cancellationToken).ConfigureAwait(false);
-        var costOk = spentCost + plugin.CostUnits.Primitive.Value <= options.MaxCostUnits.Primitive.Value;
+        // spentCost already includes the in-flight attempt's cost units (incremented before this
+        // call), so the budget fact is a plain cap check — adding CostUnits again would deny one
+        // attempt early whenever the budget fits exactly.
+        var costOk = spentCost <= options.MaxCostUnits.Primitive.Value;
 
         return new TransportLadderFacts(
             UriApproved: PlainBool.From(IsUriApproved(descriptor, request.Url, options)),
@@ -313,7 +327,15 @@ public sealed class SourceTransportPipeline
             Cancelled: PlainBool.From(cancellationToken.IsCancellationRequested),
             DeadlineOk: PlainBool.From(remainingMs > 0),
             CostBudgetOk: PlainBool.From(costOk),
-            RetryBudgetOk: PlainBool.True,
+            // Phase-aware: pre-attempt (signal null) the in-flight attempt is already counted and
+            // permitted by the loop guard, so budget is honestly true; post-attempt the fact answers
+            // "can ANOTHER attempt run" — false drains to budget.retry_budget deny (budget tier
+            // precedes outcome rules) instead of silently exhausting remaining rungs.
+            RetryBudgetOk: signal is null
+                ? PlainBool.True
+                : PlainBool.From(totalAttempts < options.MaxTotalAttempts.Value),
+            // The request gate paces via WaitAsync and never denies — a granted permit is the
+            // only reachable state here, so the fact is honestly always true.
             RatePermitOk: PlainBool.True,
             Signal: signal,
             MethodIdempotent: PlainBool.From(request.Method == HttpMethod.Get || request.Method == HttpMethod.Head),
@@ -502,13 +524,16 @@ public sealed class SourceTransportPipeline
         int spentCost,
         LadderRuleId terminalRule,
         DomainError lastError,
-        TransportSignalKind lastSignal,
+        TransportSignalKind? lastSignal,
         TransportSendResponse? lastResponse,
         CancellationToken cancellationToken)
     {
         var audit = BuildAudit(null, terminalRule, witnesses, totalBudgetMs,
             TransportCostUnits.From(PlainInt.From(spentCost)));
-        await PersistOutcomeAsync(descriptor, null, lastSignal, PlainBool.False, cancellationToken).ConfigureAwait(false);
+        if (lastSignal is { } signal)
+        {
+            await PersistOutcomeAsync(descriptor, null, signal, PlainBool.False, cancellationToken).ConfigureAwait(false);
+        }
         InteractionLogger.Mark(PlainString.From("TransportPipeline.Exhausted"), PlainString.From("W"),
             new { Source = descriptor.Id.ToString(), Rule = terminalRule.ToString() });
         return new TransportAttemptOutcome.Exhausted(audit, terminalRule, lastError, lastResponse);
