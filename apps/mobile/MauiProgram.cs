@@ -223,6 +223,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.iOS.Background.IosBackgroundPollController>();
 #else
         builder.Services.AddSingleton<INotificationSender, MobileNotificationSender>();
+        // Null Object: no OS background track on this target — defined no-op, never fail-open.
+        builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Services.Background.NoOpBackgroundPollController>();
 #endif
         // «No visible window» probe for BoundedBackgroundCycle's headless-wake detection —
         // MauiProgram is the composition root allowed to touch MAUI APIs; headless hosts

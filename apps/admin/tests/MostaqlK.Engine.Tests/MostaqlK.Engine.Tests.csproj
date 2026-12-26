@@ -38,6 +38,7 @@
     <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\Onboarding\OnboardingStateService.cs" Link="Mobile\OnboardingStateService.cs" />
     <Compile Include="..\..\..\..\packages\MostaqlK.Maui.Shared\Services\AppLifecycleService.cs" Link="Mobile\AppLifecycleService.cs" />
     <Compile Include="..\..\..\..\apps\mobile\Services\Background\BoundedBackgroundCycle.cs" Link="Mobile\BoundedBackgroundCycle.cs" />
+    <Compile Include="..\..\..\..\apps\mobile\Features\Flags\MobileFlags.cs" Link="Mobile\MobileFlags.cs" />
     <Compile Include="..\..\..\..\apps\mobile\Services\SavedProjectsStore.cs" Link="Mobile\SavedProjectsStore.cs" />
   </ItemGroup>
 

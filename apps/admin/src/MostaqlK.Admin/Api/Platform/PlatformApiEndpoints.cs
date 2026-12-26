@@ -69,21 +69,13 @@ public static class PlatformApiRequestFilter
             }
         }
 
-        var flags = http.RequestServices.GetRequiredService<IFeatureFlagEvaluator>();
-        if (!flags.IsEnabled(AdminFlags.OpsPlatformApiV1).Value)
-        {
-            await PlatformApiProblemMapper.WriteAsync(http, ApiDisabledProblem())
-                .ConfigureAwait(false);
-            return Results.Empty;
-        }
-
+        // The ops.platform_api.v1 kill-switch is enforced by middleware BEFORE authentication
+        // (Program.cs) so a disabled surface returns the byte-identical unknown-route 404 for
+        // every caller. This filter keeps correlation + the NFC ingress guard only.
         return await next(context).ConfigureAwait(false);
     }
 
     private static PlatformApiProblem NonNfcProblem(string field) => PlatformApiErrors.NonNfcString(field);
-
-    private static PlatformApiProblem ApiDisabledProblem() =>
-        PlatformApiErrors.NotFound("Platform API v1 is not enabled.");
 }
 
 /// <summary>

@@ -63,7 +63,8 @@ public sealed class AdminIngestionStore
     public AdminIngestionStore(
         SqliteConnectionFactory connectionFactory,
         SourceRegistry registry,
-        FieldDriftLogger? driftLogger = null)
+        FieldDriftLogger? driftLogger = null,
+        IFeatureFlagEvaluator? featureFlags = null)
         : this(
             connectionFactory,
             registry,
@@ -71,7 +72,7 @@ public sealed class AdminIngestionStore
             new OwnerRepository(connectionFactory, registry),
             new PerformerRepository(connectionFactory),
             new ProjectBidderRepository(connectionFactory),
-            new RuntimeFeatureFlagEvaluator(FeatureSurface.AdminWeb, AdminFlags.Catalog),
+            featureFlags ?? new RuntimeFeatureFlagEvaluator(FeatureSurface.AdminWeb, AdminFlags.Catalog),
             driftLogger)
     {
     }

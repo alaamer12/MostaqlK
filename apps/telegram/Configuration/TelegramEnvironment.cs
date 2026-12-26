@@ -85,6 +85,8 @@ public static class TelegramEnvironment
             MaxQueryFeedsPerCycle = ParseInt(Get(Prefix + "MAX_QUERY_FEEDS_PER_CYCLE"), 25),
             DeliveryBatchSize = 50,
             FeedFilter = Get(Prefix + "FEED_FILTER"),
+            // Bridge MOSTAQLK_FF_* (and any future flag env) from .env into the evaluator.
+            EnvReader = Get,
         };
 
         var missing = new List<string>();

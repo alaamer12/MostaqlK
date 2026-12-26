@@ -118,6 +118,34 @@ public sealed class NotificationGrouper : IDisposable
         FlushDue();
     }
 
+    /// <summary>
+    /// Drops every pending item for <paramref name="source"/> WITHOUT flushing — used when the
+    /// source is disabled or muted so a buffered toast cannot fire after the fact. Other
+    /// sources' buckets and the armed flush timer are untouched.
+    /// </summary>
+    public void PurgeSource(SourceId source)
+    {
+        lock (_gate)
+        {
+            if (_buckets.Remove(source) && _buckets.Count == 0)
+            {
+                _flushTimer?.Dispose();
+                _flushTimer = null;
+            }
+        }
+    }
+
+    /// <summary>Drops every pending item across all sources without flushing (global mute).</summary>
+    public void PurgeAll()
+    {
+        lock (_gate)
+        {
+            _buckets.Clear();
+            _flushTimer?.Dispose();
+            _flushTimer = null;
+        }
+    }
+
     private void FlushDue()
     {
         List<IReadOnlyList<ProjectSummary>> batches;

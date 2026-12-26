@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
+using MostaqlK.Features.Flags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
@@ -39,6 +41,17 @@ public static class BoundedBackgroundCycle
         var settings = services.GetService<ISettingsRepository>();
         var onboarding = services.GetService<OnboardingStateService>();
         var orchestrator = services.GetService<SourcePipelineOrchestrator>();
+
+        // /ff kill-switch: ops.mobile.background_polling.enabled OFF stops every OS-scheduled
+        // headless wake (Android JobService + iOS BGAppRefresh share this cycle). Evaluator
+        // absent means a host that never wired /ff — the cycle proceeds as before.
+        var flags = services.GetService<IFeatureFlagEvaluator>();
+        if (flags is not null
+            && !flags.IsEnabled(MobileFlags.OpsMobileBackgroundPolling).Value)
+        {
+            return;
+        }
+
         if (settings is null || orchestrator is null
             || onboarding is null || !onboarding.IsCompleted.Value
             || !settings.GetGlobal(SettingsKeys.IsPollingActive, false))

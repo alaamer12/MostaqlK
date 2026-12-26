@@ -33,6 +33,13 @@ public sealed class TelegramOptions
     /// <summary>Consumer API key (mk_...) provisioned via admin CLI.</summary>
     public string ApiKey { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Merged process-env &gt; .env reader captured by the environment seam. Bridges
+    /// <c>MOSTAQLK_FF_*</c> file values into the flag evaluator, which otherwise sees
+    /// process environment only. <see langword="null"/> outside <see cref="TelegramEnvironment.Load"/>.
+    /// </summary>
+    public Func<string, string?>? EnvReader { get; set; }
+
     /// <summary>Local data root for telegram.sv1.db.</summary>
     public string DataRoot { get; set; } = "data";
 

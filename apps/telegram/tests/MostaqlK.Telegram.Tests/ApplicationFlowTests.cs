@@ -30,6 +30,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     private BotCommandService _commands = null!;
     private FeedSyncService _sync = null!;
     private DeliveryWorkerService _worker = null!;
+    private RuntimeFeatureFlagEvaluator _flags = null!;
 
     public ValueTask InitializeAsync()
     {
@@ -44,14 +45,14 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         _api = new FakePlatformApi();
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
 
-        var flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog,
+        _flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
                 [TelegramFlags.RelTelegramSavedQueries] = PlainBool.True,
             });
-        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
-        _sync = new FeedSyncService(_api, stores, stores, stores, subscriberQueries, flags, options);
-        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, flags);
+        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, _flags);
+        _sync = new FeedSyncService(_api, stores, stores, stores, subscriberQueries, _flags, options);
+        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, _flags);
         return ValueTask.CompletedTask;
     }
 
@@ -177,7 +178,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     [Fact]
     public async Task CommandMenu_RegistersAllLanguageScopes_FromCatalog()
     {
-        var registrar = new CommandMenuRegistrar(_transport, NullLogger<CommandMenuRegistrar>.Instance);
+        var registrar = new CommandMenuRegistrar(_transport, _flags, NullLogger<CommandMenuRegistrar>.Instance);
         await registrar.RegisterAsync(CancellationToken.None);
 
         Assert.Equal(3, _transport.CommandMenus.Count);

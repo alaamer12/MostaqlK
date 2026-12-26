@@ -79,6 +79,12 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
             source = envelope.Signal.Source.ToString(),
             enabled = envelope.Signal.IsEnabled.Value,
         });
+
+        // A disabled platform must not flush toasts it buffered before the switch flipped.
+        if (!envelope.Signal.IsEnabled.Value)
+        {
+            _grouper.PurgeSource(envelope.Signal.Source);
+        }
     }
 
     private void OnNotificationPolicyChanged(AuthorityEnvelope<NotificationPolicyChanged> envelope)
@@ -89,6 +95,20 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
             source = envelope.Signal.Source?.ToString() ?? "global",
             muted = envelope.Signal.IsMuted.Value,
         });
+
+        // Same purge for the per-platform "تنبيهات هذه المنصة" mute — pending items for a
+        // just-muted source (or every source on a global mute) must not fire later.
+        if (envelope.Signal.IsMuted.Value)
+        {
+            if (envelope.Signal.Source is { } mutedSource)
+            {
+                _grouper.PurgeSource(mutedSource);
+            }
+            else
+            {
+                _grouper.PurgeAll();
+            }
+        }
     }
 
     /// <summary>Disposes authority bus subscriptions created by this dispatcher.</summary>

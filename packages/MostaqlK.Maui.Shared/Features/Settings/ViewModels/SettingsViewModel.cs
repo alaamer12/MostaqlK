@@ -553,17 +553,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             ReasonKey = result.ReasonKey?.Value,
         });
 
-        if (result.Applied.Value)
+        if (result.Applied.Value && _authorityBus is null)
         {
-            if (_authorityBus is not null)
-            {
-                _authorityBus.Publish(new SourceEnablementChanged(source, enabled));
-            }
-            else
-            {
-                _services.GetService<MostaqlK.Services.Pipeline.SourcePipelineOrchestrator>()
-                    ?.SetPlatformEnabled(source, enabled);
-            }
+            // PlatformEnablement.TrySetEnabled already publishes SourceEnablementChanged on the
+            // shared bus — publishing again here double-fires every subscriber. The direct call
+            // is only the no-bus fallback for hosts without IAuthorityBus wired.
+            _services.GetService<MostaqlK.Services.Pipeline.SourcePipelineOrchestrator>()
+                ?.SetPlatformEnabled(source, enabled);
         }
 
         MainThread.BeginInvokeOnMainThread(ComposeGroups);

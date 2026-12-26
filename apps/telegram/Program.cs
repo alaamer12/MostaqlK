@@ -35,8 +35,18 @@ builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(TimeProvider.System);
 
 // ---- /ff: scale-tier flags for the TelegramBot surface (env: MOSTAQLK_FF_*) ----
+// readEnv bridges the seam's merged process-env > .env reader so flag overrides in
+// apps/telegram/.env reach the evaluator (process env still wins inside the seam).
 builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp =>
-    new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog));
+{
+    var opts = sp.GetRequiredService<TelegramOptions>();
+    return new RuntimeFeatureFlagEvaluator(
+        FeatureSurface.TelegramBot,
+        TelegramFlags.Catalog,
+        readEnv: name => opts.EnvReader?.Invoke(name.Value) is { } raw
+            ? PlainString.From(raw)
+            : null);
+});
 
 // ---- persistence: telegram.sv1.db via the shared schema-module runner ----
 builder.Services.AddSingleton(_ => TelegramDatabase.CreateFactory(options.DataRoot));

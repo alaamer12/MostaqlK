@@ -475,6 +475,27 @@ public sealed class Program
             };
             await PlatformApiProblemMapper.WriteAsync(context, problem);
         });
+        // /ff kill-switch for the consumer Platform API v1 surface: when
+        // ops.platform_api.v1 is OFF the whole surface is indistinguishable from an unknown
+        // route — the same PlatformApiErrors.NotFound() problem+json, checked BEFORE
+        // authentication so unauthenticated probes get the identical 404 (no 401 oracle).
+        // /api/v1/admin stays reachable so operators can re-enable the surface.
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments(V1ApiRoutes.Prefix, StringComparison.Ordinal)
+                && !context.Request.Path.StartsWithSegments(V1ApiRoutes.Prefix + "/admin", StringComparison.Ordinal))
+            {
+                var flags = context.RequestServices.GetRequiredService<IFeatureFlagEvaluator>();
+                if (!flags.IsEnabled(AdminFlags.OpsPlatformApiV1).Value)
+                {
+                    await PlatformApiProblemMapper.WriteAsync(context, PlatformApiErrors.NotFound())
+                        .ConfigureAwait(false);
+                    return;
+                }
+            }
+
+            await next(context);
+        });
         app.UseAuthentication();
         app.UseAuthorization();
         // Idempotency-Key state machine for mutating v1 endpoints — runs after auth so the

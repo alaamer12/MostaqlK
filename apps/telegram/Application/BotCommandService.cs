@@ -87,8 +87,11 @@ public sealed class BotCommandService(
 
         // pending_input capture: the NEXT plain text message is the saved-search payload.
         // Commands/callbacks never reach here — the state machine consumes+clears pending.
+        // Flag-gated like /filter itself: a stale PendingInput.Query must not capture text
+        // while rel.telegram.queries.saved_queries is OFF.
         if (command is null && callback is null
             && snapshot.PendingInput == PendingInputKind.Query
+            && flags.IsEnabled(TelegramFlags.RelTelegramSavedQueries).Value
             && !string.IsNullOrWhiteSpace(update.Text))
         {
             await HandleQueryInputAsync(chatId, snapshot, update.Text, copy, cancellationToken);
