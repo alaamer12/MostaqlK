@@ -173,8 +173,13 @@ public static class MauiProgram
         // before, so the bot-filter behavior is unchanged (see MostaqlSource for the full rationale).
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
         builder.Services.AddSingleton<HttpClient>(sp =>
-            sp.GetRequiredService<IHttpClientPolicyFactory>()
-                .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
+        {
+            var registry = sp.GetRequiredService<SourceRegistry>();
+            var factory = sp.GetRequiredService<IHttpClientPolicyFactory>();
+            return registry.TryGet(SourceId.LegacyDefaultSource, out var descriptor).Value
+                ? factory.Create(descriptor)
+                : factory.CreateNeutral();
+        });
         builder.Services.AddSingleton(SqliteConnectionFactory.ForApplicationDatabase(AppPaths.DataDirectory));
         builder.Services.AddSingleton<SourceReadiness>();
         // Platform-specific WAF token mints are registered by the MAUI host BEFORE AddMostaqlSource()

@@ -34,6 +34,13 @@ public interface IHttpClientPolicyFactory
 
     public HttpClient Create(ISourceDescriptor descriptor, SourceHttpClientOptions options);
 
+    /// <summary>
+    /// A descriptor-free client for host-level calls. Hosts must use this — never
+    /// <c>SourceRegistry.Get(LegacyDefaultSource)</c> — when no concrete source is
+    /// guaranteed to be registered, so an unmounted source cannot crash startup.
+    /// </summary>
+    public HttpClient CreateNeutral() => new HttpClient();
+
     /// <summary>Registers the Admin runtime's per-source request gate. Desktop hosts leave this unset.</summary>
     public void RegisterRequestGate(SourceId source, ISourceRequestGate gate) { }
 
