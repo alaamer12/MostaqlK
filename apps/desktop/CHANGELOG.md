@@ -9,7 +9,7 @@ and this project adheres to
 
 ## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev126`)
 
-### Added (dev127)
+### Added (dev126)
 
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): source fetches now

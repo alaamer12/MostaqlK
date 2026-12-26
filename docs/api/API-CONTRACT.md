@@ -353,7 +353,7 @@ auto-disable at the threshold; a disabled source skips without a failure stamp.
 Transport diagnostics (admin-internal, cookie-auth): `GET /api/v1/admin/transports`
 lists every registered source's ladder state (current tier, last
 `TransportSignalKind`, probe timestamps) from `source_transport_state`;
-`POST /api/v1/admin/transports/{sourceId}/resetLadder` (idempotency-keyed,
+`POST /api/v1/admin/transports/{sourceId}:resetLadder` (idempotency-keyed,
 `validateOnly` supported) clears the persisted rung so the next fetch restarts
 at the descriptor's declared `TransportRequirement`. See
 [`docs/decisions/transport-tiers-plugin-architecture.md`](../decisions/transport-tiers-plugin-architecture.md)

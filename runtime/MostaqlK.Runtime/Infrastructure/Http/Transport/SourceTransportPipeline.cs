@@ -422,7 +422,15 @@ public sealed class SourceTransportPipeline
                         NonEmptyString.From(PlainString.From("redirect target resolves to a non-public address"))), null);
                 }
 
-                current = current with { Url = next };
+                // Cookie scoping: credentials never cross hosts on redirect, even when an
+                // AdditionalUriApproval callback admits the target (matches the legacy
+                // executor's never-forward-cross-host rule).
+                var headers = string.Equals(next.Host, current.Url.Host, StringComparison.OrdinalIgnoreCase)
+                    ? current.Headers
+                    : current.Headers
+                        .Where(pair => !string.Equals(pair.Key, "Cookie", StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+                current = current with { Url = next, Headers = headers };
                 continue;
             }
 

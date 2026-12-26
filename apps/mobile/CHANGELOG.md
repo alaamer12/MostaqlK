@@ -10,7 +10,7 @@ and this project adheres to
 
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev10`)
 
-### Added (mobile-dev11)
+### Added (mobile-dev10)
 
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): source fetches now
