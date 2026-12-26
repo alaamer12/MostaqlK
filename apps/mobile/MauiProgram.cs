@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.Handlers;
 using MostaqlK.Core.Authority;
+using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
@@ -339,13 +340,16 @@ public static class MauiProgram
         builder.Services.AddSingleton<IProfileAvatarStore>(_ =>
             new ProfileAvatarStore(FilePathBrand.From(PlainString.From(AppPaths.AvatarDirectory))));
 
-        builder.Services.AddSingleton(sp => new SourcePipelineFactory(
+        builder.Services.AddSingleton(sp =>
+        {
+            var registry = sp.GetRequiredService<SourceRegistry>();
+            return new SourcePipelineFactory(
             sp.GetRequiredService<IProjectRepository>(),
             sp.GetRequiredService<IOwnerRepository>(),
             sp.GetRequiredService<IProjectBidderRepository>(),
             sp.GetRequiredService<AssetDownloadService>(),
             sp.GetRequiredService<INotificationDispatcher>(),
-            sp.GetRequiredService<SourceRegistry>(),
+            registry,
             sp.GetRequiredService<ISettingsRepository>(),
             sp.GetRequiredService<IProfileSnapshotRepository>(),
             sp.GetServices<ISourceProfileRead>(),
@@ -369,7 +373,10 @@ public static class MauiProgram
             },
             () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
             sp.GetService<IFeatureFlagEvaluator>(),
-            sp.GetService<IAuthorityBus>()));
+            sp.GetService<IAuthorityBus>(),
+            ConfigBoundsComposition.Create(registry),
+            CurrentPlatform.Current == AppPlatform.iOS ? FeatureSurface.MauiIos : FeatureSurface.MauiAndroid);
+        });
 
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         // App-lifetime pipeline→store bridge (reactive-UI plan R0.3): alive from frame 0,

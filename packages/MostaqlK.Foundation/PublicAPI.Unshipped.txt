@@ -2389,6 +2389,3 @@ override MostaqlK.Core.Access.AccessVerdict.AccessRequiresUpgrade.ToRemediation(
 override MostaqlK.Core.Access.AccessVerdict.AccessUnavailableBySource.GetTrail() -> MostaqlK.Core.Access.AccessAuditTrail?
 override MostaqlK.Core.Access.AccessVerdict.AccessUnavailableBySource.ToRemediation() -> MostaqlK.Core.Access.RemediationAction
 override MostaqlK.Core.Access.AccessVerdict.AccessUnsupportedOnHost.GetTrail() -> MostaqlK.Core.Access.AccessAuditTrail?
-virtual MostaqlK.Core.Access.AccessVerdict.GetTrail() -> MostaqlK.Core.Access.AccessAuditTrail?
-virtual MostaqlK.Core.Access.AccessVerdict.IsUsable.get -> bool
-virtual MostaqlK.Core.Access.AccessVerdict.ToRemediation() -> MostaqlK.Core.Access.RemediationAction

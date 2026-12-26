@@ -79,9 +79,12 @@ public static partial class SettingsCatalog
             NE("تحميل التفاصيل المتوازي"), NE("system"), NN(30))
         {
             HintAr = NE("عدد صفحات التفاصيل التي تُجلب في وقت واحد — لكل منصة من منصاتها العاملة"),
-            // WorkerPool.Reconfigure has no upper bound (it only rejects <= 0), so the row must not
-            // invent one: a max here would silently disagree with what the pool accepts.
+            // ADR-0021: the catalog Max is the SYSTEM safety ceiling (16); the effective ceiling a
+            // user actually gets is narrower per surface (Desktop 4, Mobile 2) via
+            // EffectiveConfigResolver — the settings UI validates against the system bound and the
+            // resolver reports ClampedBySurface/Plan provenance.
             Min = NN(1),
+            Max = Pos(16),
             Value = SettingsValueKind.Int,
             Validation = SettingsValidationKind.IntMin,
             ErrorAr = NE("عدد التوازي يجب أن يكون رقمًا أكبر من صفر."),
@@ -217,7 +220,11 @@ public static partial class SettingsCatalog
         {
             HintAr = NE("سقف لبق يحمي الحساب والموقع"),
             UnitAr = NE("طلب/دقيقة"),
+            // ADR-0021: catalog Max is the SYSTEM safety ceiling (300 RPM); effective ceilings are
+            // narrower per source (Nafezly/Upwork 6) and per surface (Admin 120, Desktop 24,
+            // Mobile 10) — resolved by EffectiveConfigResolver with ClampedBySafety provenance.
             Min = NN(1),
+            Max = Pos(300),
             Value = SettingsValueKind.Int,
             Validation = SettingsValidationKind.IntMin,
             ErrorAr = NE("الحد الأقصى للطلبات يجب أن يكون رقمًا أكبر من صفر."),

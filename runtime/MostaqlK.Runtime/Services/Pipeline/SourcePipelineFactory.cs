@@ -1,5 +1,9 @@
+using MostaqlK.Core.Access;
 using MostaqlK.Core.Authority;
+using MostaqlK.Core.Configuration;
+using MostaqlK.Core.Environment;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
@@ -31,6 +35,8 @@ public sealed class SourcePipelineFactory
     private readonly Action? _maintenance;
     private readonly IFeatureFlagEvaluator? _featureFlags;
     private readonly IAuthorityBus? _authorityBus;
+    private readonly EffectiveConfigResolver? _boundsResolver;
+    private readonly FeatureSurface _surface;
 
     /// <summary>v4 R2.8: the append-only own-profile store, shared by every pipeline but written to
     /// per source, because the row carries the source id.</summary>
@@ -52,12 +58,16 @@ public sealed class SourcePipelineFactory
         Action<Action>? marshal = null,
         Action? maintenance = null,
         IFeatureFlagEvaluator? featureFlags = null,
-        IAuthorityBus? authorityBus = null)
+        IAuthorityBus? authorityBus = null,
+        EffectiveConfigResolver? boundsResolver = null,
+        FeatureSurface surface = FeatureSurface.MauiDesktop)
     {
         _maintenance = maintenance;
         _marshal = marshal;
         _featureFlags = featureFlags;
         _authorityBus = authorityBus;
+        _boundsResolver = boundsResolver;
+        _surface = surface;
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _bidderRepository = bidderRepository;
@@ -78,11 +88,21 @@ public sealed class SourcePipelineFactory
         // Rate budget is a PER-PLATFORM fact (each pipeline owns a private limiter, so requests spent
         // on one site are irrelevant to another); the spacing policy is a SYSTEM fact (how strictly the
         // app behaves anywhere). See ISourceSettingsContribution's scope rulings.
+        // ADR-0021: when a bounds resolver is wired, the stored RPM and worker count are
+        // clamped through the six-layer intersection (System→Source→Surface→Channel×Env→Plan→User)
+        // instead of the old Math.Max(1, …) floor that honored any stored value. Provenance
+        // (ClampedBySafety/Surface/Plan) is available on the resolution for settings UI.
+        var requestedRpm = _settings.Get(
+            descriptor.Id,
+            SettingsKeys.MaxRequestsPerMinute,
+            descriptor.DefaultRequestsPerMinute.Primitive.Value);
+        var effectiveRpm = _boundsResolver is null
+            ? Math.Max(1, requestedRpm)
+            : _boundsResolver.Resolve(BoundsRequest(
+                SettingsKeys.MaxRequestsPerMinute, requestedRpm, descriptor.Id,
+                ConfigBoundDirection.LowerIsSafer)).Effective;
         var limiter = new TokenBucketRateLimiter(
-            RateLimitRpm.From(PlainInt.From(Math.Max(1, _settings.Get(
-                descriptor.Id,
-                SettingsKeys.MaxRequestsPerMinute,
-                descriptor.DefaultRequestsPerMinute.Primitive.Value)))),
+            RateLimitRpm.From(PlainInt.From(Math.Max(1, effectiveRpm))),
             PlainBool.From(_settings.GetGlobal(SettingsKeys.SafeRequests, true)));
 
         var enrichmentService = new EnrichmentService(enrichment, limiter, _assetDownloadService)
@@ -113,9 +133,27 @@ public sealed class SourcePipelineFactory
         // Seed the pool from the SYSTEM row before StartAsync spawns it. WorkerCount defaulted to 3
         // and only ever changed when someone opened the settings page, so an install that never
         // touched Settings ran a concurrency the settings screen had never claimed.
-        pool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, _settings.GetGlobal(
-            SettingsKeys.MaxConcurrentDetailFetches, SourceCadence.DefaultParallelDetailFetches.Value)))));
+        var requestedFetches = _settings.GetGlobal(
+            SettingsKeys.MaxConcurrentDetailFetches, SourceCadence.DefaultParallelDetailFetches.Value);
+        var effectiveFetches = _boundsResolver is null
+            ? Math.Max(1, requestedFetches)
+            : _boundsResolver.Resolve(BoundsRequest(
+                SettingsKeys.MaxConcurrentDetailFetches, requestedFetches, descriptor.Id,
+                ConfigBoundDirection.LowerIsSafer)).Effective;
+        pool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, effectiveFetches))));
 
         return new SourcePipeline(descriptor, status, queue, tracker, limiter, enrichmentService, poll, pool);
     }
+
+    private ConfigResolutionRequest BoundsRequest(
+        SettingKey key, int requested, SourceId source, ConfigBoundDirection direction) =>
+        new(
+            key,
+            requested,
+            _surface,
+            ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
+            EnvironmentContext.Mode,
+            source,
+            Entitlement: null,
+            direction);
 }

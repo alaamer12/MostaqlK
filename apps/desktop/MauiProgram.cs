@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.LifecycleEvents;
 using MostaqlK.Core.Authority;
+using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
@@ -353,13 +354,16 @@ public static class MauiProgram
         // (tray, dispatcher) capture the active instances at their own construction, exactly as
         // before. Object identity is unchanged while the active source is stable — same engine,
         // same budget, same telemetry; only a switch changes what a fresh resolution sees.
-        builder.Services.AddSingleton(sp => new SourcePipelineFactory(
+        builder.Services.AddSingleton(sp =>
+        {
+            var registry = sp.GetRequiredService<SourceRegistry>();
+            return new SourcePipelineFactory(
             sp.GetRequiredService<IProjectRepository>(),
             sp.GetRequiredService<IOwnerRepository>(),
             sp.GetRequiredService<IProjectBidderRepository>(),
             sp.GetRequiredService<AssetDownloadService>(),
             sp.GetRequiredService<INotificationDispatcher>(),
-            sp.GetRequiredService<SourceRegistry>(),
+            registry,
             sp.GetRequiredService<ISettingsRepository>(),
             sp.GetRequiredService<IProfileSnapshotRepository>(),
             sp.GetServices<ISourceProfileRead>(),
@@ -382,7 +386,10 @@ public static class MauiProgram
             },
             () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
             sp.GetService<IFeatureFlagEvaluator>(),
-            sp.GetService<IAuthorityBus>()));
+            sp.GetService<IAuthorityBus>(),
+            ConfigBoundsComposition.Create(registry),
+            FeatureSurface.MauiDesktop);
+        });
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         // App-lifetime pipeline→store bridge (reactive-UI plan R0.3): the shared
         // ProjectFeedViewModel no longer subscribes to pipeline events itself, so desktop

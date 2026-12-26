@@ -53,6 +53,14 @@ public sealed class MostaqlSource : ISourceDescriptor
 
     public RateLimitRpm DefaultRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(2));
 
+    /// <summary>
+    /// ADR-0021 source-tolerance ceiling: Mostaql tolerates a faster cadence than the
+    /// Cloudflare/DataDome-fronted sources but still gets an explicit cap instead of the
+    /// interface's <c>int.MaxValue</c> fallback — the bounds resolver intersects this with
+    /// the surface envelope and plan layer.
+    /// </summary>
+    public RateLimitRpm MaxRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(60));
+
     public NonEmptyString CurrencySuffix { get; } = NonEmptyString.From(PlainString.From("$"));
 
     /// <summary>Mostaql prices projects in USD.</summary>
