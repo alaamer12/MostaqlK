@@ -11,7 +11,7 @@ created: 2026-12-26
 last_state_change: 2026-12-26
 review_by: 2027-02-24
 base_ref: 06c6e4e
-change_ref: TBD
+change_ref: b62b426
 cleanup_ticket: SRC-103
 parent: ops.sources.module.enabled
 flag_source: MostaqlKFlags.RelSourcesNafezly (capabilities/MostaqlK.Capabilities/Core/FeatureFlags/MostaqlKFlags.cs)
@@ -98,6 +98,6 @@ drops nothing, ON changes no schema.
 
 ## References
 
-- Base ref: `06c6e4e` · Change ref: TBD (this migration commit)
+- Base ref: `06c6e4e` · Change ref: b62b426
 - Tickets / PRs: `ff-fc-platform-matrix-plan.md`; sibling rows
   `rel.sources.mostaql.enabled`, `rel.sources.upwork.enabled`

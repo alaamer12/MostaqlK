@@ -11,7 +11,7 @@ created: 2026-12-26
 last_state_change: 2026-12-26
 review_by: 2027-02-24
 base_ref: 06c6e4e
-change_ref: 4689f86
+change_ref: b62b426
 cleanup_ticket: SRC-101
 parent: ops.sources.module.enabled
 flag_source: MostaqlKFlags.RelSourcesUpwork (capabilities/MostaqlK.Capabilities/Core/FeatureFlags/MostaqlKFlags.cs); rollout targeting via ff_targeting_rules
@@ -214,7 +214,7 @@ namespacing collision-free. No schema change; OFF drops nothing.
 ## References
 
 - Base ref (state before the change): `06c6e4e`
-- Change ref (commit/PR that closed or gated it): TBD (module landing)
+- Change ref (commit/PR that closed or gated it): b62b426
 - Tickets / PRs / dashboards: `ff-fc-platform-matrix-plan.md` §6;
   `docs/decisions/ff-scale-and-fc-matrix-architecture.md`;
   sibling registry rows `rel.sources.mostaql.enabled` /
