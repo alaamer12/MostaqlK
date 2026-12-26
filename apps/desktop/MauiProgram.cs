@@ -28,6 +28,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Sources.Upwork;
 using MostaqlK.Types.Brands;
@@ -188,6 +189,7 @@ public static class MauiProgram
         // Desktop-canary only: Upwork mounts here as the OCP proof for rel.sources.upwork.enabled.
         // Mobile/Admin/Telegram do not mount it — the rollout flag stays Desktop-Canary scoped.
         builder.Services.AddUpworkSource();
+        builder.Services.AddElharefaSource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
         // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared

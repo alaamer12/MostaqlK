@@ -141,6 +141,11 @@
 		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
 		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="..\..\sources\MostaqlK.Sources.Elharefa\MostaqlK.Sources.Elharefa.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
+		                  UndefineProperties="RuntimeIdentifier;RuntimeIdentifiers;PublishReadyToRun;SelfContained;PublishSingleFile"
+		                  SetTargetFramework="TargetFramework=net11.0"
+		                  SkipGetTargetFrameworkProperties="true" />
 	</ItemGroup>
 
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
