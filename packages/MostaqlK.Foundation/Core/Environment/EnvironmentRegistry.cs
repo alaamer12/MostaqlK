@@ -582,13 +582,13 @@ public static class EnvironmentRegistry
             RequiredIn: Array.Empty<EnvironmentMode>(),
             Secret: false),
 
-        // ---- Feature flags (owned by FeatureFlagEvaluator) ----
+        // ---- Feature flags (owned by RuntimeFeatureFlagEvaluator) ----
         new(
             EnvironmentVariableNames.FeatureFlagPrefix + "*",
             EnvironmentExposure.ServerConfig,
             EnvironmentLoadingPhase.RuntimeServer,
             "all .NET surfaces",
-            $"{EnvironmentVariableNames.FeatureFlagPrefix}<FLAG_KEY> env overrides for lite-tier feature flags; read only by FeatureFlagEvaluator.",
+            $"{EnvironmentVariableNames.FeatureFlagPrefix}<FLAG_KEY> env overrides for feature flags; read only by RuntimeFeatureFlagEvaluator.",
             "true|false|1|0|on|off",
             RequiredIn: Array.Empty<EnvironmentMode>(),
             Secret: false),

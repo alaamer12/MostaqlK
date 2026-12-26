@@ -3,6 +3,7 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
+using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.TestSupport.Fakes;
 using MostaqlK.Types.Brands;
@@ -144,6 +145,31 @@ public sealed class FeatureFlagsTests
 
         Assert.False(evaluator.IsEnabled(TestFlags.CoreBidHistory).Value);
         Assert.True(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+    }
+
+    [Fact]
+    public void Settings_overrides_are_ignored_where_environment_forbids_flag_overrides()
+    {
+        var previous = MostaqlK.Core.Environment.EnvironmentContext.Mode;
+        MostaqlK.Core.Environment.EnvironmentContext.Use(MostaqlK.Core.Environment.EnvironmentMode.Production);
+        try
+        {
+            var settings = new MemorySettingsRepository();
+            settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CoreBidHistory), false);
+
+            var evaluator = new RuntimeFeatureFlagEvaluator(
+                FeatureSurface.MauiDesktop,
+                TestFlags.Catalog,
+                settings: settings,
+                readEnv: static _ => null);
+
+            // The stored ff_* value is never honored: the compiled safe default wins.
+            Assert.True(evaluator.IsEnabled(TestFlags.CoreBidHistory).Value);
+        }
+        finally
+        {
+            MostaqlK.Core.Environment.EnvironmentContext.Use(previous);
+        }
     }
 
     [Fact]

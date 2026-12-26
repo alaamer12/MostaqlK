@@ -1,4 +1,5 @@
 using MostaqlK.Core;
+using MostaqlK.Core.Environment;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Services.Diagnostics;
@@ -19,6 +20,7 @@ public sealed class SettingsFeatureFlagSource : IFeatureFlagSource
     private readonly ISettingsRepository _settings;
     private readonly FlagCatalog _catalog;
     private readonly TimeProvider _clock;
+    private readonly bool _overridesAllowed;
 
     /// <summary>Initializes the source over <paramref name="settings"/> for <paramref name="catalog"/> keys.</summary>
     public SettingsFeatureFlagSource(
@@ -29,6 +31,11 @@ public sealed class SettingsFeatureFlagSource : IFeatureFlagSource
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _clock = clock ?? TimeProvider.System;
+        // Boot-time capability sample: settings ff_* keys are an end-user override
+        // surface, honored only where CanOverrideFeatureFlags is true (dev/test).
+        // Hosts establish EnvironmentContext once at boot before constructing
+        // evaluators, so this snapshot cannot drift mid-process.
+        _overridesAllowed = EnvironmentContext.Capabilities.CanOverrideFeatureFlags;
     }
 
     /// <inheritdoc />
@@ -36,6 +43,18 @@ public sealed class SettingsFeatureFlagSource : IFeatureFlagSource
         FlagEvaluationContext context,
         CancellationToken cancellationToken = default)
     {
+        if (!_overridesAllowed)
+        {
+            // Staging/production: a client-side settings override is never honored —
+            // flags resolve from compiled defaults, deploy env vars, and host-level
+            // authority (the admin flag store) only.
+            var denied = new FlagSnapshot(
+                new Dictionary<FeatureFlagKey, PlainBool>(),
+                ETag: null,
+                UtcTimestamp.Now(_clock));
+            return ValueTask.FromResult(Result<FlagSnapshot>.Ok(denied));
+        }
+
         var flags = new Dictionary<FeatureFlagKey, PlainBool>();
         foreach (var key in _catalog.Definitions.Keys)
         {

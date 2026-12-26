@@ -1,3 +1,4 @@
+using MostaqlK.Core.Environment;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Runtime.Features.Flags;
@@ -59,16 +60,32 @@ internal static class TestFlags
         Def(TelegramSavedQueries, FlagType.Release, PlainBool.False, Key("ops.telegram.module.enabled"), "telegram"),
     ]));
 
-    /// <summary>Creates a <see cref="RuntimeFeatureFlagEvaluator"/> over <see cref="Catalog"/>.</summary>
+    /// <summary>
+    /// Creates a <see cref="RuntimeFeatureFlagEvaluator"/> over <see cref="Catalog"/>.
+    /// Constructs under <see cref="EnvironmentMode.Test"/> ambient so the settings
+    /// <c>ff_*</c> override source is permitted (production/staging hosts ignore it);
+    /// the previous ambient mode is restored immediately after construction.
+    /// </summary>
     public static RuntimeFeatureFlagEvaluator Create(
         FeatureSurface surface,
         ISettingsRepository? settings = null,
         IReadOnlyDictionary<FeatureFlagKey, PlainBool>? runtimeOverrides = null,
-        Func<NonEmptyString, PlainString?>? readEnv = null) =>
-        new(
-            surface,
-            Catalog,
-            settings: settings,
-            runtimeOverrides: runtimeOverrides,
-            readEnv: readEnv);
+        Func<NonEmptyString, PlainString?>? readEnv = null)
+    {
+        var previous = EnvironmentContext.Mode;
+        EnvironmentContext.Use(EnvironmentMode.Test);
+        try
+        {
+            return new RuntimeFeatureFlagEvaluator(
+                surface,
+                Catalog,
+                settings: settings,
+                runtimeOverrides: runtimeOverrides,
+                readEnv: readEnv);
+        }
+        finally
+        {
+            EnvironmentContext.Use(previous);
+        }
+    }
 }
