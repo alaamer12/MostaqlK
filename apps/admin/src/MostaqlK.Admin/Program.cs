@@ -225,6 +225,10 @@ public sealed class Program
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
         builder.Services.AddElharefaSource();
+        // Browser fallback seam: overrides the module's no-op default. The impl
+        // self-gates on ops.sources.elharefa_fallback.enabled (default off) and
+        // only ever runs after a primary API failure — never on the happy path.
+        builder.Services.AddSingleton<IElharefaBrowserFallback, PlaywrightElharefaBrowserFallback>();
 
         // Gate-0 frozen seams: platform descriptors, page/chart modules, and domain dashboard
         // readers. New pages, exclusive charts, or platform-aware features register by adding a

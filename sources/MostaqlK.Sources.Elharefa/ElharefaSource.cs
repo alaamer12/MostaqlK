@@ -12,11 +12,13 @@ namespace MostaqlK.Sources.Elharefa;
 /// <summary>
 /// Every Elharefa-specific fact the shared app is allowed to know. Elharefa is an
 /// Angular SPA whose public data lives behind a JSON API
-/// (<c>api.elharefa.com</c>) — live-probe verified (ADR-0022): listing via
-/// <c>jobs-sitemap.xml</c>, detail via <c>GET /jobs/find-by-permalink/{slug}</c>.
-/// The client profile endpoint is auth-gated (401), so owner display names are
-/// genuinely unavailable anonymously; enrichment marks such projects Failed
-/// honestly rather than inventing a name.
+/// (<c>api.elharefa.com</c>) — live-probe verified (ADR-0022) and re-confirmed
+/// 2026-12-27: paginated listing <c>GET /jobs?Index={i}&amp;Size={n}</c> returns
+/// complete job payloads per item, single-job detail via
+/// <c>GET /jobs/find-by-permalink/{slug}</c>. The client profile endpoint is
+/// auth-gated (401), so owner display names are genuinely unavailable
+/// anonymously; enrichment uses the same honest generic label the Upwork
+/// module uses rather than inventing a name.
 /// </summary>
 public sealed class ElharefaSource : ISourceDescriptor
 {
@@ -32,8 +34,29 @@ public sealed class ElharefaSource : ISourceDescriptor
     private const string Host = "www.elharefa.com";
     private const string SiteRoot = "https://" + Host;
     internal const string ApiRoot = "https://api.elharefa.com";
-    internal const string JobsSitemapPath = "/jobs-sitemap.xml";
+    internal const string JobsApiPath = "/jobs";
     internal const string FindByPermalinkTemplate = "/jobs/find-by-permalink/{0}";
+
+    private string? _apiBase;
+
+    /// <summary>
+    /// Effective JSON-API base: the canonical <see cref="ApiRoot"/> unless the
+    /// operator overrides it via <c>MOSTAQLK_ELHAREFA_API_BASE_URL</c> (Environment
+    /// SSOT — emulator/proxy seam). Invalid overrides fall back to the canonical
+    /// root rather than producing a broken fetch target.
+    /// </summary>
+    public string ApiBase => _apiBase ??= ResolveApiBase();
+
+    private static string ResolveApiBase()
+    {
+        var raw = ProcessEnvironment.GetOrDefault(
+            EnvironmentVariableNames.SharedElharefaApiBaseUrl, ApiRoot);
+        return Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri)
+            && (string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
+                || string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal))
+            ? raw.Trim().TrimEnd('/')
+            : ApiRoot;
+    }
 
     public DomainName Domain { get; } = DomainName.From(PlainString.From(Host));
 
@@ -112,7 +135,10 @@ public sealed class ElharefaSource : ISourceDescriptor
             CapabilityAvailability.Unsupported,
             NonEmptyString.From(PlainString.From("Elharefa exposes no executor identity on public payloads."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.ColumnProjectType, CapabilityAvailability.Public),
-        CapabilityCatalog.ForSource(CapabilityCatalog.ColumnRenewalPeriod, CapabilityAvailability.Unsupported),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnRenewalPeriod,
+            CapabilityAvailability.Partial,
+            NonEmptyString.From(PlainString.From("Populated for monthly engagements (jobType=3) only; one-time projects carry no renewal period."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerHireRate, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerCountry, CapabilityAvailability.Public),
     ]);
@@ -188,10 +214,21 @@ public sealed class ElharefaSource : ISourceDescriptor
     public CanonicalProjectUrlPattern CanonicalProjectUrlPattern { get; } =
         CanonicalProjectUrlPattern.From(PlainString.From(@"^/(ar|en)/jobs/o/(?<slug>[^/?#]+?)/?$"));
 
-    /// <summary>Sitemap listing URL — the only listing surface the SPA exposes publicly.</summary>
+    /// <summary>
+    /// Paginated jobs-listing API URL — every item carries the complete job
+    /// payload, so discovery needs no per-job detail calls. <paramref name="index"/>
+    /// is the zero-based page offset and <paramref name="size"/> the page size.
+    /// </summary>
+    public string BuildApiListUrl(int index, int size) =>
+        $"{ApiBase}{JobsApiPath}?Index={index}&Size={size}";
+
+    /// <summary>
+    /// Public site listing URL kept for callers that need the human-facing jobs
+    /// index (the SPA shell itself carries no data — never parse its HTML).
+    /// </summary>
     public HttpUrl BuildListingUrl(QueryString? queryParams)
     {
-        var url = SiteRoot + JobsSitemapPath;
+        var url = SiteRoot + "/en/jobs";
         if (queryParams is { } qp && !qp.Primitive.IsNullOrWhiteSpace)
         {
             var normalized = qp.Primitive.Value.Trim();
@@ -217,12 +254,18 @@ public sealed class ElharefaSource : ISourceDescriptor
     public static ProjectUrl BuildProjectUrlFromSlug(string slug) =>
         ProjectUrl.From(PlainString.From($"{SiteRoot}/ar/jobs/o/{slug}"));
 
-    /// <summary>API detail URL for a job slug — what enrichment actually fetches.</summary>
-    public static string BuildApiDetailUrl(string slug) =>
-        ApiRoot + string.Format(FindByPermalinkTemplate, slug);
+    /// <summary>
+    /// API detail URL for a permalink segment — always URI-escaped because
+    /// permaLinks routinely contain spaces and Arabic text.
+    /// </summary>
+    public string BuildApiDetailUrl(string slug) =>
+        ApiBase + string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            FindByPermalinkTemplate,
+            Uri.EscapeDataString(slug));
 
     /// <summary>API detail URL derived from the stored canonical project URL's slug.</summary>
-    public static string? TryApiDetailUrlFromProjectUrl(PlainString projectUrl)
+    public string? TryApiDetailUrlFromProjectUrl(PlainString projectUrl)
     {
         var rawPath = projectUrl.Value;
         var cut = rawPath.IndexOfAny(['?', '#']);

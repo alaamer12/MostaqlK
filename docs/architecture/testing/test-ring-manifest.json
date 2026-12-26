@@ -102,6 +102,7 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/TransportPluginContractTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/TransportStateStoreTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/TransportTestStubs.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.Engine.Tests/ElharefaSourceTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/TypingBrandsTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/TypingPrimitivesTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/TestFlags.cs": "SUPPORT",

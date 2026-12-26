@@ -44,6 +44,20 @@ public sealed class ElharefaJob
     [JsonPropertyName("attachments")] public List<ElharefaAttachment>? Attachments { get; set; }
 }
 
+/// <summary>
+/// Envelope of the paginated jobs listing (<c>GET /jobs?Index={i}&amp;Size={n}</c>).
+/// Every <see cref="Items"/> entry is a complete job payload — the same shape
+/// <c>find-by-permalink</c> returns — so bulk discovery needs no per-job calls.
+/// </summary>
+public sealed class ElharefaJobListResponse
+{
+    [JsonPropertyName("items")] public List<ElharefaJob>? Items { get; set; }
+    [JsonPropertyName("index")] public int? Index { get; set; }
+    [JsonPropertyName("size")] public int? Size { get; set; }
+    [JsonPropertyName("totalItems")] public int? TotalItems { get; set; }
+    [JsonPropertyName("totalPages")] public int? TotalPages { get; set; }
+}
+
 public sealed class ElharefaJobSkill
 {
     [JsonPropertyName("id")] public string? Id { get; set; }
@@ -70,6 +84,19 @@ public static class ElharefaJson
         try
         {
             return JsonSerializer.Deserialize<ElharefaJob>(json, Options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Parses a paginated <c>/jobs</c> envelope; returns null on malformed JSON.</summary>
+    public static ElharefaJobListResponse? ParseJobList(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<ElharefaJobListResponse>(json, Options);
         }
         catch (JsonException)
         {
@@ -122,27 +149,100 @@ public static class ElharefaJson
         return slugs;
     }
 
-    /// <summary>Budget display text from the API's from/to pair, e.g. "8,000 - 12,000".</summary>
+    /// <summary>
+    /// Verified enum maps recovered from the site's own Angular bundle
+    /// (<c>main.*.js</c>, captured 2026-12-27) — the client maps these exact
+    /// integer codes to the i18n labels in <c>assets/en-US.json</c>. Unknown
+    /// codes return null so callers keep the raw code as an attribute instead
+    /// of guessing semantics.
+    /// </summary>
+    public static class Codes
+    {
+        /// <summary><c>duration</c> — how long the freelancer is engaged.</summary>
+        public static string? DurationLabel(int? code) => code switch
+        {
+            1 => "Immediately",
+            2 => "Less than 1 month",
+            3 => "1 - 3 months",
+            4 => "3 - 6 months",
+            5 => "More than 6 months",
+            _ => null,
+        };
+
+        /// <summary><c>experience</c> — required freelancer seniority.</summary>
+        public static string? ExperienceLabel(int? code) => code switch
+        {
+            1 => "Entry Level",
+            2 => "Expert Level",
+            3 => "Professional Level",
+            _ => null,
+        };
+
+        /// <summary><c>commitment</c> — engagement arrangement.</summary>
+        public static string? CommitmentLabel(int? code) => code switch
+        {
+            1 => "Freelance",
+            2 => "Part Time - Work From Home",
+            3 => "Full Time - Work From Home",
+            _ => null,
+        };
+
+        /// <summary><c>jobType</c> — one-time project vs monthly engagement.</summary>
+        public static string? JobTypeLabel(int? code) => code switch
+        {
+            1 => "Not Sure",
+            2 => "One-Time Project",
+            3 => "Monthly Project",
+            _ => null,
+        };
+
+        /// <summary><c>currency</c> — ISO-style label for the numeric code.</summary>
+        public static string? CurrencyLabel(int? code) => code switch
+        {
+            1 => "EGP",
+            2 => "USD",
+            3 => "SAR",
+            4 => "AED",
+            _ => null,
+        };
+    }
+
+    /// <summary>Budget display text from the API's from/to pair plus currency, e.g. "8,000 - 12,000 EGP".
+    /// An all-zero pair is the API's "no budget set" sentinel and yields null so the
+    /// enrichment contract treats it as honest absence rather than a fake "0 - 0".</summary>
     public static string? BudgetText(ElharefaJob job)
     {
-        if (job.BudgetFrom is null && job.BudgetTo is null)
+        if ((job.BudgetFrom is null || job.BudgetFrom == 0)
+            && (job.BudgetTo is null || job.BudgetTo == 0))
         {
             return null;
         }
 
         var from = job.BudgetFrom?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "0";
         var to = job.BudgetTo?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        return to is null ? from : $"{from} - {to}";
+        var range = to is null ? from : $"{from} - {to}";
+        return Codes.CurrencyLabel(job.Currency) is { } currency ? $"{range} {currency}" : range;
     }
 
     /// <summary>
-    /// Status code → display text. Only the open-job code observed live
-    /// (<c>status: 2</c>) is mapped; every other code returns null so the
-    /// enrichment contract fails honestly instead of guessing semantics.
+    /// Job-status code → Arabic display text, verified against the site's own
+    /// <c>assets/ar-EG.json</c> <c>job_state</c> section and the Angular bundle's
+    /// status enum (<c>0=Pending … 4=Deactivated, 5=Won→"success", 6=Lost,
+    /// 7=NotCompleted, 8/9=Old*</c>). Unknown codes return null so enrichment
+    /// fails honestly instead of guessing semantics.
     /// </summary>
     public static string? StatusText(int? status) => status switch
     {
-        2 => "مفتوحة",
+        0 => "قيد الانتظار",
+        1 => "مرفوض",
+        2 => "مقبول",
+        3 => "نشط",
+        4 => "معطل",
+        5 => "نجاح",
+        6 => "لم يبدأ",
+        7 => "غير مكتمل",
+        8 => "غير محددة الحالة",
+        9 => "غير محددة الحالة",
         _ => null,
     };
 
@@ -173,6 +273,21 @@ public static class ElharefaJson
             }
         }
 
+        void AddText(string key, AttributeSectionKind section, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return;
+            }
+
+            var attribute = ScrapedAttributeValueFactory.Text(
+                key, section, value, value, ordinal: ordinal++);
+            if (attribute is not null)
+            {
+                attributes.Add(attribute);
+            }
+        }
+
         Add("job_type", AttributeSectionKind.Detail, AttributeValueKind.Count, job.JobType, "code");
         Add("category", AttributeSectionKind.Requirements, AttributeValueKind.Count, job.Category, "code");
         Add("experience", AttributeSectionKind.Requirements, AttributeValueKind.Count, job.Experience, "code");
@@ -180,6 +295,11 @@ public static class ElharefaJson
         Add("duration", AttributeSectionKind.Detail, AttributeValueKind.Count, job.Duration, "code");
         Add("status", AttributeSectionKind.Detail, AttributeValueKind.Count, job.Status, "code");
         Add("currency", AttributeSectionKind.Budget, AttributeValueKind.Count, job.Currency, "code");
+        AddText("job_type_label", AttributeSectionKind.Detail, Codes.JobTypeLabel(job.JobType));
+        AddText("experience_label", AttributeSectionKind.Requirements, Codes.ExperienceLabel(job.Experience));
+        AddText("commitment_label", AttributeSectionKind.Detail, Codes.CommitmentLabel(job.Commitment));
+        AddText("duration_label", AttributeSectionKind.Detail, Codes.DurationLabel(job.Duration));
+        AddText("currency_label", AttributeSectionKind.Budget, Codes.CurrencyLabel(job.Currency));
         Add("budget_from", AttributeSectionKind.Budget, AttributeValueKind.Money, job.BudgetFrom);
         Add("budget_to", AttributeSectionKind.Budget, AttributeValueKind.Money, job.BudgetTo);
         Add("commission", AttributeSectionKind.Budget, AttributeValueKind.Decimal, job.Commission, "%");

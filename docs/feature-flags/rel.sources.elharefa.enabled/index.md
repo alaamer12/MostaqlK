@@ -33,9 +33,14 @@ The release/rollout flag for the fourth monitored source, Elharefa
 [`ADR-0022`](../../decisions/adr/core/ADR-0022-lossless-full-parse-3nf-and-live-probes.md)
 and `sources-upwork-elharefa-plan.md`. Unlike the HTML sources, Elharefa is an
 Angular SPA whose data lives behind a **public JSON API**
-(`api.elharefa.com`): the production module is a JSON-API fetcher inside
-`sources/MostaqlK.Sources.Elharefa/`, still riding `SourceTransportPipeline`
-at `TransportTier.Requests`. Boundaries: it does not gate the sources module
+(`api.elharefa.com`): discovery pages `GET /jobs?Index={i}&Size={n}` (each item
+carries the full job payload — no per-job listing calls) and enrichment reads
+`GET /jobs/find-by-permalink/{slug}` with URI-escaped Arabic permalinks. The
+production module is a JSON-API fetcher inside
+`sources/MostaqlK.Sources.Elharefa/`, riding `SourceTransportPipeline` at
+`TransportTier.Requests`; on the admin host a Playwright browser fallback
+(`ops.sources.elharefa_fallback.enabled`, default off) retries the same API
+once after a primary failure. Boundaries: it does not gate the sources module
 itself (`ops.sources.module.enabled` is its parent ceiling) and it is not an
 ops kill switch — once rolled out it stays on until retired via SRC-102.
 

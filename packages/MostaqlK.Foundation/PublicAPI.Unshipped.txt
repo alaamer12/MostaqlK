@@ -807,6 +807,7 @@ const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDiagNet = "MOSTAQ
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eAllowFixture = "MOSTAQLK_E2E_ALLOW_FIXTURE" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eCaptureBaselines = "MOSTAQLK_E2E_CAPTURE_BASELINES" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eFixturePath = "MOSTAQLK_E2E_FIXTURE_PATH" -> string!
+const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedElharefaApiBaseUrl = "MOSTAQLK_ELHAREFA_API_BASE_URL" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedLive = "MOSTAQLK_LIVE" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedLiveIngestion = "MOSTAQLK_LIVE_INGESTION" -> string!
 const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedMemoryLimitBytes = "MOSTAQLK_MEMORY_LIMIT_BYTES" -> string!

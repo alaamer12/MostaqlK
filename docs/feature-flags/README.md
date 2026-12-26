@@ -32,6 +32,7 @@ one release cycle after every host ships canonical-key builds.
 | ops.mobile.background_polling.enabled | Mobile background polling kill switch | ops | soft-gate | on | — | mobile | mobile | 2027-06-24 | — | [dossier](ops.mobile.background_polling.enabled/index.md) |
 | ops.personalization.module.enabled | Profile & personalization module kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.personalization.module.enabled/index.md) |
 | ops.platform_api.v1.enabled | Platform API v1 group kill switch | ops | soft-gate | on | — | admin,telegram,web | admin | 2027-06-24 | — | [dossier](ops.platform_api.v1.enabled/index.md) |
+| ops.sources.elharefa_fallback.enabled | Elharefa Playwright browser fallback | ops | soft-gate | off | rel.sources.elharefa.enabled | admin | admin | 2027-06-01 | — | [dossier](ops.sources.elharefa_fallback.enabled/index.md) |
 | ops.sources.module.enabled | Monitored-sources module master kill switch | ops | soft-gate | on | — | desktop,mobile,admin,telegram,web | platform | 2027-06-24 | — | [dossier](ops.sources.module.enabled/index.md) |
 | ops.telegram.delivery.enabled | Bot delivery worker kill switch | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-24 | — | — |
 | ops.telegram.module.enabled | Telegram bot module master kill switch | ops | soft-gate | on | — | telegram | telegram | 2027-06-24 | — | — |

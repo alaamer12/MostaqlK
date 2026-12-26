@@ -474,6 +474,16 @@ public static class EnvironmentRegistry
             RequiredIn: Array.Empty<EnvironmentMode>(),
             Secret: true),
         new(
+            EnvironmentVariableNames.SharedElharefaApiBaseUrl,
+            EnvironmentExposure.ServerConfig,
+            EnvironmentLoadingPhase.RuntimeServer,
+            "sources/MostaqlK.Sources.Elharefa",
+            "Optional Elharefa JSON-API base-URL override (emulator/proxy). Unset uses https://api.elharefa.com; must be an absolute http(s) URL.",
+            "absolute http(s) URL",
+            RequiredIn: Array.Empty<EnvironmentMode>(),
+            Secret: false,
+            Default: "https://api.elharefa.com"),
+        new(
             EnvironmentVariableNames.SharedTraceFeed,
             EnvironmentExposure.ServerConfig,
             EnvironmentLoadingPhase.RuntimeServer,

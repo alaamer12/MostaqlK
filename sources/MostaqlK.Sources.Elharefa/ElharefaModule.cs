@@ -18,6 +18,9 @@ public sealed class ElharefaModule : ISourceModule
     public void Register(IServiceCollection services)
     {
         services.AddSingleton<ElharefaFetcher>();
+        // Browser fallback defaults to the no-op; browser-capable hosts (admin)
+        // override this registration AFTER AddElharefaSource when their flag allows.
+        services.AddSingleton<IElharefaBrowserFallback>(NullElharefaBrowserFallback.Instance);
         services.AddSingleton<ISourceDiscovery, ElharefaDiscovery>();
         services.AddSingleton<ISourceEnrichment, ElharefaEnrichment>();
     }

@@ -24,7 +24,9 @@ internal static partial class TransportVendorImportWallGate
         ("Texnomic.Curl", [], []),
         ("TlsClient", [], []),
         ("Microsoft.Playwright",
-        [],
+        [
+            "apps/admin/src/MostaqlK.Admin/Infrastructure/PlaywrightElharefaBrowserFallback.cs",
+        ],
         [
             "apps/admin/tests/MostaqlK.E2E/",
             "apps/desktop/tools/MockupBaselines/",

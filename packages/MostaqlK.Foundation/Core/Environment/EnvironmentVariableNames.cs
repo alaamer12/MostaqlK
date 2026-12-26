@@ -64,6 +64,7 @@ public static class EnvironmentVariableNames
     public const string SharedTestDataRoot = "MOSTAQLK_TEST_DATA_ROOT";
     public const string SharedDbLatency = "MOSTAQLK_DB_LATENCY";
     public const string SharedCookieInline = "MOSTAQLK_COOKIE_";
+    public const string SharedElharefaApiBaseUrl = "MOSTAQLK_ELHAREFA_API_BASE_URL";
 
     /// <summary>Suffix marking the cookie-file variant of a <see cref="SharedCookieInline"/> name.</summary>
     public const string SharedCookieFileSuffix = "_FILE";

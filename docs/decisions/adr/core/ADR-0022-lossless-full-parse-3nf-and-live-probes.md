@@ -37,6 +37,13 @@ live, and how do the two sources differ architecturally?
   `jobs-sitemap.xml`, detail via `GET /jobs/find-by-permalink/{slug}`.
   `/jobrequests*` and `/clients/{id}` are auth-gated (401). Production
   consequence: Elharefa needs a **JSON-API fetcher**, not an HTML parser.
+  *Amended 2026-12-27:* the sitemap turned out unnecessary — paginated
+  `GET api.elharefa.com/jobs?Index={i}&Size={n}` returns complete job payloads
+  per item, so discovery makes zero per-job calls; `find-by-permalink` remains
+  the detail path with `Uri.EscapeDataString` for Arabic permalinks. A
+  Playwright browser fallback (`IElharefaBrowserFallback` seam, admin host,
+  flag `ops.sources.elharefa_fallback.enabled` default off) retries the same
+  API once after a primary-path failure.
 - **upwork.com** — Tier 2 `Cffi` required; listing works, detail 403s on a fresh
   client but 200s when the WAF session is reused — exactly what
   `SourceTransportPipeline` + `LoxifiCffiHttpEngine` already provide.

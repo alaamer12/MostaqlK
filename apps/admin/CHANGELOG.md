@@ -38,9 +38,21 @@ and this project adheres to
   payload-less pages. `UpworkFetcher` migrated onto `SourceTransportPipeline`
   (Auto→Cffi on DataDome).
 - Elharefa source module (`sources/MostaqlK.Sources.Elharefa`): public JSON-API
-  source — `jobs-sitemap.xml` listing + `find-by-permalink` detail, 10-hex id
-  encoding, lossless attribute emission, icon/banner assets; mounted on
-  desktop/mobile/admin behind `rel.sources.elharefa.enabled`.
+  source — paginated `GET /jobs?Index&Size` discovery (full payloads per item,
+  zero per-job listing calls) + URI-escaped `find-by-permalink` detail,
+  verified enum code→label maps (status/experience/commitment/duration/
+  jobType/currency from the site's own i18n + Angular bundle), `deadline−created`
+  delivery days, generic "Elharefa client" owner label (client profiles are
+  auth-gated), 10-hex id encoding, lossless attribute emission, icon/banner
+  assets; mounted on desktop/mobile/admin behind
+  `rel.sources.elharefa.enabled`.
+- Elharefa Playwright browser fallback (admin host):
+  `IElharefaBrowserFallback` seam in the source module (no-op default) +
+  `PlaywrightElharefaBrowserFallback` — the repo's second declared
+  `Microsoft.Playwright` production seam — retries the same JSON API URL once
+  through headless Chromium only after a primary-path failure, gated by
+  `ops.sources.elharefa_fallback.enabled` (default off). API base overridable
+  via `MOSTAQLK_ELHAREFA_API_BASE_URL` (Environment SSOT).
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): `Requests`/`Cffi`/
   `Custom`/`Auto` tiers resolved per source through `ISourceDescriptor.Transport`,
