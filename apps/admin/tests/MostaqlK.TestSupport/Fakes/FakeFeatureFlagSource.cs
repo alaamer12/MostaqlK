@@ -58,6 +58,7 @@ public sealed class FakeFeatureFlagSource : IFeatureFlagSource
     public void FailSnapshots() => _failSnapshots = true;
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "test double scripts an authority-offline error; callers under test own the failure path")]
     public ValueTask<Result<FlagSnapshot>> GetSnapshotAsync(
         FlagEvaluationContext context,
         CancellationToken cancellationToken = default)

@@ -110,6 +110,7 @@ public sealed class LocalFlagSnapshotCacheTests : IDisposable
         Assert.False(result.IsOk.Value);
     }
 
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "best-effort temp directory cleanup in test teardown")]
     public void Dispose()
     {
         try
@@ -130,6 +131,7 @@ public sealed class LocalFlagSnapshotCacheTests : IDisposable
         public FlagSnapshot? Snapshot { get; set; }
         public bool Fail { get; set; }
 
+        [ErrorOutcome(ErrorOutcome.Handled, Label = "test double scripts an authority-offline error; the cache under test owns the failure path")]
         public ValueTask<Result<FlagSnapshot>> GetSnapshotAsync(
             FlagEvaluationContext context,
             CancellationToken cancellationToken = default)
