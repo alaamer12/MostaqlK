@@ -13,7 +13,7 @@ governance. Architecture and migration rationale:
 | -------- | ----- |
 | [`README.md`](README.md) | **Canonical flag registry** — the 11-column `ff-registry` table inside `<!-- ff-registry:start/end -->` markers, plus the legacy-alias migration note and the data-safety rule |
 | [`ff.config.json`](ff.config.json) | Tier configuration consumed by `ff_check.py` / `ff_audit.py` (`scale`, enforced naming, required metadata, `code_roots`) |
-| `<flag-key>/index.md` | **Flag Dossier** per hard-off or multi-platform flag (full 17-field form); authored as each flag's platform matrix lands |
+| `<flag-key>/index.md` | **Flag Dossier** — this repo requires one per catalog flag (full 17-field form), enforced by `FeatureFlagGate` G7 in ParserTests; `ff.config.json`'s `dossier_required_for` (`hard-off`, `multi-platform`) is only the `ff_check.py` tool minimum |
 
 ## Evaluation model (summary)
 
@@ -29,8 +29,10 @@ request/poll-tick/VM-activation and captured as a snapshot:
    remote snapshot cache, per host)
 5. `FlagTargetingRule[]` (surface × channel × environment × source ×
    app-version × capabilities × rollout permille)
-6. Compiled `SafeDefault` (`true` for `ops`, `false` for `release` /
-   `experiment` / `permission`)
+6. Compiled `SafeDefault` — chosen per flag, not per type alone: `true` for
+   `ops` and for `release` flags that already shipped (`rel.sources.mostaql`,
+   `rel.sources.nafezly` default ON so an absent override never darks a live
+   source); `false` for unreleased `release`/`experiment`/`permission` flags
 
 Surfaces never call the evaluator directly: each host exposes a domain facade
 (`ISourcesFeatureFacade`, `IPersonalizationFeatureFacade`,
@@ -72,6 +74,6 @@ migration).
 
 ## Data Safety Rule
 
-**Data is never what you turn off.** Toggling a flag off disables feature
-behavior/surfaces only — never drop database tables, columns, or persisted
-user data. Schema changes remain separate expand/contract migrations.
+**Data is never what you turn off** — the canonical statement lives in
+[`README.md`](README.md) next to the registry; it binds every flag and every
+host.

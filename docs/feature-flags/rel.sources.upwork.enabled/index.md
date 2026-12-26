@@ -115,7 +115,7 @@ maps onto `FlagTargetingRule` axes (`Surface`, `Channel`, `SourceId`,
   "surface": "maui_desktop", "channel": "canary", "sourceId": "upwork",
   "rolloutPermille": 10000 }
 // DenyAllRemaining(): no catch-all rule + safeDefault=false ⇒ every
-// non-matching context evaluates OFF (fail-closed, FC-001 baseline).
+// non-matching context evaluates OFF (fail-closed baseline declaration).
 ```
 
 Evaluation order (`RuntimeFeatureFlagEvaluator.Evaluate`): ancestor ceiling

@@ -25,6 +25,7 @@ each canonical key dual-reads its legacy `lite` key
 one release cycle after every host ships canonical-key builds.
 
 <!-- ff-registry:start -->
+<!-- Generated table — do not hand-edit rows; regenerate via `ff_check.py --write-registry`. -->
 | Key | Title | Type | Mode | Status | Parent | Platforms | Owner | Review by | Cleanup ticket | Dossier |
 |---|---|---|---|---|---|---|---|---|---|---|
 | ops.analytics.bid_history.enabled | Bid history & competitor analysis kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.analytics.bid_history.enabled/index.md) |
