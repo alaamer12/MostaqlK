@@ -73,13 +73,13 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
                 Source = ElharefaSource.Instance.Id,
                 ProjectId = siteId,
                 Title = ProjectTitle.From(PlainString.From((job.Title ?? slug).Trim())),
-                Url = ElharefaSource.Instance.BuildProjectUrlFromSlug(slug),
+                Url = ElharefaSource.BuildProjectUrlFromSlug(slug),
                 ClientName = PlainString.Empty, // client profiles are auth-gated (401) — honest absence
                 PublishTimeText = job.Created is { } created ? PlainString.From(created) : PlainString.Empty,
                 ProposalCount = job.TotalProposals is { } proposals
                     ? ProposalCount.From(PlainInt.From(proposals))
                     : default,
-                ProposalCountText = PlainString.From(job.TotalProposals?.ToString() ?? string.Empty),
+                ProposalCountText = PlainString.From(job.TotalProposals?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty),
                 Budget = budgetText,
                 SkillsText = skillsText,
                 Description = PlainString.From(job.Details ?? string.Empty),
@@ -199,7 +199,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             Source = ElharefaSource.Instance.Id,
             ProjectId = siteId,
             Title = ProjectTitle.From(PlainString.From((job.Title ?? slug).Trim())),
-            Url = ElharefaSource.Instance.BuildProjectUrlFromSlug(slug),
+            Url = ElharefaSource.BuildProjectUrlFromSlug(slug),
             Description = PlainString.From(job.Details ?? string.Empty),
             Budget = budgetText,
             ProjectStatus = statusText is { } st ? ProjectStatusText.From(PlainString.From(st)) : null,
@@ -207,7 +207,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             ProposalCount = job.TotalProposals is { } proposals
                 ? ProposalCount.From(PlainInt.From(proposals))
                 : default,
-            ProposalCountText = PlainString.From(job.TotalProposals?.ToString() ?? string.Empty),
+            ProposalCountText = PlainString.From(job.TotalProposals?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty),
             Skills = skills,
             Owner = owner,
             Attachments = attachments,

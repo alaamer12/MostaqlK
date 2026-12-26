@@ -74,6 +74,9 @@
 | 15 | [`performers`](#15-performers)                                              | v8               |
 | 16 | [`project_bidders`](#16-project_bidders-rebuilt-in-v14)                     | v8 (rebuilt v14) |
 | 17 | [`user_bids`](#17-user_bids)                                                | v8 (rebuilt v14) |
+| 18 | [`source_attribute_definitions`](#18-source_attribute_definitions-new-in-v15) | v15              |
+| 19 | [`project_attributes`](#19-project_attributes-new-in-v15)                  | v15              |
+| 20 | [`owner_attributes`](#20-owner_attributes-new-in-v15)                      | v15              |
 
 ---
 
@@ -470,3 +473,51 @@ CREATE TABLE user_bids (
 | `performers`                  | ✅  | ✅  | ✅  | Sole owner of performer `display_name`                                           |
 | `project_bidders`             | ✅  | ✅  | ✅  | `display_name` removed → `performers`                                            |
 | `user_bids`                   | ✅  | ✅  | ✅  | `project_title`/`category` removed → `projects`                                  |
+
+## 18. `source_attribute_definitions` *(new in v15)*
+
+Per-(source, key) catalog of source-declared attribute facts (ADR-0022). Rows
+self-heal: writers upsert with `INSERT OR IGNORE` alongside value rows, so the
+catalog is defined by what parsers actually emit. `ON DELETE RESTRICT` semantics
+— definitions are never removed by entity deletion.
+
+```sql
+CREATE TABLE source_attribute_definitions (
+    source_id     TEXT NOT NULL,
+    attribute_key TEXT NOT NULL,
+    section       TEXT NOT NULL,   -- listing|budget|client|requirements|meta|detail|other
+    label         TEXT,
+    value_kind    TEXT NOT NULL,   -- text|money|count|decimal|date|boolean|reference
+    unit          TEXT,
+    PRIMARY KEY (source_id, attribute_key)
+);
+```
+
+## 19. `project_attributes` *(new in v15)*
+
+Lossless scraped facts for a project that have no canonical column — meta-row
+extras, badges, screening items. `raw_value` preserves the verbatim display;
+`normalized_value` is the comparison form; `ordinal` keeps display order for
+repeated keys. Replaced (delete+insert) inside the same transaction as the
+canonical project upsert; cascades with the project.
+
+```sql
+CREATE TABLE project_attributes (
+    project_id       INTEGER NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+    attribute_key    TEXT NOT NULL,
+    section          TEXT NOT NULL,
+    ordinal          INTEGER NOT NULL DEFAULT 0,
+    raw_value        TEXT,
+    normalized_value TEXT,
+    value_kind       TEXT NOT NULL,
+    unit             TEXT,
+    captured_at_utc  TEXT NOT NULL,
+    PRIMARY KEY (project_id, attribute_key, ordinal)
+);
+```
+
+## 20. `owner_attributes` *(new in v15)*
+
+Same shape as `project_attributes`, keyed by `owners(source_id, owner_id)` —
+client-side facts beyond the canonical stat columns (verification badges,
+extra counters). Written only when the owners row already exists.

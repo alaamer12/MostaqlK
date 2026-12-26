@@ -41,6 +41,7 @@ using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -223,6 +224,7 @@ public sealed class Program
             sp.GetRequiredService<SourceTransportPipeline>()));
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
+        builder.Services.AddElharefaSource();
 
         // Gate-0 frozen seams: platform descriptors, page/chart modules, and domain dashboard
         // readers. New pages, exclusive charts, or platform-aware features register by adding a

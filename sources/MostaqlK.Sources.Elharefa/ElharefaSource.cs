@@ -214,7 +214,7 @@ public sealed class ElharefaSource : ISourceDescriptor
         ProjectUrl.From(PlainString.From($"{SiteRoot}/ar/jobs/o/job-{PermalinkSuffixFromSiteProjectId(siteProjectId)}"));
 
     /// <summary>Canonical project address <inheritdoc cref="BuildProjectUrl"/>.</summary>
-    public ProjectUrl BuildProjectUrlFromSlug(string slug) =>
+    public static ProjectUrl BuildProjectUrlFromSlug(string slug) =>
         ProjectUrl.From(PlainString.From($"{SiteRoot}/ar/jobs/o/{slug}"));
 
     /// <summary>API detail URL for a job slug — what enrichment actually fetches.</summary>
@@ -224,7 +224,9 @@ public sealed class ElharefaSource : ISourceDescriptor
     /// <summary>API detail URL derived from the stored canonical project URL's slug.</summary>
     public static string? TryApiDetailUrlFromProjectUrl(PlainString projectUrl)
     {
-        var path = projectUrl.Value.Split('?', '#')[0].TrimEnd('/');
+        var rawPath = projectUrl.Value;
+        var cut = rawPath.IndexOfAny(['?', '#']);
+        var path = (cut < 0 ? rawPath : rawPath[..cut]).TrimEnd('/');
         var marker = "/jobs/o/";
         var index = path.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
         if (index < 0)

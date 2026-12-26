@@ -86,11 +86,25 @@ public static class ElharefaJson
     {
         var slugs = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
-                     sitemapXml, "<loc>\\s*([^<]+?)\\s*</loc>", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        var searchFrom = 0;
+        while (slugs.Count < maxCount)
         {
-            var url = match.Groups[1].Value.Trim();
-            var path = url.Split('?', '#')[0].TrimEnd('/');
+            var open = sitemapXml.IndexOf("<loc>", searchFrom, StringComparison.OrdinalIgnoreCase);
+            if (open < 0)
+            {
+                break;
+            }
+
+            var close = sitemapXml.IndexOf("</loc>", open + 5, StringComparison.OrdinalIgnoreCase);
+            if (close < 0)
+            {
+                break;
+            }
+
+            searchFrom = close + 6;
+            var url = sitemapXml[(open + 5)..close].Trim();
+            var cut = url.IndexOfAny(['?', '#']);
+            var path = (cut < 0 ? url : url[..cut]).TrimEnd('/');
             const string marker = "/jobs/o/";
             var index = path.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
             if (index < 0)
@@ -102,10 +116,6 @@ public static class ElharefaJson
             if (slug.Length > 0 && seen.Add(slug))
             {
                 slugs.Add(slug);
-                if (slugs.Count >= maxCount)
-                {
-                    break;
-                }
             }
         }
 

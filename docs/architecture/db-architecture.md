@@ -49,8 +49,8 @@ every host owns a completely independent local database:
 | **`apps/web`** (`Astro SSR`)                  | PocketBase `pb_data/data.db`                                           | Managed by PocketBase (`pb_migrations/` + `pb_hooks/`)                                                  | **None**                                            |
 
 - **Schema-Version File Isolation (`sv{N}`):** Client DB filenames include
-  `CoreSchemaModule.SchemaVersion` (`mostaqlk.sv{N}.db`; `sv14` since the core
-  v14 3NF normalization), ensuring an older `main` binary can never open or
+  `CoreSchemaModule.SchemaVersion` (`mostaqlk.sv{N}.db`; `sv15` since the core
+  v15 lossless-parse attribute store), ensuring an older `main` binary can never open or
   corrupt a newer `canary` database (`DatabaseIsolationGate`).
   `SchemaVersionedDatabasePath.Resolve` MOVES the previous `sv{N-1}` file to
   `sv{N}` before migrating — rollback is a manual rename back, not a preserved
@@ -113,6 +113,15 @@ every host owns a completely independent local database:
    state. Owned by `ITransportLadderStateStore`
    (`SqliteTransportLadderStateStore`); see
    [`plugin-architecture.md`](plugin-architecture.md).
+6. **Core v15 — lossless full-parse attributes (ADR-0022):**
+   `source_attribute_definitions(source_id, attribute_key, …)`,
+   `project_attributes(project_id → projects, attribute_key, section, ordinal,
+   raw_value, normalized_value, value_kind, unit, captured_at_utc)` and
+   `owner_attributes(source_id, owner_id → owners, …)` persist every scraped
+   fact without a canonical column — pure 3NF, zero JSON blobs. Writers
+   upsert definitions (`INSERT OR IGNORE`) and replace value rows inside the
+   same `DbWriteContext` transaction as the canonical upsert; entity deletes
+   cascade, definitions never do.
 
 ---
 

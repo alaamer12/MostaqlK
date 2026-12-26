@@ -7,7 +7,26 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev126`)
+## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev127`)
+
+### Added (dev127)
+
+- Lossless full-parse persistence (ADR-0022, core schema v15): new 3NF
+  attribute tables `source_attribute_definitions`, `project_attributes` and
+  `owner_attributes` persist every scraped fact without a canonical column —
+  no JSON blobs. Mostaql/Nafezly/Upwork detail parsers now emit attribute rows
+  from field provenance; `ProjectDetails`/`Owner` carry
+  `ScrapedAttributeValue` lists written atomically with the canonical upsert.
+- Elharefa source module (`sources/MostaqlK.Sources.Elharefa`): JSON-API
+  fetcher over `SourceTransportPipeline` (sitemap listing +
+  `find-by-permalink` detail — the site is an Angular SPA with no public HTML
+  data), mounted desktop-canary behind `rel.sources.elharefa.enabled`
+  (safe-default off).
+- Upwork fetcher migrated onto `SourceTransportPipeline` so
+  `TransportTier.Auto` escalates Requests→Cffi on DataDome signals (live
+  probes proved detail pages need WAF session reuse).
+
+### Added (dev126)
 
 ### Added (dev126)
 

@@ -15,7 +15,7 @@ the system — the files it points to do that.
 > `.NET 11 MAUI` clients, `apps/admin` Blazor admin, `apps/telegram` headless
 > Telegram bot, `apps/web` Astro + bun + PocketBase),
 > `capabilities/MostaqlK.Capabilities` (pure zero-I/O, zero-NuGet domain
-> capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly}` (isolated
+> capabilities), `sources/MostaqlK.Sources.{Mostaql,Nafezly,Upwork,Elharefa}` (isolated
 > per-site modules), `runtime/MostaqlK.Runtime` (stateful
 > persistence/HTTP/pipelines/`InProcessAuthorityBus`), and `packages/`
 > (`packages/MostaqlK.Types` `/typing` Primitives/Brands/Shapes +
@@ -229,7 +229,8 @@ before working a task class.**
 - **Solutions:** root `MostaqlK.slnx` spans `packages/` (`MostaqlK.Types`,
   `MostaqlK.Foundation`), `capabilities/` (`MostaqlK.Capabilities`), `runtime/`
   (`MostaqlK.Runtime`), `sources/` (`MostaqlK.Sources.Mostaql`,
-  `MostaqlK.Sources.Nafezly`), `apps/admin`, tests, and headless tools;
+  `MostaqlK.Sources.Nafezly`, `MostaqlK.Sources.Upwork`,
+  `MostaqlK.Sources.Elharefa`), `apps/admin`, tests, and headless tools;
   `apps/admin/MostaqlK.Web.slnx` covers the non-MAUI subset used in Linux
   container builds and CI formatting.
 - **New invariant?** Put the check in `apps/admin/tools/ParserTests`
@@ -387,7 +388,7 @@ question and the acyclic DAG:
 | --------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/`         | `apps/desktop`, `apps/mobile`, `apps/admin`, `apps/telegram`, `apps/web` (no .NET deps)    | `capabilities/`, `sources/`, `runtime/`, `packages/` | Cross-app imports (`desktop` <-> `mobile` <-> `admin` <-> `telegram`); authoring reusable cross-target domain scoring/classification solely inside one app |
 | `capabilities/` | `capabilities/MostaqlK.Capabilities`                                                       | `packages/` (`Types`, `Foundation`) only             | Zero I/O, zero NuGet deps (no SQLite, DuckDB, `HttpClient`, `HtmlAgilityPack`, Hangfire, MAUI, Blazor, OS APIs)                                            |
-| `sources/`      | `sources/MostaqlK.Sources.Mostaql`, `sources/MostaqlK.Sources.Nafezly`                     | `packages/`, `capabilities/`, `runtime/` (acyclic)   | Referencing sibling `MostaqlK.Sources.*` projects, UI/notification hosts, or analytics DBs                                                                 |
+| `sources/`      | `sources/MostaqlK.Sources.Mostaql`, `sources/MostaqlK.Sources.Nafezly`, `sources/MostaqlK.Sources.Upwork`, `sources/MostaqlK.Sources.Elharefa`                     | `packages/`, `capabilities/`, `runtime/` (acyclic)   | Referencing sibling `MostaqlK.Sources.*` projects, UI/notification hosts, or analytics DBs                                                                 |
 | `runtime/`      | `runtime/MostaqlK.Runtime`                                                                 | `packages/`, `capabilities/`                         | Referencing `sources/*` or `apps/*`; embedding UI frameworks or site-specific HTML literals                                                                |
 | `packages/`     | `packages/MostaqlK.Types`, `packages/MostaqlK.Foundation`, `packages/MostaqlK.Maui.Shared` | `Foundation` -> `Types`; `Maui.Shared` -> core tiers | `Types`/`Foundation` referencing `apps/`/`capabilities/`/`sources/`/`runtime/`; `Maui.Shared` referencing `apps/*`                                         |
 
