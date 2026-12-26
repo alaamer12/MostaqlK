@@ -38,6 +38,7 @@
     "apps/admin/tests/MostaqlK.Admin.Tests/SourceCadenceSchedulingTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Admin.Tests/SourcePortContractTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/StoreRestartTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/TransportsApiModuleTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/UiDisplayTests.cs": "R3",
     "apps/admin/tests/MostaqlK.E2E/AdminBrowserTests.cs": "R4",
     "apps/admin/tests/MostaqlK.E2E/DuckDbParquetReader.cs": "SUPPORT",
@@ -74,6 +75,8 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/MobileBackendWiringE2ETests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/MobileReactiveHarness.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.Engine.Tests/MobileReactivePropagationTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/MostaqlFetcherPipelineTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/NafezlyFetcherPipelineTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/NotificationPayloadFormatterTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/ParityGateEvaluatorTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/ParityMetricsObserverTests.cs": "R1",
@@ -88,6 +91,14 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/SourceRateCeilingTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/SourceReadinessRecoveryTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/SourceRedirectTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportAutoEscalationE2ETests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportCustomPluginProofTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportLadderDeciderTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportLadderPolicyTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportPipelineContractTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportPluginContractTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportStateStoreTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Engine.Tests/TransportTestStubs.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.Engine.Tests/TypingBrandsTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/TypingPrimitivesTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/WinnabilityEngineTests.cs": "R1",
@@ -149,6 +160,8 @@
     "apps/admin/tools/ParserTests/TelegramWireFormatGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TestDataLiteralGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TopologyBoundaryGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/TransportPluginGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/TransportVendorImportWallGate.cs": "GATES",
     "apps/admin/tools/ParserTests/TypingTiersGate.cs": "GATES",
     "apps/admin/tools/ParserTests/V4Completeness.cs": "GATES",
     "apps/admin/tools/ParserTests/V4ProfileParse.cs": "GATES",
@@ -214,12 +227,12 @@
         30
       ],
       "R2": [
-        9,
-        16
+        12,
+        22
       ],
       "R3": [
-        3,
-        6
+        7,
+        12
       ],
       "GATES": [
         1,
@@ -229,8 +242,8 @@
     "apps/admin/tests/MostaqlK.TestSupport": {},
     "apps/admin/tools/ParserTests": {
       "GATES": [
-        20,
-        40
+        30,
+        55
       ]
     },
     "apps/admin/tools/StressTest": {

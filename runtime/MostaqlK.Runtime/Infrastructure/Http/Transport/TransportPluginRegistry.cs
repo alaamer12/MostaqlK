@@ -18,14 +18,28 @@ public sealed class TransportPluginRegistry
 {
     private readonly ICffiHttpEngine _cffiEngine;
     private readonly IReadOnlyDictionary<TransportPluginKey, ISourceTransportContribution> _customContributions;
+    private readonly Func<ISourceDescriptor, HttpMessageHandler>? _requestsHandlerFactory;
     private readonly Dictionary<(SourceId, EffectiveTransportTier), ITransportPlugin> _requestsPlugins = new();
     private readonly Dictionary<(SourceId, EffectiveTransportTier), ITransportPlugin> _cffiPlugins = new();
 
     public TransportPluginRegistry(
         ICffiHttpEngine cffiEngine,
         IEnumerable<ISourceTransportContribution>? customContributions = null)
+        : this(cffiEngine, customContributions, null)
+    {
+    }
+
+    /// <summary>
+    /// Test seam (InternalsVisibleTo): <paramref name="requestsHandlerFactory"/> lets contract
+    /// tests script the Requests wire without loopback sockets. Production uses the public ctor.
+    /// </summary>
+    internal TransportPluginRegistry(
+        ICffiHttpEngine cffiEngine,
+        IEnumerable<ISourceTransportContribution>? customContributions,
+        Func<ISourceDescriptor, HttpMessageHandler>? requestsHandlerFactory)
     {
         _cffiEngine = cffiEngine ?? throw new ArgumentNullException(nameof(cffiEngine));
+        _requestsHandlerFactory = requestsHandlerFactory;
 
         var map = new Dictionary<TransportPluginKey, ISourceTransportContribution>();
         foreach (var contribution in customContributions ?? [])
@@ -70,7 +84,9 @@ public sealed class TransportPluginRegistry
         var key = (descriptor.Id, EffectiveTransportTier.Requests);
         if (!_requestsPlugins.TryGetValue(key, out var plugin))
         {
-            plugin = new RequestsTransportPlugin(descriptor);
+            plugin = _requestsHandlerFactory is { } factory
+                ? new RequestsTransportPlugin(descriptor, factory(descriptor))
+                : new RequestsTransportPlugin(descriptor);
             _requestsPlugins[key] = plugin;
         }
 

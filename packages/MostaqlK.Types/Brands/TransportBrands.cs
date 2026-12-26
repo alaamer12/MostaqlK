@@ -214,6 +214,16 @@ public static class TransportSignalKindExtensions
         }
     }
 
+    /// <summary>
+    /// Signals that terminate the ladder unconditionally — never retried, never escalated.
+    /// <see cref="TransportSignalKind.ClientError4xx"/> is excluded: it is terminal only when the
+    /// failure carried an HTTP status, a fact the kind alone cannot express.
+    /// </summary>
+    public static PlainBool IsTerminal(this TransportSignalKind kind) => PlainBool.From(kind is
+        TransportSignalKind.Missing
+        or TransportSignalKind.SecurityViolation
+        or TransportSignalKind.WafTokenRequired);
+
     /// <summary>Parses <paramref name="raw"/> or returns <paramref name="fallback"/>.</summary>
     public static TransportSignalKind ParseOrDefault(PlainString raw, TransportSignalKind fallback = TransportSignalKind.Clean) =>
         TryParse(raw, out TransportSignalKind parsed) ? parsed : fallback;

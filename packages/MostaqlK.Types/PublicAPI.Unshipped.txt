@@ -1742,6 +1742,7 @@ static MostaqlK.Types.Brands.TransportPluginKey.From(MostaqlK.Types.Primitives.P
 static MostaqlK.Types.Brands.TransportPluginKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.TransportPluginKey key) -> bool
 static MostaqlK.Types.Brands.TransportPluginKey.operator !=(MostaqlK.Types.Brands.TransportPluginKey left, MostaqlK.Types.Brands.TransportPluginKey right) -> bool
 static MostaqlK.Types.Brands.TransportPluginKey.operator ==(MostaqlK.Types.Brands.TransportPluginKey left, MostaqlK.Types.Brands.TransportPluginKey right) -> bool
+static MostaqlK.Types.Brands.TransportSignalKindExtensions.IsTerminal(this MostaqlK.Types.Brands.TransportSignalKind kind) -> MostaqlK.Types.Primitives.PlainBool
 static MostaqlK.Types.Brands.TransportSignalKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.TransportSignalKind fallback = MostaqlK.Types.Brands.TransportSignalKind.Clean) -> MostaqlK.Types.Brands.TransportSignalKind
 static MostaqlK.Types.Brands.TransportSignalKindExtensions.ToWire(this MostaqlK.Types.Brands.TransportSignalKind kind) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.TransportSignalKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.TransportSignalKind kind) -> bool

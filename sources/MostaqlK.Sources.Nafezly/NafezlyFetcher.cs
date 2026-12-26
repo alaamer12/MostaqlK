@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Net;
 using MostaqlK.Core;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Services.Diagnostics;
@@ -172,8 +173,7 @@ public sealed class NafezlyFetcher : IDisposable
             return true;
         }
 
-        if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date))
+        if (CanonicalTimestamp.TryParseUtc(raw, out var date))
         {
             var remaining = date - DateTimeOffset.UtcNow;
             if (remaining <= TimeSpan.Zero)

@@ -75,6 +75,11 @@ public static class HttpFailurePolicy
             return new TransportFailureAssessment(TransportSignalKind.WafTokenRequired, PlainBool.False);
         }
 
+        if (string.Equals(code, HttpErrors.NotFoundCode.Value, StringComparison.Ordinal))
+        {
+            return new TransportFailureAssessment(TransportSignalKind.Missing, PlainBool.False);
+        }
+
         HttpStatusCode? status = error.HttpStatusCode is { } statusCode
             ? (HttpStatusCode)statusCode.Primitive.Value
             : FindStatus(error.Cause);

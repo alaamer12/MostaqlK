@@ -105,7 +105,8 @@ public static class TransportLadderDecider
     /// <summary>
     /// Evaluates the ordered rule table against <paramref name="facts"/> and returns the first
     /// matching <see cref="LadderDecision"/>. Total by construction: the terminal rung matches
-    /// unconditionally, so this never throws and never returns null.
+    /// unconditionally. If a mutation ever removes that rung, this throws loudly instead of
+    /// silently fabricating an <c>Exhausted</c> decision.
     /// </summary>
     public static LadderDecision Decide(TransportLadderFacts facts)
     {
@@ -119,10 +120,7 @@ public static class TransportLadderDecider
             }
         }
 
-        // Unreachable — the terminal rung is unconditional — but the compiler cannot prove it.
-        return new LadderDecision(
-            LadderRuleId.From(PlainString.From("terminal.exhausted")),
-            LadderVerdictKind.Deny,
-            LadderActionKind.Exhausted);
+        throw new InvalidOperationException(
+            "TransportLadderDecider rule table is not total — the unconditional terminal rung is missing.");
     }
 }

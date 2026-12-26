@@ -362,14 +362,9 @@ public sealed class EnrichmentWorker
     private static bool IsTerminalTransportError(DomainError error)
     {
         var assessment = HttpFailurePolicy.ClassifyTransport(error);
-        return assessment.Signal switch
-        {
-            TransportSignalKind.Missing
-                or TransportSignalKind.SecurityViolation
-                or TransportSignalKind.WafTokenRequired => true,
-            TransportSignalKind.ClientError4xx => error.HttpStatusCode is not null,
-            _ => false,
-        };
+        return assessment.Signal.IsTerminal().Value
+            || (assessment.Signal == TransportSignalKind.ClientError4xx
+                && error.HttpStatusCode is not null);
     }
 
     private static Models.ProjectSummary ToSummary(ProjectDetails details)

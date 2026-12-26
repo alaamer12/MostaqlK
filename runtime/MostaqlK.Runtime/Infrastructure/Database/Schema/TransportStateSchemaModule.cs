@@ -21,7 +21,7 @@ public sealed class TransportStateSchemaModule : ISchemaModule
 
     private const string MigrationV1Sql = """
         -- 3NF durable Auto-ladder hysteresis: one row per source, dumb-store law
-        -- (INTEGER >= 0 CHECKs, UTC ISO-8601 "O" TEXT, zero datetime('now')).
+        -- (INTEGER >= 0 CHECKs, UTC ISO-8601 "O" TEXT, zero wall-clock SQL defaults).
         CREATE TABLE IF NOT EXISTS source_transport_state (
             source_id          TEXT PRIMARY KEY,
             active_tier        TEXT NOT NULL CHECK (active_tier IN ('requests', 'cffi')),

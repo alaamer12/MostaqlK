@@ -24,10 +24,23 @@ public sealed class RequestsTransportPlugin : ITransportPlugin
 
     private readonly ISourceDescriptor _descriptor;
     private readonly Lazy<HttpClient> _client;
+    private readonly HttpMessageHandler? _handlerOverride;
 
     public RequestsTransportPlugin(ISourceDescriptor descriptor)
     {
         _descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
+        _client = new Lazy<HttpClient>(CreateClient, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>
+    /// Test seam (InternalsVisibleTo): injects a stub <see cref="HttpMessageHandler"/> so contract
+    /// tests can script wire responses without loopback sockets. Production always uses the
+    /// public ctor and the hardened <see cref="SocketsHttpHandler"/> below.
+    /// </summary>
+    internal RequestsTransportPlugin(ISourceDescriptor descriptor, HttpMessageHandler handler)
+    {
+        _descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
+        _handlerOverride = handler ?? throw new ArgumentNullException(nameof(handler));
         _client = new Lazy<HttpClient>(CreateClient, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -166,7 +179,7 @@ public sealed class RequestsTransportPlugin : ITransportPlugin
 
     private HttpClient CreateClient()
     {
-        var handler = new SocketsHttpHandler
+        var handler = _handlerOverride ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.All,

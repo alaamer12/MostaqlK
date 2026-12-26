@@ -241,6 +241,8 @@ public static class Program
         Run(nameof(TestSingleAxisFilenameGate), TestSingleAxisFilenameGate);
         Run(nameof(TestNativeSdkWallGate), TestNativeSdkWallGate);
         Run(nameof(TestVendorImportWallGate), TestVendorImportWallGate);
+        Run(nameof(TestTransportPluginGate), TestTransportPluginGate);
+        Run(nameof(TestTransportVendorImportWallGate), TestTransportVendorImportWallGate);
         Run(nameof(TestMarkupWallGate), TestMarkupWallGate);
         Run(nameof(TestMobileContractsGate), TestMobileContractsGate);
         Run(nameof(TestFaGlyphCmapGate), TestFaGlyphCmapGate);
@@ -5153,6 +5155,10 @@ public static class Program
     private static void TestNativeSdkWallGate() => NativeSdkWallGate.Verify(Check, FindRepoRoot());
 
     private static void TestVendorImportWallGate() => VendorImportWallGate.Verify(Check, FindRepoRoot());
+
+    private static void TestTransportPluginGate() => TransportPluginGate.Verify(Check, FindRepoRoot());
+
+    private static void TestTransportVendorImportWallGate() => TransportVendorImportWallGate.Verify(Check, FindRepoRoot());
 
     private static void TestMarkupWallGate() => MarkupWallGate.Verify(Check, FindRepoRoot());
 
