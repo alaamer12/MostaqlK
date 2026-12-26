@@ -40,7 +40,7 @@ public sealed record SurfaceConfigEnvelope(
 /// </summary>
 public sealed record ConfigResolutionRequest(
     SettingKey Key,
-    int Requested,
+    PlainInt Requested,
     FeatureSurface Surface,
     ReleaseChannel Channel,
     EnvironmentMode Environment,

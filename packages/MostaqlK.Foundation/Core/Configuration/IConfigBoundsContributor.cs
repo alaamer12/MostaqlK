@@ -46,13 +46,13 @@ public sealed class PlanConfigBoundsContributor : IConfigBoundsContributor
                 continue;
             }
 
+            // The snapshot's plan is the plan IMPOSED, not the plan that lifts the bound —
+            // RequiredPlan stays null so the outcome never claims a wrong upgrade target.
             rows.Add(new ConfigBoundConstraint(
                 BoundLimitingLayer.Plan,
                 key,
                 bound,
-                BoundReasonCode.From(PlainString.From("plan_entitlement")),
-                RequiredPlan: request.Entitlement.Plan,
-                UpgradeActionKey: null));
+                BoundReasonCode.From(PlainString.From("plan_entitlement"))));
         }
 
         return rows;

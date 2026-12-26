@@ -14,7 +14,7 @@ namespace MostaqlK.Core.Access;
 public abstract partial record AccessVerdict
 {
     /// <summary>True when the feature may be used (<c>Allowed</c> or <c>Degraded</c>).</summary>
-    public virtual bool IsUsable => false;
+    public virtual PlainBool IsUsable => PlainBool.False;
 
     /// <summary>The remediation intent this verdict implies for presentation layers.</summary>
     public virtual RemediationAction ToRemediation() => RemediationAction.None;
@@ -27,7 +27,7 @@ public abstract partial record AccessVerdict
     public partial record AccessAllowed(AccessAuditTrail Trail)
     {
         /// <inheritdoc />
-        public override bool IsUsable => true;
+        public override PlainBool IsUsable => PlainBool.True;
 
         /// <inheritdoc />
         public override AccessAuditTrail? GetTrail() => Trail;
@@ -39,7 +39,7 @@ public abstract partial record AccessVerdict
     public partial record AccessDegraded(IReadOnlyList<AccessCaveat> Caveats, AccessAuditTrail Trail)
     {
         /// <inheritdoc />
-        public override bool IsUsable => true;
+        public override PlainBool IsUsable => PlainBool.True;
 
         /// <inheritdoc />
         public override AccessAuditTrail? GetTrail() => Trail;

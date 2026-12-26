@@ -14,9 +14,9 @@ public sealed record NumericBound
 {
     /// <summary>Creates a validated <see cref="NumericBound"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><c>Min &gt; Max</c>.</exception>
-    public NumericBound(int? min, int? max, int? defaultValue = null)
+    public NumericBound(PlainInt? min, PlainInt? max, PlainInt? defaultValue = null)
     {
-        if (min.HasValue && max.HasValue && min.Value > max.Value)
+        if (min.HasValue && max.HasValue && min.Value.Value > max.Value.Value)
         {
             throw new ArgumentOutOfRangeException(nameof(min), min, "NumericBound Min must be <= Max.");
         }
@@ -27,17 +27,17 @@ public sealed record NumericBound
     }
 
     /// <summary>Inclusive lower bound, when the layer declares one.</summary>
-    public int? Min { get; }
+    public PlainInt? Min { get; }
 
     /// <summary>Inclusive upper bound, when the layer declares one.</summary>
-    public int? Max { get; }
+    public PlainInt? Max { get; }
 
     /// <summary>Catalog-declared default for the setting, when known.</summary>
-    public int? Default { get; }
+    public PlainInt? Default { get; }
 
     /// <summary>Unbounded bound — imposes no constraint.</summary>
     public static NumericBound Unbounded { get; } = new(null, null);
 
     /// <summary>Fixed bound — clamps the effective value to exactly <paramref name="value"/>.</summary>
-    public static NumericBound Fixed(int value) => new(value, value);
+    public static NumericBound Fixed(PlainInt value) => new(value, value);
 }

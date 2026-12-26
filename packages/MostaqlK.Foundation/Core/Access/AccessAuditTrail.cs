@@ -3,15 +3,28 @@ using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Access;
 
+/// <summary>Closed wire vocabulary for one soul's step outcome in an audit trail.</summary>
+public enum AccessStepOutcomeKind
+{
+    /// <summary>Soul passed cleanly.</summary>
+    Pass = 0,
+
+    /// <summary>Soul passed with a non-fatal caveat.</summary>
+    PassWithCaveat = 1,
+
+    /// <summary>Soul produced the terminal verdict.</summary>
+    Decide = 2,
+}
+
 /// <summary>One soul's recorded step inside an <see cref="AccessAuditTrail"/>.</summary>
 /// <param name="Soul">Identifying soul id.</param>
 /// <param name="Tier">Tier rank the soul evaluated at.</param>
-/// <param name="Outcome">Wire outcome tag: <c>pass</c>, <c>pass_with_caveat</c>, or <c>decide</c>.</param>
-/// <param name="Detail">Optional human/machine detail (verdict kind or caveat text).</param>
+/// <param name="Outcome">Step outcome kind.</param>
+/// <param name="Detail">Optional machine detail (verdict kind or caveat text).</param>
 public sealed record AccessSoulTrace(
     AccessSoulId Soul,
     AccessTierRank Tier,
-    NonEmptyString Outcome,
+    AccessStepOutcomeKind Outcome,
     NonEmptyString? Detail = null);
 
 /// <summary>A non-fatal capability caveat collected when a soul passes with degraded support.</summary>

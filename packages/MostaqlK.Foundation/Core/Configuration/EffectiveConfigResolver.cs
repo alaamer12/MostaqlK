@@ -46,10 +46,10 @@ public sealed class EffectiveConfigResolver
         var mins = constraints.Where(c => c.Bound.Min.HasValue).ToList();
         var maxs = constraints.Where(c => c.Bound.Max.HasValue).ToList();
 
-        int? effectiveMin = mins.Count == 0 ? null : mins.Max(c => c.Bound.Min!.Value);
-        int? effectiveMax = maxs.Count == 0 ? null : maxs.Min(c => c.Bound.Max!.Value);
+        PlainInt? effectiveMin = mins.Count == 0 ? null : PlainInt.From(mins.Max(c => c.Bound.Min!.Value.Value));
+        PlainInt? effectiveMax = maxs.Count == 0 ? null : PlainInt.From(maxs.Min(c => c.Bound.Max!.Value.Value));
 
-        if (effectiveMin.HasValue && effectiveMax.HasValue && effectiveMin.Value > effectiveMax.Value)
+        if (effectiveMin.HasValue && effectiveMax.HasValue && effectiveMin.Value.Value > effectiveMax.Value.Value)
         {
             // Tie-break: equal bound values attribute to the lowest-ordinal (highest-safety) layer.
             var minOwner = mins
@@ -73,11 +73,13 @@ public sealed class EffectiveConfigResolver
             .OrderBy(c => (int)c.Layer)
             .FirstOrDefault();
 
-        var lo = effectiveMin ?? int.MinValue;
-        var hi = effectiveMax ?? int.MaxValue;
-        var effective = Math.Clamp(request.Requested, lo, hi);
+        var requested = request.Requested.Value;
+        var lo = effectiveMin?.Value ?? int.MinValue;
+        var hi = effectiveMax?.Value ?? int.MaxValue;
+        var effectiveValue = Math.Clamp(requested, lo, hi);
+        var effective = PlainInt.From(effectiveValue);
 
-        if (effective == request.Requested)
+        if (effectiveValue == requested)
         {
             return new EffectiveNumericResolution(
                 request.Key, request.Requested, effective, effectiveMin, effectiveMax,
@@ -85,10 +87,10 @@ public sealed class EffectiveConfigResolver
         }
 
         // The binding side is whichever bound the requested value crossed.
-        var binding = request.Requested < lo ? minBinding! : maxBinding!;
+        var binding = requested < lo ? minBinding! : maxBinding!;
         return new EffectiveNumericResolution(
             request.Key, request.Requested, effective, effectiveMin, effectiveMax,
-            binding.Layer, OutcomeFor(binding, request), constraints);
+            binding.Layer, OutcomeFor(binding), constraints);
     }
 
     private List<ConfigBoundConstraint> CollectConstraints(ConfigResolutionRequest request)
@@ -120,15 +122,16 @@ public sealed class EffectiveConfigResolver
         return rows;
     }
 
-    private static ConfigClampOutcome OutcomeFor(ConfigBoundConstraint binding, ConfigResolutionRequest request)
+    private static ConfigClampOutcome OutcomeFor(ConfigBoundConstraint binding)
     {
         return binding.Layer switch
         {
             BoundLimitingLayer.Surface => new ConfigClampOutcome.ConfigClampedBySurface(
-                binding.EnvelopeId ?? default, binding.ReasonCode, binding.Message),
+                binding.EnvelopeId ?? throw new InvalidOperationException(
+                    "Surface-layer constraint reached the outcome mapper without an EnvelopeId."),
+                binding.ReasonCode, binding.Message),
             BoundLimitingLayer.Plan => new ConfigClampOutcome.ConfigClampedByPlan(
-                binding.RequiredPlan ?? request.Entitlement?.Plan ?? default,
-                binding.UpgradeActionKey, binding.Message),
+                binding.RequiredPlan, binding.UpgradeActionKey, binding.Message),
             _ => new ConfigClampOutcome.ConfigClampedBySafety(binding.Layer, binding.ReasonCode, binding.Message),
         };
     }
@@ -136,8 +139,8 @@ public sealed class EffectiveConfigResolver
     private static EffectiveNumericResolution Disjoint(
         ConfigResolutionRequest request,
         List<ConfigBoundConstraint> constraints,
-        int effectiveMin,
-        int effectiveMax,
+        PlainInt effectiveMin,
+        PlainInt effectiveMax,
         ConfigBoundConstraint minOwner,
         ConfigBoundConstraint maxOwner)
     {

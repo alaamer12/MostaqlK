@@ -100,7 +100,7 @@ public sealed class SourcePipelineFactory
             ? Math.Max(1, requestedRpm)
             : _boundsResolver.Resolve(BoundsRequest(
                 SettingsKeys.MaxRequestsPerMinute, requestedRpm, descriptor.Id,
-                ConfigBoundDirection.LowerIsSafer)).Effective;
+                ConfigBoundDirection.LowerIsSafer)).Effective.Value;
         var limiter = new TokenBucketRateLimiter(
             RateLimitRpm.From(PlainInt.From(Math.Max(1, effectiveRpm))),
             PlainBool.From(_settings.GetGlobal(SettingsKeys.SafeRequests, true)));
@@ -139,7 +139,7 @@ public sealed class SourcePipelineFactory
             ? Math.Max(1, requestedFetches)
             : _boundsResolver.Resolve(BoundsRequest(
                 SettingsKeys.MaxConcurrentDetailFetches, requestedFetches, descriptor.Id,
-                ConfigBoundDirection.LowerIsSafer)).Effective;
+                ConfigBoundDirection.LowerIsSafer)).Effective.Value;
         pool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, effectiveFetches))));
 
         return new SourcePipeline(descriptor, status, queue, tracker, limiter, enrichmentService, poll, pool);
@@ -149,7 +149,7 @@ public sealed class SourcePipelineFactory
         SettingKey key, int requested, SourceId source, ConfigBoundDirection direction) =>
         new(
             key,
-            requested,
+            PlainInt.From(requested),
             _surface,
             ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
             EnvironmentContext.Mode,

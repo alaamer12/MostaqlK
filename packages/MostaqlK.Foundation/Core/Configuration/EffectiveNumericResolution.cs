@@ -20,10 +20,10 @@ namespace MostaqlK.Core.Configuration;
 /// <param name="EvaluatedConstraints">Every constraint row that participated.</param>
 public sealed record EffectiveNumericResolution(
     SettingKey Key,
-    int Requested,
-    int Effective,
-    int? EffectiveMin,
-    int? EffectiveMax,
+    PlainInt Requested,
+    PlainInt Effective,
+    PlainInt? EffectiveMin,
+    PlainInt? EffectiveMax,
     BoundLimitingLayer LimitingLayer,
     ConfigClampOutcome Outcome,
     IReadOnlyList<ConfigBoundConstraint> EvaluatedConstraints);

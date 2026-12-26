@@ -17,7 +17,8 @@ public static class SurfaceConfigEnvelopes
 {
     private static ConfigBoundConstraint Row(
         SettingKey key, int min, int max, string reason) =>
-        new(BoundLimitingLayer.Surface, key, new NumericBound(min, max),
+        new(BoundLimitingLayer.Surface, key,
+            new NumericBound(PlainInt.From(min), PlainInt.From(max)),
             BoundReasonCode.From(PlainString.From(reason)));
 
     /// <summary>Admin surface: RPM 1..120, detail fetches 1..8, Hangfire workers 1..8.</summary>
@@ -79,20 +80,25 @@ public static class SurfaceConfigEnvelopes
         SettingKey.From(PlainString.From("settings_admin_worker_count"));
 }
 
-/// <summary>Transport-tier name sets used by surface envelopes (transport ADR vocabulary).</summary>
+/// <summary>
+/// Transport-tier wire-name sets used by surface envelopes. Derived from
+/// <see cref="TransportTier.ToWire"/> — the transport ADR owns the vocabulary;
+/// envelopes never restate the literals.
+/// </summary>
 public static class TransportTierNames
 {
     /// <summary>All four ladder tiers.</summary>
-    public static IReadOnlySet<NonEmptyString> All { get; } = Names("requests", "cffi", "custom", "auto");
+    public static IReadOnlySet<NonEmptyString> All { get; } = new[]
+    {
+        TransportTier.Requests, TransportTier.Cffi, TransportTier.Custom, TransportTier.Auto,
+    }.Select(t => t.ToWire().AsNonEmpty()).ToHashSet();
 
     /// <summary>Plain HTTP tier only (mobile data frugality).</summary>
-    public static IReadOnlySet<NonEmptyString> RequestsOnly { get; } = Names("requests");
+    public static IReadOnlySet<NonEmptyString> RequestsOnly { get; } =
+        new HashSet<NonEmptyString> { TransportTier.Requests.ToWire().AsNonEmpty() };
 
     /// <summary>No direct transport (API-consuming surfaces).</summary>
     public static IReadOnlySet<NonEmptyString> None { get; } = new HashSet<NonEmptyString>();
-
-    private static IReadOnlySet<NonEmptyString> Names(params string[] names) =>
-        names.Select(n => NonEmptyString.From(PlainString.From(n))).ToHashSet();
 }
 
 /// <summary>
@@ -105,10 +111,10 @@ public sealed class SystemConfigBoundsContributor : IConfigBoundsContributor
     private static readonly IReadOnlyDictionary<SettingKey, NumericBound> SafetyBounds =
         new Dictionary<SettingKey, NumericBound>
         {
-            [SettingsKeys.MaxRequestsPerMinute] = new(1, 300),
-            [SettingsKeys.PollIntervalSeconds] = new(10, 3600),
-            [SettingsKeys.MaxConcurrentDetailFetches] = new(1, 16),
-            [SurfaceConfigEnvelopes.AdminWorkerCountKey] = new(1, 16),
+            [SettingsKeys.MaxRequestsPerMinute] = new(PlainInt.From(1), PlainInt.From(300)),
+            [SettingsKeys.PollIntervalSeconds] = new(PlainInt.From(10), PlainInt.From(3600)),
+            [SettingsKeys.MaxConcurrentDetailFetches] = new(PlainInt.From(1), PlainInt.From(16)),
+            [SurfaceConfigEnvelopes.AdminWorkerCountKey] = new(PlainInt.From(1), PlainInt.From(16)),
         };
 
     /// <inheritdoc />
@@ -157,7 +163,7 @@ public sealed class SourceConfigBoundsContributor : IConfigBoundsContributor
         {
             rows.Add(new ConfigBoundConstraint(
                 BoundLimitingLayer.Source, request.Key,
-                new NumericBound(null, descriptor.MaxRequestsPerMinute.Primitive.Value),
+                new NumericBound(null, PlainInt.From(descriptor.MaxRequestsPerMinute.Primitive.Value)),
                 reason));
         }
         else if (request.Key == SettingsKeys.PollIntervalSeconds)
@@ -165,8 +171,8 @@ public sealed class SourceConfigBoundsContributor : IConfigBoundsContributor
             rows.Add(new ConfigBoundConstraint(
                 BoundLimitingLayer.Source, request.Key,
                 new NumericBound(
-                    descriptor.MinSafePollIntervalSeconds.Primitive.Value,
-                    SourceCadence.MaxPollIntervalSeconds.Primitive.Value),
+                    PlainInt.From(descriptor.MinSafePollIntervalSeconds.Primitive.Value),
+                    PlainInt.From(SourceCadence.MaxPollIntervalSeconds.Primitive.Value)),
                 reason));
         }
 

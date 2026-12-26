@@ -29,7 +29,7 @@ public sealed class AccessPipelineBuilder
     public AccessPipeline Build()
     {
         var seenIds = new HashSet<AccessSoulId>();
-        var seenTiers = new HashSet<int>();
+        var seenTiers = new HashSet<AccessTierRank>();
         for (var i = 0; i < _souls.Count; i++)
         {
             var soul = _souls[i];
@@ -38,15 +38,15 @@ public sealed class AccessPipelineBuilder
                 throw new InvalidOperationException($"Duplicate access soul id '{soul.Id}'.");
             }
 
-            if (!seenTiers.Add(soul.Tier.Value))
+            if (!seenTiers.Add(soul.Tier))
             {
-                throw new InvalidOperationException($"Duplicate access tier rank {soul.Tier.Value} for soul '{soul.Id}'.");
+                throw new InvalidOperationException($"Duplicate access tier rank {soul.Tier} for soul '{soul.Id}'.");
             }
         }
 
         var ordered = _souls
             .Select((soul, index) => (soul, index))
-            .OrderBy(pair => pair.soul.Tier.Value)
+            .OrderBy(pair => pair.soul.Tier.Primitive)
             .ThenBy(pair => pair.index)
             .Select(pair => pair.soul)
             .ToList();

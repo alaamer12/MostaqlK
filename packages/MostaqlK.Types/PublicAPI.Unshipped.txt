@@ -1,4 +1,16 @@
 ﻿#nullable enable
+MostaqlK.Types.Brands.AccessSoulId
+MostaqlK.Types.Brands.AccessSoulId.AccessSoulId() -> void
+MostaqlK.Types.Brands.AccessSoulId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.AccessSoulId.Equals(MostaqlK.Types.Brands.AccessSoulId other) -> bool
+MostaqlK.Types.Brands.AccessSoulId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.AccessSoulIdJsonConverter
+MostaqlK.Types.Brands.AccessSoulIdJsonConverter.AccessSoulIdJsonConverter() -> void
+MostaqlK.Types.Brands.AccessTierRank
+MostaqlK.Types.Brands.AccessTierRank.AccessTierRank() -> void
+MostaqlK.Types.Brands.AccessTierRank.Equals(MostaqlK.Types.Brands.AccessTierRank other) -> bool
+MostaqlK.Types.Brands.AccessTierRank.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.AccessTierRanks
 MostaqlK.Types.Brands.AdminPageKey
 MostaqlK.Types.Brands.AdminPageKey.AdminPageKey() -> void
 MostaqlK.Types.Brands.AdminPageKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
@@ -12,6 +24,21 @@ MostaqlK.Types.Brands.AnalyticsCohort.All = 0 -> MostaqlK.Types.Brands.Analytics
 MostaqlK.Types.Brands.AnalyticsCohort.Observed14 = 1 -> MostaqlK.Types.Brands.AnalyticsCohort
 MostaqlK.Types.Brands.AnalyticsCohort.Observed21 = 2 -> MostaqlK.Types.Brands.AnalyticsCohort
 MostaqlK.Types.Brands.AnalyticsCohortExtensions
+MostaqlK.Types.Brands.ApiConsumerId
+MostaqlK.Types.Brands.ApiConsumerId.ApiConsumerId() -> void
+MostaqlK.Types.Brands.ApiConsumerId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ApiConsumerId.Equals(MostaqlK.Types.Brands.ApiConsumerId other) -> bool
+MostaqlK.Types.Brands.ApiConsumerId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.ApiConsumerIdJsonConverter
+MostaqlK.Types.Brands.ApiConsumerIdJsonConverter.ApiConsumerIdJsonConverter() -> void
+MostaqlK.Types.Brands.ApiProjectId
+MostaqlK.Types.Brands.ApiProjectId.ApiProjectId() -> void
+MostaqlK.Types.Brands.ApiProjectId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ApiProjectId.Equals(MostaqlK.Types.Brands.ApiProjectId other) -> bool
+MostaqlK.Types.Brands.ApiProjectId.Payload.get -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ApiProjectId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.ApiProjectIdJsonConverter
+MostaqlK.Types.Brands.ApiProjectIdJsonConverter.ApiProjectIdJsonConverter() -> void
 MostaqlK.Types.Brands.AppRoutePath
 MostaqlK.Types.Brands.AppRoutePath.AppRoutePath() -> void
 MostaqlK.Types.Brands.AppRoutePath.Equals(MostaqlK.Types.Brands.AppRoutePath other) -> bool
@@ -29,14 +56,6 @@ MostaqlK.Types.Brands.AppSurface.Telegram = 3 -> MostaqlK.Types.Brands.AppSurfac
 MostaqlK.Types.Brands.AppSurfaceExtensions
 MostaqlK.Types.Brands.AppSurfaceJsonConverter
 MostaqlK.Types.Brands.AppSurfaceJsonConverter.AppSurfaceJsonConverter() -> void
-MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Types.Brands.FeatureSurface.AdminWeb = 2 -> MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Types.Brands.FeatureSurface.MauiAndroid = 1 -> MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Types.Brands.FeatureSurface.MauiDesktop = 0 -> MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Types.Brands.FeatureSurface.MauiIos = 3 -> MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Types.Brands.FeatureSurface.PlatformApi = 6 -> MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Types.Brands.FeatureSurface.PublicWeb = 5 -> MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Types.Brands.FeatureSurface.TelegramBot = 4 -> MostaqlK.Types.Brands.FeatureSurface
 MostaqlK.Types.Brands.AssetId
 MostaqlK.Types.Brands.AssetId.AssetId() -> void
 MostaqlK.Types.Brands.AssetId.Equals(MostaqlK.Types.Brands.AssetId other) -> bool
@@ -54,6 +73,27 @@ MostaqlK.Types.Brands.AuthToken
 MostaqlK.Types.Brands.AuthToken.AuthToken() -> void
 MostaqlK.Types.Brands.AuthToken.Equals(MostaqlK.Types.Brands.AuthToken other) -> bool
 MostaqlK.Types.Brands.AuthToken.ExposeTokenForBoundary() -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.BoundLimitingLayer
+MostaqlK.Types.Brands.BoundLimitingLayer.ChannelEnvironment = 3 -> MostaqlK.Types.Brands.BoundLimitingLayer
+MostaqlK.Types.Brands.BoundLimitingLayer.Plan = 4 -> MostaqlK.Types.Brands.BoundLimitingLayer
+MostaqlK.Types.Brands.BoundLimitingLayer.Source = 1 -> MostaqlK.Types.Brands.BoundLimitingLayer
+MostaqlK.Types.Brands.BoundLimitingLayer.Surface = 2 -> MostaqlK.Types.Brands.BoundLimitingLayer
+MostaqlK.Types.Brands.BoundLimitingLayer.System = 0 -> MostaqlK.Types.Brands.BoundLimitingLayer
+MostaqlK.Types.Brands.BoundLimitingLayer.User = 5 -> MostaqlK.Types.Brands.BoundLimitingLayer
+MostaqlK.Types.Brands.BoundReasonCode
+MostaqlK.Types.Brands.BoundReasonCode.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.BoundReasonCode.BoundReasonCode() -> void
+MostaqlK.Types.Brands.BoundReasonCode.Equals(MostaqlK.Types.Brands.BoundReasonCode other) -> bool
+MostaqlK.Types.Brands.BoundReasonCode.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.BoundReasonCodeJsonConverter
+MostaqlK.Types.Brands.BoundReasonCodeJsonConverter.BoundReasonCodeJsonConverter() -> void
+MostaqlK.Types.Brands.BucketSubjectKey
+MostaqlK.Types.Brands.BucketSubjectKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.BucketSubjectKey.BucketSubjectKey() -> void
+MostaqlK.Types.Brands.BucketSubjectKey.Equals(MostaqlK.Types.Brands.BucketSubjectKey other) -> bool
+MostaqlK.Types.Brands.BucketSubjectKey.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.BucketSubjectKeyJsonConverter
+MostaqlK.Types.Brands.BucketSubjectKeyJsonConverter.BucketSubjectKeyJsonConverter() -> void
 MostaqlK.Types.Brands.BudgetBandKey
 MostaqlK.Types.Brands.BudgetBandKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.BudgetBandKey.BudgetBandKey() -> void
@@ -81,6 +121,13 @@ MostaqlK.Types.Brands.CanonicalProjectUrl.Equals(MostaqlK.Types.Brands.Canonical
 MostaqlK.Types.Brands.CanonicalProjectUrl.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
 MostaqlK.Types.Brands.CanonicalProjectUrlJsonConverter
 MostaqlK.Types.Brands.CanonicalProjectUrlJsonConverter.CanonicalProjectUrlJsonConverter() -> void
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.CanonicalProjectUrlPattern() -> void
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Equals(MostaqlK.Types.Brands.CanonicalProjectUrlPattern other) -> bool
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter
+MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter.CanonicalProjectUrlPatternJsonConverter() -> void
 MostaqlK.Types.Brands.CapabilityId
 MostaqlK.Types.Brands.CapabilityId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.CapabilityId.CapabilityId() -> void
@@ -104,6 +151,16 @@ MostaqlK.Types.Brands.ColumnName.Equals(MostaqlK.Types.Brands.ColumnName other) 
 MostaqlK.Types.Brands.ColumnName.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
 MostaqlK.Types.Brands.ColumnNameJsonConverter
 MostaqlK.Types.Brands.ColumnNameJsonConverter.ColumnNameJsonConverter() -> void
+MostaqlK.Types.Brands.ConfigBoundDirection
+MostaqlK.Types.Brands.ConfigBoundDirection.HigherIsSafer = 0 -> MostaqlK.Types.Brands.ConfigBoundDirection
+MostaqlK.Types.Brands.ConfigBoundDirection.LowerIsSafer = 1 -> MostaqlK.Types.Brands.ConfigBoundDirection
+MostaqlK.Types.Brands.ConfigEnvelopeId
+MostaqlK.Types.Brands.ConfigEnvelopeId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ConfigEnvelopeId.ConfigEnvelopeId() -> void
+MostaqlK.Types.Brands.ConfigEnvelopeId.Equals(MostaqlK.Types.Brands.ConfigEnvelopeId other) -> bool
+MostaqlK.Types.Brands.ConfigEnvelopeId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.ConfigEnvelopeIdJsonConverter
+MostaqlK.Types.Brands.ConfigEnvelopeIdJsonConverter.ConfigEnvelopeIdJsonConverter() -> void
 MostaqlK.Types.Brands.CookieName
 MostaqlK.Types.Brands.CookieName.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.CookieName.CookieName() -> void
@@ -118,6 +175,12 @@ MostaqlK.Types.Brands.CurrencyIso.Equals(MostaqlK.Types.Brands.CurrencyIso other
 MostaqlK.Types.Brands.CurrencyIso.Primitive.get -> MostaqlK.Types.Primitives.UppercaseString
 MostaqlK.Types.Brands.CurrencyIsoJsonConverter
 MostaqlK.Types.Brands.CurrencyIsoJsonConverter.CurrencyIsoJsonConverter() -> void
+MostaqlK.Types.Brands.DeadlineBudgetMs
+MostaqlK.Types.Brands.DeadlineBudgetMs.DeadlineBudgetMs() -> void
+MostaqlK.Types.Brands.DeadlineBudgetMs.Equals(MostaqlK.Types.Brands.DeadlineBudgetMs other) -> bool
+MostaqlK.Types.Brands.DeadlineBudgetMs.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter
+MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter.DeadlineBudgetMsJsonConverter() -> void
 MostaqlK.Types.Brands.DiagnosticMessage
 MostaqlK.Types.Brands.DiagnosticMessage.DiagnosticMessage() -> void
 MostaqlK.Types.Brands.DiagnosticMessage.Equals(MostaqlK.Types.Brands.DiagnosticMessage other) -> bool
@@ -137,6 +200,13 @@ MostaqlK.Types.Brands.DurationDays.Equals(MostaqlK.Types.Brands.DurationDays oth
 MostaqlK.Types.Brands.DurationDays.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
 MostaqlK.Types.Brands.DurationDaysJsonConverter
 MostaqlK.Types.Brands.DurationDaysJsonConverter.DurationDaysJsonConverter() -> void
+MostaqlK.Types.Brands.EffectiveTransportTier
+MostaqlK.Types.Brands.EffectiveTransportTier.Cffi = 1 -> MostaqlK.Types.Brands.EffectiveTransportTier
+MostaqlK.Types.Brands.EffectiveTransportTier.Custom = 2 -> MostaqlK.Types.Brands.EffectiveTransportTier
+MostaqlK.Types.Brands.EffectiveTransportTier.Requests = 0 -> MostaqlK.Types.Brands.EffectiveTransportTier
+MostaqlK.Types.Brands.EffectiveTransportTierExtensions
+MostaqlK.Types.Brands.EffectiveTransportTierJsonConverter
+MostaqlK.Types.Brands.EffectiveTransportTierJsonConverter.EffectiveTransportTierJsonConverter() -> void
 MostaqlK.Types.Brands.EntityCompositeKey
 MostaqlK.Types.Brands.EntityCompositeKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.EntityCompositeKey.EntityCompositeKey() -> void
@@ -154,6 +224,12 @@ MostaqlK.Types.Brands.EnvelopeStatus.Unavailable = 5 -> MostaqlK.Types.Brands.En
 MostaqlK.Types.Brands.EnvelopeStatusExtensions
 MostaqlK.Types.Brands.EnvelopeStatusJsonConverter
 MostaqlK.Types.Brands.EnvelopeStatusJsonConverter.EnvelopeStatusJsonConverter() -> void
+MostaqlK.Types.Brands.EscalationThreshold
+MostaqlK.Types.Brands.EscalationThreshold.Equals(MostaqlK.Types.Brands.EscalationThreshold other) -> bool
+MostaqlK.Types.Brands.EscalationThreshold.EscalationThreshold() -> void
+MostaqlK.Types.Brands.EscalationThreshold.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.EscalationThresholdJsonConverter
+MostaqlK.Types.Brands.EscalationThresholdJsonConverter.EscalationThresholdJsonConverter() -> void
 MostaqlK.Types.Brands.ExportFormat
 MostaqlK.Types.Brands.ExportFormat.Csv = 0 -> MostaqlK.Types.Brands.ExportFormat
 MostaqlK.Types.Brands.ExportFormat.Parquet = 1 -> MostaqlK.Types.Brands.ExportFormat
@@ -187,6 +263,21 @@ MostaqlK.Types.Brands.FeatureFlagKey.FeatureFlagKey() -> void
 MostaqlK.Types.Brands.FeatureFlagKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
 MostaqlK.Types.Brands.FeatureFlagKeyJsonConverter
 MostaqlK.Types.Brands.FeatureFlagKeyJsonConverter.FeatureFlagKeyJsonConverter() -> void
+MostaqlK.Types.Brands.FeatureId
+MostaqlK.Types.Brands.FeatureId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.FeatureId.Equals(MostaqlK.Types.Brands.FeatureId other) -> bool
+MostaqlK.Types.Brands.FeatureId.FeatureId() -> void
+MostaqlK.Types.Brands.FeatureId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.FeatureIdJsonConverter
+MostaqlK.Types.Brands.FeatureIdJsonConverter.FeatureIdJsonConverter() -> void
+MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.AdminWeb = 2 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.MauiAndroid = 1 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.MauiDesktop = 0 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.MauiIos = 3 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.PlatformApi = 6 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.PublicWeb = 5 -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Types.Brands.FeatureSurface.TelegramBot = 4 -> MostaqlK.Types.Brands.FeatureSurface
 MostaqlK.Types.Brands.FencingToken
 MostaqlK.Types.Brands.FencingToken.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.FencingToken.Equals(MostaqlK.Types.Brands.FencingToken other) -> bool
@@ -235,6 +326,36 @@ MostaqlK.Types.Brands.FilterKey.FilterKey() -> void
 MostaqlK.Types.Brands.FilterKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
 MostaqlK.Types.Brands.FilterKeyJsonConverter
 MostaqlK.Types.Brands.FilterKeyJsonConverter.FilterKeyJsonConverter() -> void
+MostaqlK.Types.Brands.FlagMode
+MostaqlK.Types.Brands.FlagMode.HardOff = 1 -> MostaqlK.Types.Brands.FlagMode
+MostaqlK.Types.Brands.FlagMode.SoftGate = 0 -> MostaqlK.Types.Brands.FlagMode
+MostaqlK.Types.Brands.FlagModeExtensions
+MostaqlK.Types.Brands.FlagModeJsonConverter
+MostaqlK.Types.Brands.FlagModeJsonConverter.FlagModeJsonConverter() -> void
+MostaqlK.Types.Brands.FlagRuleId
+MostaqlK.Types.Brands.FlagRuleId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.FlagRuleId.Equals(MostaqlK.Types.Brands.FlagRuleId other) -> bool
+MostaqlK.Types.Brands.FlagRuleId.FlagRuleId() -> void
+MostaqlK.Types.Brands.FlagRuleId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.FlagRuleIdJsonConverter
+MostaqlK.Types.Brands.FlagRuleIdJsonConverter.FlagRuleIdJsonConverter() -> void
+MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.Draft = 0 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.Off = 3 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.On = 2 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.Retired = 4 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.RollingOut = 1 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatusExtensions
+MostaqlK.Types.Brands.FlagStatusJsonConverter
+MostaqlK.Types.Brands.FlagStatusJsonConverter.FlagStatusJsonConverter() -> void
+MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Experiment = 2 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Ops = 0 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Permission = 3 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Release = 1 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagTypeExtensions
+MostaqlK.Types.Brands.FlagTypeJsonConverter
+MostaqlK.Types.Brands.FlagTypeJsonConverter.FlagTypeJsonConverter() -> void
 MostaqlK.Types.Brands.HexColor
 MostaqlK.Types.Brands.HexColor.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.HexColor.Equals(MostaqlK.Types.Brands.HexColor other) -> bool
@@ -255,6 +376,13 @@ MostaqlK.Types.Brands.HttpUrl.HttpUrl() -> void
 MostaqlK.Types.Brands.HttpUrl.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
 MostaqlK.Types.Brands.HttpUrlJsonConverter
 MostaqlK.Types.Brands.HttpUrlJsonConverter.HttpUrlJsonConverter() -> void
+MostaqlK.Types.Brands.ImpersonationProfile
+MostaqlK.Types.Brands.ImpersonationProfile.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.ImpersonationProfile.Equals(MostaqlK.Types.Brands.ImpersonationProfile other) -> bool
+MostaqlK.Types.Brands.ImpersonationProfile.ImpersonationProfile() -> void
+MostaqlK.Types.Brands.ImpersonationProfile.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.ImpersonationProfileJsonConverter
+MostaqlK.Types.Brands.ImpersonationProfileJsonConverter.ImpersonationProfileJsonConverter() -> void
 MostaqlK.Types.Brands.InternalProjectId
 MostaqlK.Types.Brands.InternalProjectId.Equals(MostaqlK.Types.Brands.InternalProjectId other) -> bool
 MostaqlK.Types.Brands.InternalProjectId.InternalProjectId() -> void
@@ -280,6 +408,13 @@ MostaqlK.Types.Brands.LabelKey.LabelKey() -> void
 MostaqlK.Types.Brands.LabelKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
 MostaqlK.Types.Brands.LabelKeyJsonConverter
 MostaqlK.Types.Brands.LabelKeyJsonConverter.LabelKeyJsonConverter() -> void
+MostaqlK.Types.Brands.LadderRuleId
+MostaqlK.Types.Brands.LadderRuleId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.LadderRuleId.Equals(MostaqlK.Types.Brands.LadderRuleId other) -> bool
+MostaqlK.Types.Brands.LadderRuleId.LadderRuleId() -> void
+MostaqlK.Types.Brands.LadderRuleId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.LadderRuleIdJsonConverter
+MostaqlK.Types.Brands.LadderRuleIdJsonConverter.LadderRuleIdJsonConverter() -> void
 MostaqlK.Types.Brands.LanguageTag
 MostaqlK.Types.Brands.LanguageTag.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.LanguageTag.Equals(MostaqlK.Types.Brands.LanguageTag other) -> bool
@@ -307,6 +442,13 @@ MostaqlK.Types.Brands.MetricStatus.Warning = 3 -> MostaqlK.Types.Brands.MetricSt
 MostaqlK.Types.Brands.MetricStatusExtensions
 MostaqlK.Types.Brands.MetricStatusJsonConverter
 MostaqlK.Types.Brands.MetricStatusJsonConverter.MetricStatusJsonConverter() -> void
+MostaqlK.Types.Brands.OpaquePageToken
+MostaqlK.Types.Brands.OpaquePageToken.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.OpaquePageToken.Equals(MostaqlK.Types.Brands.OpaquePageToken other) -> bool
+MostaqlK.Types.Brands.OpaquePageToken.OpaquePageToken() -> void
+MostaqlK.Types.Brands.OpaquePageToken.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.OpaquePageTokenJsonConverter
+MostaqlK.Types.Brands.OpaquePageTokenJsonConverter.OpaquePageTokenJsonConverter() -> void
 MostaqlK.Types.Brands.OperationId
 MostaqlK.Types.Brands.OperationId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.OperationId.Equals(MostaqlK.Types.Brands.OperationId other) -> bool
@@ -334,6 +476,20 @@ MostaqlK.Types.Brands.PersonName.PersonName() -> void
 MostaqlK.Types.Brands.PersonName.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
 MostaqlK.Types.Brands.PersonNameJsonConverter
 MostaqlK.Types.Brands.PersonNameJsonConverter.PersonNameJsonConverter() -> void
+MostaqlK.Types.Brands.PlanTierId
+MostaqlK.Types.Brands.PlanTierId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.PlanTierId.Equals(MostaqlK.Types.Brands.PlanTierId other) -> bool
+MostaqlK.Types.Brands.PlanTierId.PlanTierId() -> void
+MostaqlK.Types.Brands.PlanTierId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.PlanTierIdJsonConverter
+MostaqlK.Types.Brands.PlanTierIdJsonConverter.PlanTierIdJsonConverter() -> void
+MostaqlK.Types.Brands.PolicyCode
+MostaqlK.Types.Brands.PolicyCode.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.PolicyCode.Equals(MostaqlK.Types.Brands.PolicyCode other) -> bool
+MostaqlK.Types.Brands.PolicyCode.PolicyCode() -> void
+MostaqlK.Types.Brands.PolicyCode.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.PolicyCodeJsonConverter
+MostaqlK.Types.Brands.PolicyCodeJsonConverter.PolicyCodeJsonConverter() -> void
 MostaqlK.Types.Brands.PollIntervalSeconds
 MostaqlK.Types.Brands.PollIntervalSeconds.Equals(MostaqlK.Types.Brands.PollIntervalSeconds other) -> bool
 MostaqlK.Types.Brands.PollIntervalSeconds.PollIntervalSeconds() -> void
@@ -395,6 +551,13 @@ MostaqlK.Types.Brands.QueryString.Primitive.get -> MostaqlK.Types.Primitives.Pla
 MostaqlK.Types.Brands.QueryString.QueryString() -> void
 MostaqlK.Types.Brands.QueryStringJsonConverter
 MostaqlK.Types.Brands.QueryStringJsonConverter.QueryStringJsonConverter() -> void
+MostaqlK.Types.Brands.QuotaMetricId
+MostaqlK.Types.Brands.QuotaMetricId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.QuotaMetricId.Equals(MostaqlK.Types.Brands.QuotaMetricId other) -> bool
+MostaqlK.Types.Brands.QuotaMetricId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.QuotaMetricId.QuotaMetricId() -> void
+MostaqlK.Types.Brands.QuotaMetricIdJsonConverter
+MostaqlK.Types.Brands.QuotaMetricIdJsonConverter.QuotaMetricIdJsonConverter() -> void
 MostaqlK.Types.Brands.RateLimitRpm
 MostaqlK.Types.Brands.RateLimitRpm.Equals(MostaqlK.Types.Brands.RateLimitRpm other) -> bool
 MostaqlK.Types.Brands.RateLimitRpm.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
@@ -407,6 +570,12 @@ MostaqlK.Types.Brands.RatingScore.Primitive.get -> MostaqlK.Types.Primitives.Non
 MostaqlK.Types.Brands.RatingScore.RatingScore() -> void
 MostaqlK.Types.Brands.RatingScoreJsonConverter
 MostaqlK.Types.Brands.RatingScoreJsonConverter.RatingScoreJsonConverter() -> void
+MostaqlK.Types.Brands.ReleaseChannel
+MostaqlK.Types.Brands.ReleaseChannel.Canary = 1 -> MostaqlK.Types.Brands.ReleaseChannel
+MostaqlK.Types.Brands.ReleaseChannel.Stable = 0 -> MostaqlK.Types.Brands.ReleaseChannel
+MostaqlK.Types.Brands.ReleaseChannelExtensions
+MostaqlK.Types.Brands.ReleaseChannelJsonConverter
+MostaqlK.Types.Brands.ReleaseChannelJsonConverter.ReleaseChannelJsonConverter() -> void
 MostaqlK.Types.Brands.RenewalPeriodText
 MostaqlK.Types.Brands.RenewalPeriodText.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.RenewalPeriodText.Equals(MostaqlK.Types.Brands.RenewalPeriodText other) -> bool
@@ -414,6 +583,16 @@ MostaqlK.Types.Brands.RenewalPeriodText.Primitive.get -> MostaqlK.Types.Primitiv
 MostaqlK.Types.Brands.RenewalPeriodText.RenewalPeriodText() -> void
 MostaqlK.Types.Brands.RenewalPeriodTextJsonConverter
 MostaqlK.Types.Brands.RenewalPeriodTextJsonConverter.RenewalPeriodTextJsonConverter() -> void
+MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Brands.RungOutcomeKind.AbortedTerminal = 5 -> MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Brands.RungOutcomeKind.Escalated = 2 -> MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Brands.RungOutcomeKind.Retried = 1 -> MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Brands.RungOutcomeKind.SkippedBudget = 3 -> MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Brands.RungOutcomeKind.SkippedUnavailable = 4 -> MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Brands.RungOutcomeKind.Won = 0 -> MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Brands.RungOutcomeKindExtensions
+MostaqlK.Types.Brands.RungOutcomeKindJsonConverter
+MostaqlK.Types.Brands.RungOutcomeKindJsonConverter.RungOutcomeKindJsonConverter() -> void
 MostaqlK.Types.Brands.SchemaModuleId
 MostaqlK.Types.Brands.SchemaModuleId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.SchemaModuleId.Equals(MostaqlK.Types.Brands.SchemaModuleId other) -> bool
@@ -485,6 +664,78 @@ MostaqlK.Types.Brands.TableName.Primitive.get -> MostaqlK.Types.Primitives.Lower
 MostaqlK.Types.Brands.TableName.TableName() -> void
 MostaqlK.Types.Brands.TableNameJsonConverter
 MostaqlK.Types.Brands.TableNameJsonConverter.TableNameJsonConverter() -> void
+MostaqlK.Types.Brands.TelegramCallbackData
+MostaqlK.Types.Brands.TelegramCallbackData.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.TelegramCallbackData.Equals(MostaqlK.Types.Brands.TelegramCallbackData other) -> bool
+MostaqlK.Types.Brands.TelegramCallbackData.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.TelegramCallbackData.TelegramCallbackData() -> void
+MostaqlK.Types.Brands.TelegramCallbackDataJsonConverter
+MostaqlK.Types.Brands.TelegramCallbackDataJsonConverter.TelegramCallbackDataJsonConverter() -> void
+MostaqlK.Types.Brands.TelegramChatId
+MostaqlK.Types.Brands.TelegramChatId.AsPlain() -> MostaqlK.Types.Primitives.PlainLong
+MostaqlK.Types.Brands.TelegramChatId.Equals(MostaqlK.Types.Brands.TelegramChatId other) -> bool
+MostaqlK.Types.Brands.TelegramChatId.Primitive.get -> MostaqlK.Types.Primitives.PlainLong
+MostaqlK.Types.Brands.TelegramChatId.TelegramChatId() -> void
+MostaqlK.Types.Brands.TelegramChatIdJsonConverter
+MostaqlK.Types.Brands.TelegramChatIdJsonConverter.TelegramChatIdJsonConverter() -> void
+MostaqlK.Types.Brands.TelegramMessageId
+MostaqlK.Types.Brands.TelegramMessageId.AsPlain() -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.TelegramMessageId.Equals(MostaqlK.Types.Brands.TelegramMessageId other) -> bool
+MostaqlK.Types.Brands.TelegramMessageId.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.TelegramMessageId.TelegramMessageId() -> void
+MostaqlK.Types.Brands.TelegramMessageIdJsonConverter
+MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.TelegramMessageIdJsonConverter() -> void
+MostaqlK.Types.Brands.TransportCostUnits
+MostaqlK.Types.Brands.TransportCostUnits.Equals(MostaqlK.Types.Brands.TransportCostUnits other) -> bool
+MostaqlK.Types.Brands.TransportCostUnits.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.TransportCostUnits.TransportCostUnits() -> void
+MostaqlK.Types.Brands.TransportCostUnitsJsonConverter
+MostaqlK.Types.Brands.TransportCostUnitsJsonConverter.TransportCostUnitsJsonConverter() -> void
+MostaqlK.Types.Brands.TransportPluginKey
+MostaqlK.Types.Brands.TransportPluginKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.TransportPluginKey.Equals(MostaqlK.Types.Brands.TransportPluginKey other) -> bool
+MostaqlK.Types.Brands.TransportPluginKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.TransportPluginKey.TransportPluginKey() -> void
+MostaqlK.Types.Brands.TransportPluginKeyJsonConverter
+MostaqlK.Types.Brands.TransportPluginKeyJsonConverter.TransportPluginKeyJsonConverter() -> void
+MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.Clean = 0 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.ClientError4xx = 5 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.Missing = 4 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.RateLimited429 = 1 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.SecurityViolation = 8 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.ServerError5xx = 6 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.TlsOrWafBlocked = 2 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.TransientNetwork = 7 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKind.WafTokenRequired = 3 -> MostaqlK.Types.Brands.TransportSignalKind
+MostaqlK.Types.Brands.TransportSignalKindExtensions
+MostaqlK.Types.Brands.TransportSignalKindJsonConverter
+MostaqlK.Types.Brands.TransportSignalKindJsonConverter.TransportSignalKindJsonConverter() -> void
+MostaqlK.Types.Brands.TransportTier
+MostaqlK.Types.Brands.TransportTier.Auto = 3 -> MostaqlK.Types.Brands.TransportTier
+MostaqlK.Types.Brands.TransportTier.Cffi = 1 -> MostaqlK.Types.Brands.TransportTier
+MostaqlK.Types.Brands.TransportTier.Custom = 2 -> MostaqlK.Types.Brands.TransportTier
+MostaqlK.Types.Brands.TransportTier.Requests = 0 -> MostaqlK.Types.Brands.TransportTier
+MostaqlK.Types.Brands.TransportTierExtensions
+MostaqlK.Types.Brands.TransportTierJsonConverter
+MostaqlK.Types.Brands.TransportTierJsonConverter.TransportTierJsonConverter() -> void
+MostaqlK.Types.Brands.TransportTransitionReason
+MostaqlK.Types.Brands.TransportTransitionReason.CleanWin = 1 -> MostaqlK.Types.Brands.TransportTransitionReason
+MostaqlK.Types.Brands.TransportTransitionReason.ConsecutiveBlocks = 3 -> MostaqlK.Types.Brands.TransportTransitionReason
+MostaqlK.Types.Brands.TransportTransitionReason.Initial = 0 -> MostaqlK.Types.Brands.TransportTransitionReason
+MostaqlK.Types.Brands.TransportTransitionReason.ManualReset = 5 -> MostaqlK.Types.Brands.TransportTransitionReason
+MostaqlK.Types.Brands.TransportTransitionReason.ProbeDue = 4 -> MostaqlK.Types.Brands.TransportTransitionReason
+MostaqlK.Types.Brands.TransportTransitionReason.TlsBlock = 2 -> MostaqlK.Types.Brands.TransportTransitionReason
+MostaqlK.Types.Brands.TransportTransitionReasonExtensions
+MostaqlK.Types.Brands.TransportTransitionReasonJsonConverter
+MostaqlK.Types.Brands.TransportTransitionReasonJsonConverter.TransportTransitionReasonJsonConverter() -> void
+MostaqlK.Types.Brands.UpgradeActionKey
+MostaqlK.Types.Brands.UpgradeActionKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.UpgradeActionKey.Equals(MostaqlK.Types.Brands.UpgradeActionKey other) -> bool
+MostaqlK.Types.Brands.UpgradeActionKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.UpgradeActionKey.UpgradeActionKey() -> void
+MostaqlK.Types.Brands.UpgradeActionKeyJsonConverter
+MostaqlK.Types.Brands.UpgradeActionKeyJsonConverter.UpgradeActionKeyJsonConverter() -> void
 MostaqlK.Types.Brands.UrlSlug
 MostaqlK.Types.Brands.UrlSlug.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.UrlSlug.Equals(MostaqlK.Types.Brands.UrlSlug other) -> bool
@@ -670,6 +921,21 @@ MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.Equals(MostaqlK.Types.Sha
 MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.LoadedAtUtc.get -> MostaqlK.Types.Brands.UtcTimestamp
 MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.LoadedAtUtc.init -> void
 MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.Ready(TData Data, MostaqlK.Types.Brands.UtcTimestamp LoadedAtUtc) -> void
+MostaqlK.Types.Shapes.RungWitness
+MostaqlK.Types.Shapes.RungWitness.<Clone>$() -> MostaqlK.Types.Shapes.RungWitness!
+MostaqlK.Types.Shapes.RungWitness.CostUnits.get -> MostaqlK.Types.Brands.TransportCostUnits
+MostaqlK.Types.Shapes.RungWitness.CostUnits.init -> void
+MostaqlK.Types.Shapes.RungWitness.Deconstruct(out MostaqlK.Types.Brands.EffectiveTransportTier Tier, out MostaqlK.Types.Brands.LadderRuleId RuleId, out MostaqlK.Types.Brands.RungOutcomeKind Outcome, out MostaqlK.Types.Brands.TransportSignalKind? Signal, out MostaqlK.Types.Brands.TransportCostUnits CostUnits) -> void
+MostaqlK.Types.Shapes.RungWitness.Equals(MostaqlK.Types.Shapes.RungWitness? other) -> bool
+MostaqlK.Types.Shapes.RungWitness.Outcome.get -> MostaqlK.Types.Brands.RungOutcomeKind
+MostaqlK.Types.Shapes.RungWitness.Outcome.init -> void
+MostaqlK.Types.Shapes.RungWitness.RuleId.get -> MostaqlK.Types.Brands.LadderRuleId
+MostaqlK.Types.Shapes.RungWitness.RuleId.init -> void
+MostaqlK.Types.Shapes.RungWitness.RungWitness(MostaqlK.Types.Brands.EffectiveTransportTier Tier, MostaqlK.Types.Brands.LadderRuleId RuleId, MostaqlK.Types.Brands.RungOutcomeKind Outcome, MostaqlK.Types.Brands.TransportSignalKind? Signal, MostaqlK.Types.Brands.TransportCostUnits CostUnits) -> void
+MostaqlK.Types.Shapes.RungWitness.Signal.get -> MostaqlK.Types.Brands.TransportSignalKind?
+MostaqlK.Types.Shapes.RungWitness.Signal.init -> void
+MostaqlK.Types.Shapes.RungWitness.Tier.get -> MostaqlK.Types.Brands.EffectiveTransportTier
+MostaqlK.Types.Shapes.RungWitness.Tier.init -> void
 MostaqlK.Types.Shapes.SchemaColumnRef
 MostaqlK.Types.Shapes.SchemaColumnRef.Column.get -> MostaqlK.Types.Brands.ColumnName
 MostaqlK.Types.Shapes.SchemaColumnRef.Column.init -> void
@@ -679,11 +945,45 @@ MostaqlK.Types.Shapes.SchemaColumnRef.SchemaColumnRef() -> void
 MostaqlK.Types.Shapes.SchemaColumnRef.SchemaColumnRef(MostaqlK.Types.Brands.TableName Table, MostaqlK.Types.Brands.ColumnName Column) -> void
 MostaqlK.Types.Shapes.SchemaColumnRef.Table.get -> MostaqlK.Types.Brands.TableName
 MostaqlK.Types.Shapes.SchemaColumnRef.Table.init -> void
+MostaqlK.Types.Shapes.TransportAuditTrail
+MostaqlK.Types.Shapes.TransportAuditTrail.<Clone>$() -> MostaqlK.Types.Shapes.TransportAuditTrail!
+MostaqlK.Types.Shapes.TransportAuditTrail.Deconstruct(out MostaqlK.Types.Brands.EffectiveTransportTier? Winner, out MostaqlK.Types.Brands.LadderRuleId WinningRuleId, out System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Shapes.RungWitness!>! Witnesses, out MostaqlK.Types.Brands.DeadlineBudgetMs TotalBudget, out MostaqlK.Types.Brands.TransportCostUnits SpentCost) -> void
+MostaqlK.Types.Shapes.TransportAuditTrail.Equals(MostaqlK.Types.Shapes.TransportAuditTrail? other) -> bool
+MostaqlK.Types.Shapes.TransportAuditTrail.SpentCost.get -> MostaqlK.Types.Brands.TransportCostUnits
+MostaqlK.Types.Shapes.TransportAuditTrail.SpentCost.init -> void
+MostaqlK.Types.Shapes.TransportAuditTrail.TotalBudget.get -> MostaqlK.Types.Brands.DeadlineBudgetMs
+MostaqlK.Types.Shapes.TransportAuditTrail.TotalBudget.init -> void
+MostaqlK.Types.Shapes.TransportAuditTrail.TransportAuditTrail(MostaqlK.Types.Brands.EffectiveTransportTier? Winner, MostaqlK.Types.Brands.LadderRuleId WinningRuleId, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Shapes.RungWitness!>! Witnesses, MostaqlK.Types.Brands.DeadlineBudgetMs TotalBudget, MostaqlK.Types.Brands.TransportCostUnits SpentCost) -> void
+MostaqlK.Types.Shapes.TransportAuditTrail.Winner.get -> MostaqlK.Types.Brands.EffectiveTransportTier?
+MostaqlK.Types.Shapes.TransportAuditTrail.Winner.init -> void
+MostaqlK.Types.Shapes.TransportAuditTrail.WinningRuleId.get -> MostaqlK.Types.Brands.LadderRuleId
+MostaqlK.Types.Shapes.TransportAuditTrail.WinningRuleId.init -> void
+MostaqlK.Types.Shapes.TransportAuditTrail.Witnesses.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Shapes.RungWitness!>!
+MostaqlK.Types.Shapes.TransportAuditTrail.Witnesses.init -> void
+MostaqlK.Types.Shapes.TransportRequirement
+MostaqlK.Types.Shapes.TransportRequirement.<Clone>$() -> MostaqlK.Types.Shapes.TransportRequirement!
+MostaqlK.Types.Shapes.TransportRequirement.CustomPluginKey.get -> MostaqlK.Types.Brands.TransportPluginKey?
+MostaqlK.Types.Shapes.TransportRequirement.CustomPluginKey.init -> void
+MostaqlK.Types.Shapes.TransportRequirement.Deconstruct(out MostaqlK.Types.Brands.TransportTier Tier, out MostaqlK.Types.Brands.ImpersonationProfile? PreferredImpersonation, out MostaqlK.Types.Brands.TransportPluginKey? CustomPluginKey) -> void
+MostaqlK.Types.Shapes.TransportRequirement.Equals(MostaqlK.Types.Shapes.TransportRequirement? other) -> bool
+MostaqlK.Types.Shapes.TransportRequirement.PreferredImpersonation.get -> MostaqlK.Types.Brands.ImpersonationProfile?
+MostaqlK.Types.Shapes.TransportRequirement.PreferredImpersonation.init -> void
+MostaqlK.Types.Shapes.TransportRequirement.Tier.get -> MostaqlK.Types.Brands.TransportTier
+MostaqlK.Types.Shapes.TransportRequirement.Tier.init -> void
+MostaqlK.Types.Shapes.TransportRequirement.TransportRequirement(MostaqlK.Types.Brands.TransportTier Tier, MostaqlK.Types.Brands.ImpersonationProfile? PreferredImpersonation, MostaqlK.Types.Brands.TransportPluginKey? CustomPluginKey) -> void
 abstract MostaqlK.Types.Primitives.CanonicalBrandJsonConverter<T>.ParseFromJson(MostaqlK.Types.Primitives.PlainString raw) -> T
 abstract MostaqlK.Types.Primitives.CanonicalBrandJsonConverter<T>.ToWire(T value) -> MostaqlK.Types.Primitives.PlainString
 abstract MostaqlK.Types.Shapes.AsyncOperationState<TData>.<Clone>$() -> MostaqlK.Types.Shapes.AsyncOperationState<TData>!
+override MostaqlK.Types.Brands.AccessSoulId.GetHashCode() -> int
+override MostaqlK.Types.Brands.AccessSoulId.ToString() -> string!
+override MostaqlK.Types.Brands.AccessTierRank.GetHashCode() -> int
+override MostaqlK.Types.Brands.AccessTierRank.ToString() -> string!
 override MostaqlK.Types.Brands.AdminPageKey.GetHashCode() -> int
 override MostaqlK.Types.Brands.AdminPageKey.ToString() -> string!
+override MostaqlK.Types.Brands.ApiConsumerId.GetHashCode() -> int
+override MostaqlK.Types.Brands.ApiConsumerId.ToString() -> string!
+override MostaqlK.Types.Brands.ApiProjectId.GetHashCode() -> int
+override MostaqlK.Types.Brands.ApiProjectId.ToString() -> string!
 override MostaqlK.Types.Brands.AppRoutePath.GetHashCode() -> int
 override MostaqlK.Types.Brands.AppRoutePath.ToString() -> string!
 override MostaqlK.Types.Brands.AssetId.GetHashCode() -> int
@@ -692,6 +992,10 @@ override MostaqlK.Types.Brands.AssetIdJsonConverter.Read(ref System.Text.Json.Ut
 override MostaqlK.Types.Brands.AssetIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.AssetId value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.AuthToken.GetHashCode() -> int
 override MostaqlK.Types.Brands.AuthToken.ToString() -> string!
+override MostaqlK.Types.Brands.BoundReasonCode.GetHashCode() -> int
+override MostaqlK.Types.Brands.BoundReasonCode.ToString() -> string!
+override MostaqlK.Types.Brands.BucketSubjectKey.GetHashCode() -> int
+override MostaqlK.Types.Brands.BucketSubjectKey.ToString() -> string!
 override MostaqlK.Types.Brands.BudgetBandKey.GetHashCode() -> int
 override MostaqlK.Types.Brands.BudgetBandKey.ToString() -> string!
 override MostaqlK.Types.Brands.BudgetText.GetHashCode() -> int
@@ -702,16 +1006,24 @@ override MostaqlK.Types.Brands.ByteSizeJsonConverter.Read(ref System.Text.Json.U
 override MostaqlK.Types.Brands.ByteSizeJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.ByteSize value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.CanonicalProjectUrl.GetHashCode() -> int
 override MostaqlK.Types.Brands.CanonicalProjectUrl.ToString() -> string!
+override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.GetHashCode() -> int
+override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.ToString() -> string!
 override MostaqlK.Types.Brands.CapabilityId.GetHashCode() -> int
 override MostaqlK.Types.Brands.CapabilityId.ToString() -> string!
 override MostaqlK.Types.Brands.ClientMetaText.GetHashCode() -> int
 override MostaqlK.Types.Brands.ClientMetaText.ToString() -> string!
 override MostaqlK.Types.Brands.ColumnName.GetHashCode() -> int
 override MostaqlK.Types.Brands.ColumnName.ToString() -> string!
+override MostaqlK.Types.Brands.ConfigEnvelopeId.GetHashCode() -> int
+override MostaqlK.Types.Brands.ConfigEnvelopeId.ToString() -> string!
 override MostaqlK.Types.Brands.CookieName.GetHashCode() -> int
 override MostaqlK.Types.Brands.CookieName.ToString() -> string!
 override MostaqlK.Types.Brands.CurrencyIso.GetHashCode() -> int
 override MostaqlK.Types.Brands.CurrencyIso.ToString() -> string!
+override MostaqlK.Types.Brands.DeadlineBudgetMs.GetHashCode() -> int
+override MostaqlK.Types.Brands.DeadlineBudgetMs.ToString() -> string!
+override MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.DeadlineBudgetMs
+override MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.DeadlineBudgetMs value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.DiagnosticMessage.GetHashCode() -> int
 override MostaqlK.Types.Brands.DiagnosticMessage.ToString() -> string!
 override MostaqlK.Types.Brands.DomainName.GetHashCode() -> int
@@ -722,10 +1034,16 @@ override MostaqlK.Types.Brands.DurationDaysJsonConverter.Read(ref System.Text.Js
 override MostaqlK.Types.Brands.DurationDaysJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.DurationDays value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.EntityCompositeKey.GetHashCode() -> int
 override MostaqlK.Types.Brands.EntityCompositeKey.ToString() -> string!
+override MostaqlK.Types.Brands.EscalationThreshold.GetHashCode() -> int
+override MostaqlK.Types.Brands.EscalationThreshold.ToString() -> string!
+override MostaqlK.Types.Brands.EscalationThresholdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.EscalationThreshold
+override MostaqlK.Types.Brands.EscalationThresholdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.EscalationThreshold value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.FailureCode.GetHashCode() -> int
 override MostaqlK.Types.Brands.FailureCode.ToString() -> string!
 override MostaqlK.Types.Brands.FeatureFlagKey.GetHashCode() -> int
 override MostaqlK.Types.Brands.FeatureFlagKey.ToString() -> string!
+override MostaqlK.Types.Brands.FeatureId.GetHashCode() -> int
+override MostaqlK.Types.Brands.FeatureId.ToString() -> string!
 override MostaqlK.Types.Brands.FencingToken.GetHashCode() -> int
 override MostaqlK.Types.Brands.FencingToken.ToString() -> string!
 override MostaqlK.Types.Brands.FieldKey.GetHashCode() -> int
@@ -740,6 +1058,8 @@ override MostaqlK.Types.Brands.FilterFacetValue.GetHashCode() -> int
 override MostaqlK.Types.Brands.FilterFacetValue.ToString() -> string!
 override MostaqlK.Types.Brands.FilterKey.GetHashCode() -> int
 override MostaqlK.Types.Brands.FilterKey.ToString() -> string!
+override MostaqlK.Types.Brands.FlagRuleId.GetHashCode() -> int
+override MostaqlK.Types.Brands.FlagRuleId.ToString() -> string!
 override MostaqlK.Types.Brands.HexColor.GetHashCode() -> int
 override MostaqlK.Types.Brands.HexColor.ToString() -> string!
 override MostaqlK.Types.Brands.HttpStatusCodeValue.GetHashCode() -> int
@@ -748,14 +1068,20 @@ override MostaqlK.Types.Brands.HttpStatusCodeValueJsonConverter.Read(ref System.
 override MostaqlK.Types.Brands.HttpStatusCodeValueJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.HttpStatusCodeValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.HttpUrl.GetHashCode() -> int
 override MostaqlK.Types.Brands.HttpUrl.ToString() -> string!
+override MostaqlK.Types.Brands.ImpersonationProfile.GetHashCode() -> int
+override MostaqlK.Types.Brands.ImpersonationProfile.ToString() -> string!
 override MostaqlK.Types.Brands.InternalProjectId.GetHashCode() -> int
 override MostaqlK.Types.Brands.InternalProjectId.ToString() -> string!
 override MostaqlK.Types.Brands.InternalProjectIdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.InternalProjectId
 override MostaqlK.Types.Brands.InternalProjectIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.InternalProjectId value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.LabelKey.GetHashCode() -> int
 override MostaqlK.Types.Brands.LabelKey.ToString() -> string!
+override MostaqlK.Types.Brands.LadderRuleId.GetHashCode() -> int
+override MostaqlK.Types.Brands.LadderRuleId.ToString() -> string!
 override MostaqlK.Types.Brands.LanguageTag.GetHashCode() -> int
 override MostaqlK.Types.Brands.LanguageTag.ToString() -> string!
+override MostaqlK.Types.Brands.OpaquePageToken.GetHashCode() -> int
+override MostaqlK.Types.Brands.OpaquePageToken.ToString() -> string!
 override MostaqlK.Types.Brands.OperationId.GetHashCode() -> int
 override MostaqlK.Types.Brands.OperationId.ToString() -> string!
 override MostaqlK.Types.Brands.OwnerId.GetHashCode() -> int
@@ -766,6 +1092,10 @@ override MostaqlK.Types.Brands.PerformerKey.GetHashCode() -> int
 override MostaqlK.Types.Brands.PerformerKey.ToString() -> string!
 override MostaqlK.Types.Brands.PersonName.GetHashCode() -> int
 override MostaqlK.Types.Brands.PersonName.ToString() -> string!
+override MostaqlK.Types.Brands.PlanTierId.GetHashCode() -> int
+override MostaqlK.Types.Brands.PlanTierId.ToString() -> string!
+override MostaqlK.Types.Brands.PolicyCode.GetHashCode() -> int
+override MostaqlK.Types.Brands.PolicyCode.ToString() -> string!
 override MostaqlK.Types.Brands.PollIntervalSeconds.GetHashCode() -> int
 override MostaqlK.Types.Brands.PollIntervalSeconds.ToString() -> string!
 override MostaqlK.Types.Brands.PollIntervalSecondsJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.PollIntervalSeconds
@@ -786,6 +1116,8 @@ override MostaqlK.Types.Brands.ProposalCountJsonConverter.Read(ref System.Text.J
 override MostaqlK.Types.Brands.ProposalCountJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.ProposalCount value, System.Text.Json.JsonSerializerOptions! options) -> void
 override MostaqlK.Types.Brands.QueryString.GetHashCode() -> int
 override MostaqlK.Types.Brands.QueryString.ToString() -> string!
+override MostaqlK.Types.Brands.QuotaMetricId.GetHashCode() -> int
+override MostaqlK.Types.Brands.QuotaMetricId.ToString() -> string!
 override MostaqlK.Types.Brands.RateLimitRpm.GetHashCode() -> int
 override MostaqlK.Types.Brands.RateLimitRpm.ToString() -> string!
 override MostaqlK.Types.Brands.RateLimitRpmJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.RateLimitRpm
@@ -822,6 +1154,24 @@ override MostaqlK.Types.Brands.SourceId.GetHashCode() -> int
 override MostaqlK.Types.Brands.SourceId.ToString() -> string!
 override MostaqlK.Types.Brands.TableName.GetHashCode() -> int
 override MostaqlK.Types.Brands.TableName.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramCallbackData.GetHashCode() -> int
+override MostaqlK.Types.Brands.TelegramCallbackData.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramChatId.GetHashCode() -> int
+override MostaqlK.Types.Brands.TelegramChatId.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramChatIdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TelegramChatId
+override MostaqlK.Types.Brands.TelegramChatIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TelegramChatId value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.TelegramMessageId.GetHashCode() -> int
+override MostaqlK.Types.Brands.TelegramMessageId.ToString() -> string!
+override MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TelegramMessageId
+override MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TelegramMessageId value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.TransportCostUnits.GetHashCode() -> int
+override MostaqlK.Types.Brands.TransportCostUnits.ToString() -> string!
+override MostaqlK.Types.Brands.TransportCostUnitsJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TransportCostUnits
+override MostaqlK.Types.Brands.TransportCostUnitsJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TransportCostUnits value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.TransportPluginKey.GetHashCode() -> int
+override MostaqlK.Types.Brands.TransportPluginKey.ToString() -> string!
+override MostaqlK.Types.Brands.UpgradeActionKey.GetHashCode() -> int
+override MostaqlK.Types.Brands.UpgradeActionKey.ToString() -> string!
 override MostaqlK.Types.Brands.UrlSlug.GetHashCode() -> int
 override MostaqlK.Types.Brands.UrlSlug.ToString() -> string!
 override MostaqlK.Types.Brands.UtcTimestamp.GetHashCode() -> int
@@ -897,12 +1247,36 @@ override MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.Equals(object? o
 override MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.GetHashCode() -> int
 override MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.ToString() -> string!
 override MostaqlK.Types.Shapes.AsyncOperationState<TData>.ToString() -> string!
+override MostaqlK.Types.Shapes.RungWitness.Equals(object? obj) -> bool
+override MostaqlK.Types.Shapes.RungWitness.GetHashCode() -> int
+override MostaqlK.Types.Shapes.RungWitness.ToString() -> string!
 override MostaqlK.Types.Shapes.SchemaColumnRef.GetHashCode() -> int
 override MostaqlK.Types.Shapes.SchemaColumnRef.ToString() -> string!
+override MostaqlK.Types.Shapes.TransportAuditTrail.Equals(object? obj) -> bool
+override MostaqlK.Types.Shapes.TransportAuditTrail.GetHashCode() -> int
+override MostaqlK.Types.Shapes.TransportAuditTrail.ToString() -> string!
+override MostaqlK.Types.Shapes.TransportRequirement.Equals(object? obj) -> bool
+override MostaqlK.Types.Shapes.TransportRequirement.GetHashCode() -> int
+override MostaqlK.Types.Shapes.TransportRequirement.ToString() -> string!
 override sealed MostaqlK.Types.Shapes.AsyncOperationState<TData>.Failed.Equals(MostaqlK.Types.Shapes.AsyncOperationState<TData>? other) -> bool
 override sealed MostaqlK.Types.Shapes.AsyncOperationState<TData>.Idle.Equals(MostaqlK.Types.Shapes.AsyncOperationState<TData>? other) -> bool
 override sealed MostaqlK.Types.Shapes.AsyncOperationState<TData>.Loading.Equals(MostaqlK.Types.Shapes.AsyncOperationState<TData>? other) -> bool
 override sealed MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.Equals(MostaqlK.Types.Shapes.AsyncOperationState<TData>? other) -> bool
+static MostaqlK.Types.Brands.AccessSoulId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.AccessSoulId
+static MostaqlK.Types.Brands.AccessSoulId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.AccessSoulId id) -> bool
+static MostaqlK.Types.Brands.AccessSoulId.operator !=(MostaqlK.Types.Brands.AccessSoulId left, MostaqlK.Types.Brands.AccessSoulId right) -> bool
+static MostaqlK.Types.Brands.AccessSoulId.operator ==(MostaqlK.Types.Brands.AccessSoulId left, MostaqlK.Types.Brands.AccessSoulId right) -> bool
+static MostaqlK.Types.Brands.AccessTierRank.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AccessTierRank.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.AccessTierRank rank) -> bool
+static MostaqlK.Types.Brands.AccessTierRank.operator !=(MostaqlK.Types.Brands.AccessTierRank left, MostaqlK.Types.Brands.AccessTierRank right) -> bool
+static MostaqlK.Types.Brands.AccessTierRank.operator ==(MostaqlK.Types.Brands.AccessTierRank left, MostaqlK.Types.Brands.AccessTierRank right) -> bool
+static MostaqlK.Types.Brands.AccessTierRanks.EntitlementPlan.get -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AccessTierRanks.FeatureFlag.get -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AccessTierRanks.HostCapability.get -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AccessTierRanks.SecurityPolicy.get -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AccessTierRanks.SourceCapability.get -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AccessTierRanks.Terminal.get -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AccessTierRanks.UsageQuota.get -> MostaqlK.Types.Brands.AccessTierRank
 static MostaqlK.Types.Brands.AdminPageKey.Clients.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Content.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Economics.get -> MostaqlK.Types.Brands.AdminPageKey
@@ -922,6 +1296,14 @@ static MostaqlK.Types.Brands.AdminPageKey.operator ==(MostaqlK.Types.Brands.Admi
 static MostaqlK.Types.Brands.AnalyticsCohortExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.AnalyticsCohort fallback = MostaqlK.Types.Brands.AnalyticsCohort.All) -> MostaqlK.Types.Brands.AnalyticsCohort
 static MostaqlK.Types.Brands.AnalyticsCohortExtensions.ToWire(this MostaqlK.Types.Brands.AnalyticsCohort cohort) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.AnalyticsCohortExtensions.ToWirePlain(this MostaqlK.Types.Brands.AnalyticsCohort cohort) -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Types.Brands.ApiConsumerId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ApiConsumerId
+static MostaqlK.Types.Brands.ApiConsumerId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ApiConsumerId id) -> bool
+static MostaqlK.Types.Brands.ApiConsumerId.operator !=(MostaqlK.Types.Brands.ApiConsumerId left, MostaqlK.Types.Brands.ApiConsumerId right) -> bool
+static MostaqlK.Types.Brands.ApiConsumerId.operator ==(MostaqlK.Types.Brands.ApiConsumerId left, MostaqlK.Types.Brands.ApiConsumerId right) -> bool
+static MostaqlK.Types.Brands.ApiProjectId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ApiProjectId
+static MostaqlK.Types.Brands.ApiProjectId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ApiProjectId id) -> bool
+static MostaqlK.Types.Brands.ApiProjectId.operator !=(MostaqlK.Types.Brands.ApiProjectId left, MostaqlK.Types.Brands.ApiProjectId right) -> bool
+static MostaqlK.Types.Brands.ApiProjectId.operator ==(MostaqlK.Types.Brands.ApiProjectId left, MostaqlK.Types.Brands.ApiProjectId right) -> bool
 static MostaqlK.Types.Brands.AppRoutePath.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.AppRoutePath
 static MostaqlK.Types.Brands.AppRoutePath.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.AppRoutePath path) -> bool
 static MostaqlK.Types.Brands.AppRoutePath.operator !=(MostaqlK.Types.Brands.AppRoutePath left, MostaqlK.Types.Brands.AppRoutePath right) -> bool
@@ -939,6 +1321,14 @@ static MostaqlK.Types.Brands.AuthModeExtensions.TryParse(MostaqlK.Types.Primitiv
 static MostaqlK.Types.Brands.AuthToken.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.AuthToken
 static MostaqlK.Types.Brands.AuthToken.operator !=(MostaqlK.Types.Brands.AuthToken left, MostaqlK.Types.Brands.AuthToken right) -> bool
 static MostaqlK.Types.Brands.AuthToken.operator ==(MostaqlK.Types.Brands.AuthToken left, MostaqlK.Types.Brands.AuthToken right) -> bool
+static MostaqlK.Types.Brands.BoundReasonCode.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.BoundReasonCode
+static MostaqlK.Types.Brands.BoundReasonCode.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.BoundReasonCode id) -> bool
+static MostaqlK.Types.Brands.BoundReasonCode.operator !=(MostaqlK.Types.Brands.BoundReasonCode left, MostaqlK.Types.Brands.BoundReasonCode right) -> bool
+static MostaqlK.Types.Brands.BoundReasonCode.operator ==(MostaqlK.Types.Brands.BoundReasonCode left, MostaqlK.Types.Brands.BoundReasonCode right) -> bool
+static MostaqlK.Types.Brands.BucketSubjectKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.BucketSubjectKey
+static MostaqlK.Types.Brands.BucketSubjectKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.BucketSubjectKey key) -> bool
+static MostaqlK.Types.Brands.BucketSubjectKey.operator !=(MostaqlK.Types.Brands.BucketSubjectKey left, MostaqlK.Types.Brands.BucketSubjectKey right) -> bool
+static MostaqlK.Types.Brands.BucketSubjectKey.operator ==(MostaqlK.Types.Brands.BucketSubjectKey left, MostaqlK.Types.Brands.BucketSubjectKey right) -> bool
 static MostaqlK.Types.Brands.BudgetBandKey.All.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.BudgetBandKey>!
 static MostaqlK.Types.Brands.BudgetBandKey.Band100To499.get -> MostaqlK.Types.Brands.BudgetBandKey
 static MostaqlK.Types.Brands.BudgetBandKey.Band500To999.get -> MostaqlK.Types.Brands.BudgetBandKey
@@ -958,10 +1348,18 @@ static MostaqlK.Types.Brands.ByteSize.Zero.get -> MostaqlK.Types.Brands.ByteSize
 static MostaqlK.Types.Brands.ByteSize.operator !=(MostaqlK.Types.Brands.ByteSize left, MostaqlK.Types.Brands.ByteSize right) -> bool
 static MostaqlK.Types.Brands.ByteSize.operator ==(MostaqlK.Types.Brands.ByteSize left, MostaqlK.Types.Brands.ByteSize right) -> bool
 static MostaqlK.Types.Brands.CanonicalProjectUrl.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CanonicalProjectUrl
+static MostaqlK.Types.Brands.CanonicalProjectUrl.From(MostaqlK.Types.Primitives.PlainString input, MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> MostaqlK.Types.Brands.CanonicalProjectUrl
 static MostaqlK.Types.Brands.CanonicalProjectUrl.FromParts(MostaqlK.Types.Primitives.PlainString siteRoot, MostaqlK.Types.Brands.SiteProjectId siteProjectId, MostaqlK.Types.Brands.UrlSlug slug) -> MostaqlK.Types.Brands.CanonicalProjectUrl
+static MostaqlK.Types.Brands.CanonicalProjectUrl.TryFrom(MostaqlK.Types.Primitives.PlainString input, MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern, out MostaqlK.Types.Brands.CanonicalProjectUrl url) -> bool
 static MostaqlK.Types.Brands.CanonicalProjectUrl.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CanonicalProjectUrl url) -> bool
 static MostaqlK.Types.Brands.CanonicalProjectUrl.operator !=(MostaqlK.Types.Brands.CanonicalProjectUrl left, MostaqlK.Types.Brands.CanonicalProjectUrl right) -> bool
 static MostaqlK.Types.Brands.CanonicalProjectUrl.operator ==(MostaqlK.Types.Brands.CanonicalProjectUrl left, MostaqlK.Types.Brands.CanonicalProjectUrl right) -> bool
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Default.get -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.DefaultSource.get -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> bool
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.operator !=(MostaqlK.Types.Brands.CanonicalProjectUrlPattern left, MostaqlK.Types.Brands.CanonicalProjectUrlPattern right) -> bool
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.operator ==(MostaqlK.Types.Brands.CanonicalProjectUrlPattern left, MostaqlK.Types.Brands.CanonicalProjectUrlPattern right) -> bool
 static MostaqlK.Types.Brands.CapabilityId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CapabilityId
 static MostaqlK.Types.Brands.CapabilityId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CapabilityId id) -> bool
 static MostaqlK.Types.Brands.CapabilityId.operator !=(MostaqlK.Types.Brands.CapabilityId left, MostaqlK.Types.Brands.CapabilityId right) -> bool
@@ -974,6 +1372,10 @@ static MostaqlK.Types.Brands.ColumnName.From(MostaqlK.Types.Primitives.PlainStri
 static MostaqlK.Types.Brands.ColumnName.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ColumnName column) -> bool
 static MostaqlK.Types.Brands.ColumnName.operator !=(MostaqlK.Types.Brands.ColumnName left, MostaqlK.Types.Brands.ColumnName right) -> bool
 static MostaqlK.Types.Brands.ColumnName.operator ==(MostaqlK.Types.Brands.ColumnName left, MostaqlK.Types.Brands.ColumnName right) -> bool
+static MostaqlK.Types.Brands.ConfigEnvelopeId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ConfigEnvelopeId
+static MostaqlK.Types.Brands.ConfigEnvelopeId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ConfigEnvelopeId id) -> bool
+static MostaqlK.Types.Brands.ConfigEnvelopeId.operator !=(MostaqlK.Types.Brands.ConfigEnvelopeId left, MostaqlK.Types.Brands.ConfigEnvelopeId right) -> bool
+static MostaqlK.Types.Brands.ConfigEnvelopeId.operator ==(MostaqlK.Types.Brands.ConfigEnvelopeId left, MostaqlK.Types.Brands.ConfigEnvelopeId right) -> bool
 static MostaqlK.Types.Brands.CookieName.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CookieName
 static MostaqlK.Types.Brands.CookieName.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CookieName name) -> bool
 static MostaqlK.Types.Brands.CookieName.operator !=(MostaqlK.Types.Brands.CookieName left, MostaqlK.Types.Brands.CookieName right) -> bool
@@ -986,6 +1388,10 @@ static MostaqlK.Types.Brands.CurrencyIso.TryFrom(MostaqlK.Types.Primitives.Plain
 static MostaqlK.Types.Brands.CurrencyIso.Usd.get -> MostaqlK.Types.Brands.CurrencyIso
 static MostaqlK.Types.Brands.CurrencyIso.operator !=(MostaqlK.Types.Brands.CurrencyIso left, MostaqlK.Types.Brands.CurrencyIso right) -> bool
 static MostaqlK.Types.Brands.CurrencyIso.operator ==(MostaqlK.Types.Brands.CurrencyIso left, MostaqlK.Types.Brands.CurrencyIso right) -> bool
+static MostaqlK.Types.Brands.DeadlineBudgetMs.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.DeadlineBudgetMs
+static MostaqlK.Types.Brands.DeadlineBudgetMs.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.DeadlineBudgetMs budget) -> bool
+static MostaqlK.Types.Brands.DeadlineBudgetMs.operator !=(MostaqlK.Types.Brands.DeadlineBudgetMs left, MostaqlK.Types.Brands.DeadlineBudgetMs right) -> bool
+static MostaqlK.Types.Brands.DeadlineBudgetMs.operator ==(MostaqlK.Types.Brands.DeadlineBudgetMs left, MostaqlK.Types.Brands.DeadlineBudgetMs right) -> bool
 static MostaqlK.Types.Brands.DiagnosticMessage.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.DiagnosticMessage
 static MostaqlK.Types.Brands.DiagnosticMessage.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.DiagnosticMessage message) -> bool
 static MostaqlK.Types.Brands.DiagnosticMessage.operator !=(MostaqlK.Types.Brands.DiagnosticMessage left, MostaqlK.Types.Brands.DiagnosticMessage right) -> bool
@@ -997,11 +1403,17 @@ static MostaqlK.Types.Brands.DomainName.operator ==(MostaqlK.Types.Brands.Domain
 static MostaqlK.Types.Brands.DurationDays.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.DurationDays
 static MostaqlK.Types.Brands.DurationDays.operator !=(MostaqlK.Types.Brands.DurationDays left, MostaqlK.Types.Brands.DurationDays right) -> bool
 static MostaqlK.Types.Brands.DurationDays.operator ==(MostaqlK.Types.Brands.DurationDays left, MostaqlK.Types.Brands.DurationDays right) -> bool
+static MostaqlK.Types.Brands.EffectiveTransportTierExtensions.ToWire(this MostaqlK.Types.Brands.EffectiveTransportTier tier) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.EffectiveTransportTierExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.EffectiveTransportTier tier) -> bool
 static MostaqlK.Types.Brands.EntityCompositeKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.EntityCompositeKey
 static MostaqlK.Types.Brands.EntityCompositeKey.operator !=(MostaqlK.Types.Brands.EntityCompositeKey left, MostaqlK.Types.Brands.EntityCompositeKey right) -> bool
 static MostaqlK.Types.Brands.EntityCompositeKey.operator ==(MostaqlK.Types.Brands.EntityCompositeKey left, MostaqlK.Types.Brands.EntityCompositeKey right) -> bool
 static MostaqlK.Types.Brands.EnvelopeStatusExtensions.ToWire(this MostaqlK.Types.Brands.EnvelopeStatus status) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.EnvelopeStatusExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.EnvelopeStatus status) -> bool
+static MostaqlK.Types.Brands.EscalationThreshold.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.EscalationThreshold
+static MostaqlK.Types.Brands.EscalationThreshold.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.EscalationThreshold threshold) -> bool
+static MostaqlK.Types.Brands.EscalationThreshold.operator !=(MostaqlK.Types.Brands.EscalationThreshold left, MostaqlK.Types.Brands.EscalationThreshold right) -> bool
+static MostaqlK.Types.Brands.EscalationThreshold.operator ==(MostaqlK.Types.Brands.EscalationThreshold left, MostaqlK.Types.Brands.EscalationThreshold right) -> bool
 static MostaqlK.Types.Brands.ExportFormatExtensions.ToWire(this MostaqlK.Types.Brands.ExportFormat format) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.ExportFormatExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.ExportFormat format) -> bool
 static MostaqlK.Types.Brands.ExtractionPathExtensions.ParseOrUnknown(MostaqlK.Types.Primitives.PlainString raw) -> MostaqlK.Types.Brands.ExtractionPath
@@ -1027,6 +1439,10 @@ static MostaqlK.Types.Brands.FeatureFlagKey.From(MostaqlK.Types.Primitives.Plain
 static MostaqlK.Types.Brands.FeatureFlagKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FeatureFlagKey key) -> bool
 static MostaqlK.Types.Brands.FeatureFlagKey.operator !=(MostaqlK.Types.Brands.FeatureFlagKey left, MostaqlK.Types.Brands.FeatureFlagKey right) -> bool
 static MostaqlK.Types.Brands.FeatureFlagKey.operator ==(MostaqlK.Types.Brands.FeatureFlagKey left, MostaqlK.Types.Brands.FeatureFlagKey right) -> bool
+static MostaqlK.Types.Brands.FeatureId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FeatureId
+static MostaqlK.Types.Brands.FeatureId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FeatureId id) -> bool
+static MostaqlK.Types.Brands.FeatureId.operator !=(MostaqlK.Types.Brands.FeatureId left, MostaqlK.Types.Brands.FeatureId right) -> bool
+static MostaqlK.Types.Brands.FeatureId.operator ==(MostaqlK.Types.Brands.FeatureId left, MostaqlK.Types.Brands.FeatureId right) -> bool
 static MostaqlK.Types.Brands.FencingToken.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FencingToken
 static MostaqlK.Types.Brands.FencingToken.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FencingToken token) -> bool
 static MostaqlK.Types.Brands.FencingToken.operator !=(MostaqlK.Types.Brands.FencingToken left, MostaqlK.Types.Brands.FencingToken right) -> bool
@@ -1090,6 +1506,20 @@ static MostaqlK.Types.Brands.FilterKey.TryFrom(MostaqlK.Types.Primitives.PlainSt
 static MostaqlK.Types.Brands.FilterKey.Weekday.get -> MostaqlK.Types.Brands.FilterKey
 static MostaqlK.Types.Brands.FilterKey.operator !=(MostaqlK.Types.Brands.FilterKey left, MostaqlK.Types.Brands.FilterKey right) -> bool
 static MostaqlK.Types.Brands.FilterKey.operator ==(MostaqlK.Types.Brands.FilterKey left, MostaqlK.Types.Brands.FilterKey right) -> bool
+static MostaqlK.Types.Brands.FlagModeExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagMode fallback = MostaqlK.Types.Brands.FlagMode.SoftGate) -> MostaqlK.Types.Brands.FlagMode
+static MostaqlK.Types.Brands.FlagModeExtensions.ToWire(this MostaqlK.Types.Brands.FlagMode mode) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagModeExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagMode mode) -> bool
+static MostaqlK.Types.Brands.FlagRuleId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FlagRuleId
+static MostaqlK.Types.Brands.FlagRuleId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FlagRuleId id) -> bool
+static MostaqlK.Types.Brands.FlagRuleId.operator !=(MostaqlK.Types.Brands.FlagRuleId left, MostaqlK.Types.Brands.FlagRuleId right) -> bool
+static MostaqlK.Types.Brands.FlagRuleId.operator ==(MostaqlK.Types.Brands.FlagRuleId left, MostaqlK.Types.Brands.FlagRuleId right) -> bool
+static MostaqlK.Types.Brands.FlagStatusExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagStatus fallback = MostaqlK.Types.Brands.FlagStatus.Draft) -> MostaqlK.Types.Brands.FlagStatus
+static MostaqlK.Types.Brands.FlagStatusExtensions.ToWire(this MostaqlK.Types.Brands.FlagStatus status) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagStatusExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagStatus status) -> bool
+static MostaqlK.Types.Brands.FlagTypeExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagType fallback = MostaqlK.Types.Brands.FlagType.Ops) -> MostaqlK.Types.Brands.FlagType
+static MostaqlK.Types.Brands.FlagTypeExtensions.ToKeyPrefix(this MostaqlK.Types.Brands.FlagType type) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagTypeExtensions.ToStorageName(this MostaqlK.Types.Brands.FlagType type) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagTypeExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagType type) -> bool
 static MostaqlK.Types.Brands.HexColor.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.HexColor
 static MostaqlK.Types.Brands.HexColor.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.HexColor color) -> bool
 static MostaqlK.Types.Brands.HexColor.operator !=(MostaqlK.Types.Brands.HexColor left, MostaqlK.Types.Brands.HexColor right) -> bool
@@ -1102,6 +1532,13 @@ static MostaqlK.Types.Brands.HttpUrl.From(MostaqlK.Types.Primitives.PlainString 
 static MostaqlK.Types.Brands.HttpUrl.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.HttpUrl url) -> bool
 static MostaqlK.Types.Brands.HttpUrl.operator !=(MostaqlK.Types.Brands.HttpUrl left, MostaqlK.Types.Brands.HttpUrl right) -> bool
 static MostaqlK.Types.Brands.HttpUrl.operator ==(MostaqlK.Types.Brands.HttpUrl left, MostaqlK.Types.Brands.HttpUrl right) -> bool
+static MostaqlK.Types.Brands.ImpersonationProfile.Chrome131.get -> MostaqlK.Types.Brands.ImpersonationProfile
+static MostaqlK.Types.Brands.ImpersonationProfile.ChromeLatest.get -> MostaqlK.Types.Brands.ImpersonationProfile
+static MostaqlK.Types.Brands.ImpersonationProfile.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ImpersonationProfile
+static MostaqlK.Types.Brands.ImpersonationProfile.SafariIos.get -> MostaqlK.Types.Brands.ImpersonationProfile
+static MostaqlK.Types.Brands.ImpersonationProfile.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ImpersonationProfile profile) -> bool
+static MostaqlK.Types.Brands.ImpersonationProfile.operator !=(MostaqlK.Types.Brands.ImpersonationProfile left, MostaqlK.Types.Brands.ImpersonationProfile right) -> bool
+static MostaqlK.Types.Brands.ImpersonationProfile.operator ==(MostaqlK.Types.Brands.ImpersonationProfile left, MostaqlK.Types.Brands.ImpersonationProfile right) -> bool
 static MostaqlK.Types.Brands.InternalProjectId.From(MostaqlK.Types.Primitives.PlainLong input) -> MostaqlK.Types.Brands.InternalProjectId
 static MostaqlK.Types.Brands.InternalProjectId.TryFrom(MostaqlK.Types.Primitives.PlainLong input, out MostaqlK.Types.Brands.InternalProjectId id) -> bool
 static MostaqlK.Types.Brands.InternalProjectId.operator !=(MostaqlK.Types.Brands.InternalProjectId left, MostaqlK.Types.Brands.InternalProjectId right) -> bool
@@ -1113,6 +1550,10 @@ static MostaqlK.Types.Brands.LabelKey.From(MostaqlK.Types.Primitives.PlainString
 static MostaqlK.Types.Brands.LabelKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.LabelKey key) -> bool
 static MostaqlK.Types.Brands.LabelKey.operator !=(MostaqlK.Types.Brands.LabelKey left, MostaqlK.Types.Brands.LabelKey right) -> bool
 static MostaqlK.Types.Brands.LabelKey.operator ==(MostaqlK.Types.Brands.LabelKey left, MostaqlK.Types.Brands.LabelKey right) -> bool
+static MostaqlK.Types.Brands.LadderRuleId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.LadderRuleId
+static MostaqlK.Types.Brands.LadderRuleId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.LadderRuleId id) -> bool
+static MostaqlK.Types.Brands.LadderRuleId.operator !=(MostaqlK.Types.Brands.LadderRuleId left, MostaqlK.Types.Brands.LadderRuleId right) -> bool
+static MostaqlK.Types.Brands.LadderRuleId.operator ==(MostaqlK.Types.Brands.LadderRuleId left, MostaqlK.Types.Brands.LadderRuleId right) -> bool
 static MostaqlK.Types.Brands.LanguageTag.Arabic.get -> MostaqlK.Types.Brands.LanguageTag
 static MostaqlK.Types.Brands.LanguageTag.English.get -> MostaqlK.Types.Brands.LanguageTag
 static MostaqlK.Types.Brands.LanguageTag.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.LanguageTag
@@ -1124,6 +1565,10 @@ static MostaqlK.Types.Brands.MaintenanceOperationExtensions.ToWire(this MostaqlK
 static MostaqlK.Types.Brands.MaintenanceOperationExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.MaintenanceOperation op) -> bool
 static MostaqlK.Types.Brands.MetricStatusExtensions.ToWire(this MostaqlK.Types.Brands.MetricStatus status) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.MetricStatusExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.MetricStatus status) -> bool
+static MostaqlK.Types.Brands.OpaquePageToken.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.OpaquePageToken
+static MostaqlK.Types.Brands.OpaquePageToken.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.OpaquePageToken token) -> bool
+static MostaqlK.Types.Brands.OpaquePageToken.operator !=(MostaqlK.Types.Brands.OpaquePageToken left, MostaqlK.Types.Brands.OpaquePageToken right) -> bool
+static MostaqlK.Types.Brands.OpaquePageToken.operator ==(MostaqlK.Types.Brands.OpaquePageToken left, MostaqlK.Types.Brands.OpaquePageToken right) -> bool
 static MostaqlK.Types.Brands.OperationId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.OperationId
 static MostaqlK.Types.Brands.OperationId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.OperationId id) -> bool
 static MostaqlK.Types.Brands.OperationId.operator !=(MostaqlK.Types.Brands.OperationId left, MostaqlK.Types.Brands.OperationId right) -> bool
@@ -1140,6 +1585,14 @@ static MostaqlK.Types.Brands.PersonName.From(MostaqlK.Types.Primitives.PlainStri
 static MostaqlK.Types.Brands.PersonName.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.PersonName personName) -> bool
 static MostaqlK.Types.Brands.PersonName.operator !=(MostaqlK.Types.Brands.PersonName left, MostaqlK.Types.Brands.PersonName right) -> bool
 static MostaqlK.Types.Brands.PersonName.operator ==(MostaqlK.Types.Brands.PersonName left, MostaqlK.Types.Brands.PersonName right) -> bool
+static MostaqlK.Types.Brands.PlanTierId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.PlanTierId
+static MostaqlK.Types.Brands.PlanTierId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.PlanTierId id) -> bool
+static MostaqlK.Types.Brands.PlanTierId.operator !=(MostaqlK.Types.Brands.PlanTierId left, MostaqlK.Types.Brands.PlanTierId right) -> bool
+static MostaqlK.Types.Brands.PlanTierId.operator ==(MostaqlK.Types.Brands.PlanTierId left, MostaqlK.Types.Brands.PlanTierId right) -> bool
+static MostaqlK.Types.Brands.PolicyCode.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.PolicyCode
+static MostaqlK.Types.Brands.PolicyCode.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.PolicyCode id) -> bool
+static MostaqlK.Types.Brands.PolicyCode.operator !=(MostaqlK.Types.Brands.PolicyCode left, MostaqlK.Types.Brands.PolicyCode right) -> bool
+static MostaqlK.Types.Brands.PolicyCode.operator ==(MostaqlK.Types.Brands.PolicyCode left, MostaqlK.Types.Brands.PolicyCode right) -> bool
 static MostaqlK.Types.Brands.PollIntervalSeconds.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.PollIntervalSeconds
 static MostaqlK.Types.Brands.PollIntervalSeconds.operator !=(MostaqlK.Types.Brands.PollIntervalSeconds left, MostaqlK.Types.Brands.PollIntervalSeconds right) -> bool
 static MostaqlK.Types.Brands.PollIntervalSeconds.operator ==(MostaqlK.Types.Brands.PollIntervalSeconds left, MostaqlK.Types.Brands.PollIntervalSeconds right) -> bool
@@ -1171,6 +1624,10 @@ static MostaqlK.Types.Brands.QueryString.Empty.get -> MostaqlK.Types.Brands.Quer
 static MostaqlK.Types.Brands.QueryString.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.QueryString
 static MostaqlK.Types.Brands.QueryString.operator !=(MostaqlK.Types.Brands.QueryString left, MostaqlK.Types.Brands.QueryString right) -> bool
 static MostaqlK.Types.Brands.QueryString.operator ==(MostaqlK.Types.Brands.QueryString left, MostaqlK.Types.Brands.QueryString right) -> bool
+static MostaqlK.Types.Brands.QuotaMetricId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.QuotaMetricId
+static MostaqlK.Types.Brands.QuotaMetricId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.QuotaMetricId id) -> bool
+static MostaqlK.Types.Brands.QuotaMetricId.operator !=(MostaqlK.Types.Brands.QuotaMetricId left, MostaqlK.Types.Brands.QuotaMetricId right) -> bool
+static MostaqlK.Types.Brands.QuotaMetricId.operator ==(MostaqlK.Types.Brands.QuotaMetricId left, MostaqlK.Types.Brands.QuotaMetricId right) -> bool
 static MostaqlK.Types.Brands.RateLimitRpm.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.RateLimitRpm
 static MostaqlK.Types.Brands.RateLimitRpm.operator !=(MostaqlK.Types.Brands.RateLimitRpm left, MostaqlK.Types.Brands.RateLimitRpm right) -> bool
 static MostaqlK.Types.Brands.RateLimitRpm.operator ==(MostaqlK.Types.Brands.RateLimitRpm left, MostaqlK.Types.Brands.RateLimitRpm right) -> bool
@@ -1178,10 +1635,15 @@ static MostaqlK.Types.Brands.RatingScore.From(MostaqlK.Types.Primitives.PlainDou
 static MostaqlK.Types.Brands.RatingScore.TryFrom(MostaqlK.Types.Primitives.PlainDouble input, out MostaqlK.Types.Brands.RatingScore rating) -> bool
 static MostaqlK.Types.Brands.RatingScore.operator !=(MostaqlK.Types.Brands.RatingScore left, MostaqlK.Types.Brands.RatingScore right) -> bool
 static MostaqlK.Types.Brands.RatingScore.operator ==(MostaqlK.Types.Brands.RatingScore left, MostaqlK.Types.Brands.RatingScore right) -> bool
+static MostaqlK.Types.Brands.ReleaseChannelExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.ReleaseChannel fallback = MostaqlK.Types.Brands.ReleaseChannel.Stable) -> MostaqlK.Types.Brands.ReleaseChannel
+static MostaqlK.Types.Brands.ReleaseChannelExtensions.ToWire(this MostaqlK.Types.Brands.ReleaseChannel channel) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.ReleaseChannelExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.ReleaseChannel channel) -> bool
 static MostaqlK.Types.Brands.RenewalPeriodText.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.RenewalPeriodText
 static MostaqlK.Types.Brands.RenewalPeriodText.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.RenewalPeriodText renewalPeriod) -> bool
 static MostaqlK.Types.Brands.RenewalPeriodText.operator !=(MostaqlK.Types.Brands.RenewalPeriodText left, MostaqlK.Types.Brands.RenewalPeriodText right) -> bool
 static MostaqlK.Types.Brands.RenewalPeriodText.operator ==(MostaqlK.Types.Brands.RenewalPeriodText left, MostaqlK.Types.Brands.RenewalPeriodText right) -> bool
+static MostaqlK.Types.Brands.RungOutcomeKindExtensions.ToWire(this MostaqlK.Types.Brands.RungOutcomeKind kind) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.RungOutcomeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.RungOutcomeKind kind) -> bool
 static MostaqlK.Types.Brands.SchemaModuleId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.SchemaModuleId
 static MostaqlK.Types.Brands.SchemaModuleId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.SchemaModuleId id) -> bool
 static MostaqlK.Types.Brands.SchemaModuleId.operator !=(MostaqlK.Types.Brands.SchemaModuleId left, MostaqlK.Types.Brands.SchemaModuleId right) -> bool
@@ -1234,6 +1696,38 @@ static MostaqlK.Types.Brands.TableName.From(MostaqlK.Types.Primitives.PlainStrin
 static MostaqlK.Types.Brands.TableName.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.TableName table) -> bool
 static MostaqlK.Types.Brands.TableName.operator !=(MostaqlK.Types.Brands.TableName left, MostaqlK.Types.Brands.TableName right) -> bool
 static MostaqlK.Types.Brands.TableName.operator ==(MostaqlK.Types.Brands.TableName left, MostaqlK.Types.Brands.TableName right) -> bool
+static MostaqlK.Types.Brands.TelegramCallbackData.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.TelegramCallbackData
+static MostaqlK.Types.Brands.TelegramCallbackData.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.TelegramCallbackData data) -> bool
+static MostaqlK.Types.Brands.TelegramCallbackData.operator !=(MostaqlK.Types.Brands.TelegramCallbackData left, MostaqlK.Types.Brands.TelegramCallbackData right) -> bool
+static MostaqlK.Types.Brands.TelegramCallbackData.operator ==(MostaqlK.Types.Brands.TelegramCallbackData left, MostaqlK.Types.Brands.TelegramCallbackData right) -> bool
+static MostaqlK.Types.Brands.TelegramChatId.From(MostaqlK.Types.Primitives.PlainLong input) -> MostaqlK.Types.Brands.TelegramChatId
+static MostaqlK.Types.Brands.TelegramChatId.TryFrom(MostaqlK.Types.Primitives.PlainLong input, out MostaqlK.Types.Brands.TelegramChatId id) -> bool
+static MostaqlK.Types.Brands.TelegramChatId.operator !=(MostaqlK.Types.Brands.TelegramChatId left, MostaqlK.Types.Brands.TelegramChatId right) -> bool
+static MostaqlK.Types.Brands.TelegramChatId.operator ==(MostaqlK.Types.Brands.TelegramChatId left, MostaqlK.Types.Brands.TelegramChatId right) -> bool
+static MostaqlK.Types.Brands.TelegramMessageId.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.TelegramMessageId
+static MostaqlK.Types.Brands.TelegramMessageId.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.TelegramMessageId id) -> bool
+static MostaqlK.Types.Brands.TelegramMessageId.operator !=(MostaqlK.Types.Brands.TelegramMessageId left, MostaqlK.Types.Brands.TelegramMessageId right) -> bool
+static MostaqlK.Types.Brands.TelegramMessageId.operator ==(MostaqlK.Types.Brands.TelegramMessageId left, MostaqlK.Types.Brands.TelegramMessageId right) -> bool
+static MostaqlK.Types.Brands.TransportCostUnits.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.TransportCostUnits
+static MostaqlK.Types.Brands.TransportCostUnits.operator !=(MostaqlK.Types.Brands.TransportCostUnits left, MostaqlK.Types.Brands.TransportCostUnits right) -> bool
+static MostaqlK.Types.Brands.TransportCostUnits.operator ==(MostaqlK.Types.Brands.TransportCostUnits left, MostaqlK.Types.Brands.TransportCostUnits right) -> bool
+static MostaqlK.Types.Brands.TransportPluginKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.TransportPluginKey
+static MostaqlK.Types.Brands.TransportPluginKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.TransportPluginKey key) -> bool
+static MostaqlK.Types.Brands.TransportPluginKey.operator !=(MostaqlK.Types.Brands.TransportPluginKey left, MostaqlK.Types.Brands.TransportPluginKey right) -> bool
+static MostaqlK.Types.Brands.TransportPluginKey.operator ==(MostaqlK.Types.Brands.TransportPluginKey left, MostaqlK.Types.Brands.TransportPluginKey right) -> bool
+static MostaqlK.Types.Brands.TransportSignalKindExtensions.IsTerminal(this MostaqlK.Types.Brands.TransportSignalKind kind) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Types.Brands.TransportSignalKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.TransportSignalKind fallback = MostaqlK.Types.Brands.TransportSignalKind.Clean) -> MostaqlK.Types.Brands.TransportSignalKind
+static MostaqlK.Types.Brands.TransportSignalKindExtensions.ToWire(this MostaqlK.Types.Brands.TransportSignalKind kind) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.TransportSignalKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.TransportSignalKind kind) -> bool
+static MostaqlK.Types.Brands.TransportTierExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.TransportTier fallback = MostaqlK.Types.Brands.TransportTier.Requests) -> MostaqlK.Types.Brands.TransportTier
+static MostaqlK.Types.Brands.TransportTierExtensions.ToWire(this MostaqlK.Types.Brands.TransportTier tier) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.TransportTierExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.TransportTier tier) -> bool
+static MostaqlK.Types.Brands.TransportTransitionReasonExtensions.ToWire(this MostaqlK.Types.Brands.TransportTransitionReason reason) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.TransportTransitionReasonExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.TransportTransitionReason reason) -> bool
+static MostaqlK.Types.Brands.UpgradeActionKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.UpgradeActionKey
+static MostaqlK.Types.Brands.UpgradeActionKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.UpgradeActionKey id) -> bool
+static MostaqlK.Types.Brands.UpgradeActionKey.operator !=(MostaqlK.Types.Brands.UpgradeActionKey left, MostaqlK.Types.Brands.UpgradeActionKey right) -> bool
+static MostaqlK.Types.Brands.UpgradeActionKey.operator ==(MostaqlK.Types.Brands.UpgradeActionKey left, MostaqlK.Types.Brands.UpgradeActionKey right) -> bool
 static MostaqlK.Types.Brands.UrlSlug.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.UrlSlug
 static MostaqlK.Types.Brands.UrlSlug.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.UrlSlug slug) -> bool
 static MostaqlK.Types.Brands.UrlSlug.operator !=(MostaqlK.Types.Brands.UrlSlug left, MostaqlK.Types.Brands.UrlSlug right) -> bool
@@ -1390,30 +1884,48 @@ static MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.operator !=(Mostaq
 static MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready.operator ==(MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready? left, MostaqlK.Types.Shapes.AsyncOperationState<TData>.Ready? right) -> bool
 static MostaqlK.Types.Shapes.AsyncOperationState<TData>.operator !=(MostaqlK.Types.Shapes.AsyncOperationState<TData>? left, MostaqlK.Types.Shapes.AsyncOperationState<TData>? right) -> bool
 static MostaqlK.Types.Shapes.AsyncOperationState<TData>.operator ==(MostaqlK.Types.Shapes.AsyncOperationState<TData>? left, MostaqlK.Types.Shapes.AsyncOperationState<TData>? right) -> bool
+static MostaqlK.Types.Shapes.RungWitness.operator !=(MostaqlK.Types.Shapes.RungWitness? left, MostaqlK.Types.Shapes.RungWitness? right) -> bool
+static MostaqlK.Types.Shapes.RungWitness.operator ==(MostaqlK.Types.Shapes.RungWitness? left, MostaqlK.Types.Shapes.RungWitness? right) -> bool
 static MostaqlK.Types.Shapes.SchemaColumnRef.operator !=(MostaqlK.Types.Shapes.SchemaColumnRef left, MostaqlK.Types.Shapes.SchemaColumnRef right) -> bool
 static MostaqlK.Types.Shapes.SchemaColumnRef.operator ==(MostaqlK.Types.Shapes.SchemaColumnRef left, MostaqlK.Types.Shapes.SchemaColumnRef right) -> bool
+static MostaqlK.Types.Shapes.TransportAuditTrail.operator !=(MostaqlK.Types.Shapes.TransportAuditTrail? left, MostaqlK.Types.Shapes.TransportAuditTrail? right) -> bool
+static MostaqlK.Types.Shapes.TransportAuditTrail.operator ==(MostaqlK.Types.Shapes.TransportAuditTrail? left, MostaqlK.Types.Shapes.TransportAuditTrail? right) -> bool
+static MostaqlK.Types.Shapes.TransportRequirement.Requests.get -> MostaqlK.Types.Shapes.TransportRequirement!
+static MostaqlK.Types.Shapes.TransportRequirement.operator !=(MostaqlK.Types.Shapes.TransportRequirement? left, MostaqlK.Types.Shapes.TransportRequirement? right) -> bool
+static MostaqlK.Types.Shapes.TransportRequirement.operator ==(MostaqlK.Types.Shapes.TransportRequirement? left, MostaqlK.Types.Shapes.TransportRequirement? right) -> bool
 virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.EqualityContract.get -> System.Type!
 virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.Equals(MostaqlK.Types.Shapes.AsyncOperationState<TData>? other) -> bool
 virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override MostaqlK.Types.Brands.AccessSoulId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.AccessTierRank.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.AdminPageKey.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.ApiConsumerId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.ApiProjectId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.AppRoutePath.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.AssetId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.AuthToken.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.BoundReasonCode.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.BucketSubjectKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.BudgetBandKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.BudgetText.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.ByteSize.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.CanonicalProjectUrl.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.CapabilityId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.ClientMetaText.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.ColumnName.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.ConfigEnvelopeId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.CookieName.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.CurrencyIso.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.DeadlineBudgetMs.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.DiagnosticMessage.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.DomainName.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.DurationDays.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.EntityCompositeKey.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.EscalationThreshold.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FailureCode.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FeatureFlagKey.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.FeatureId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FencingToken.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FieldKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FileExtension.Equals(object obj) -> bool
@@ -1421,16 +1933,22 @@ virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.PrintMembers(System.Tex
 ~override MostaqlK.Types.Brands.FilterFacetKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FilterFacetValue.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FilterKey.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.FlagRuleId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.HexColor.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.HttpStatusCodeValue.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.HttpUrl.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.ImpersonationProfile.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.InternalProjectId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.LabelKey.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.LadderRuleId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.LanguageTag.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.OpaquePageToken.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.OperationId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.OwnerId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.PerformerKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.PersonName.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.PlanTierId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.PolicyCode.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.PollIntervalSeconds.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.ProfileCanonKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.ProjectStatusText.Equals(object obj) -> bool
@@ -1439,6 +1957,7 @@ virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.PrintMembers(System.Tex
 ~override MostaqlK.Types.Brands.ProjectUrl.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.ProposalCount.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.QueryString.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.QuotaMetricId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.RateLimitRpm.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.RatingScore.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.RenewalPeriodText.Equals(object obj) -> bool
@@ -1453,6 +1972,12 @@ virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.PrintMembers(System.Tex
 ~override MostaqlK.Types.Brands.SnapshotId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.SourceId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.TableName.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TelegramCallbackData.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TelegramChatId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TelegramMessageId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TransportCostUnits.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TransportPluginKey.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.UpgradeActionKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.UrlSlug.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.UtcTimestamp.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.VersionTag.Equals(object obj) -> bool
@@ -1479,531 +2004,3 @@ virtual MostaqlK.Types.Shapes.AsyncOperationState<TData>.PrintMembers(System.Tex
 ~override MostaqlK.Types.Primitives.UppercaseString.Equals(object obj) -> bool
 ~override MostaqlK.Types.Primitives.UtcInstant.Equals(object obj) -> bool
 ~override MostaqlK.Types.Shapes.SchemaColumnRef.Equals(object obj) -> bool
-MostaqlK.Types.Brands.ApiConsumerId
-MostaqlK.Types.Brands.ApiConsumerId.ApiConsumerId() -> void
-MostaqlK.Types.Brands.ApiConsumerId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.ApiConsumerId.Equals(MostaqlK.Types.Brands.ApiConsumerId other) -> bool
-MostaqlK.Types.Brands.ApiConsumerId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
-MostaqlK.Types.Brands.ApiConsumerIdJsonConverter
-MostaqlK.Types.Brands.ApiConsumerIdJsonConverter.ApiConsumerIdJsonConverter() -> void
-MostaqlK.Types.Brands.ApiProjectId
-MostaqlK.Types.Brands.ApiProjectId.ApiProjectId() -> void
-MostaqlK.Types.Brands.ApiProjectId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.ApiProjectId.Equals(MostaqlK.Types.Brands.ApiProjectId other) -> bool
-MostaqlK.Types.Brands.ApiProjectId.Payload.get -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.ApiProjectId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
-MostaqlK.Types.Brands.ApiProjectIdJsonConverter
-MostaqlK.Types.Brands.ApiProjectIdJsonConverter.ApiProjectIdJsonConverter() -> void
-MostaqlK.Types.Brands.OpaquePageToken
-MostaqlK.Types.Brands.OpaquePageToken.OpaquePageToken() -> void
-MostaqlK.Types.Brands.OpaquePageToken.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.OpaquePageToken.Equals(MostaqlK.Types.Brands.OpaquePageToken other) -> bool
-MostaqlK.Types.Brands.OpaquePageToken.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
-MostaqlK.Types.Brands.OpaquePageTokenJsonConverter
-MostaqlK.Types.Brands.OpaquePageTokenJsonConverter.OpaquePageTokenJsonConverter() -> void
-MostaqlK.Types.Brands.TelegramCallbackData
-MostaqlK.Types.Brands.TelegramCallbackData.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.TelegramCallbackData.Equals(MostaqlK.Types.Brands.TelegramCallbackData other) -> bool
-MostaqlK.Types.Brands.TelegramCallbackData.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
-MostaqlK.Types.Brands.TelegramCallbackData.TelegramCallbackData() -> void
-MostaqlK.Types.Brands.TelegramCallbackDataJsonConverter
-MostaqlK.Types.Brands.TelegramCallbackDataJsonConverter.TelegramCallbackDataJsonConverter() -> void
-MostaqlK.Types.Brands.TelegramChatId
-MostaqlK.Types.Brands.TelegramChatId.AsPlain() -> MostaqlK.Types.Primitives.PlainLong
-MostaqlK.Types.Brands.TelegramChatId.Equals(MostaqlK.Types.Brands.TelegramChatId other) -> bool
-MostaqlK.Types.Brands.TelegramChatId.Primitive.get -> MostaqlK.Types.Primitives.PlainLong
-MostaqlK.Types.Brands.TelegramChatId.TelegramChatId() -> void
-MostaqlK.Types.Brands.TelegramChatIdJsonConverter
-MostaqlK.Types.Brands.TelegramChatIdJsonConverter.TelegramChatIdJsonConverter() -> void
-MostaqlK.Types.Brands.TelegramMessageId
-MostaqlK.Types.Brands.TelegramMessageId.AsPlain() -> MostaqlK.Types.Primitives.PositiveInt
-MostaqlK.Types.Brands.TelegramMessageId.Equals(MostaqlK.Types.Brands.TelegramMessageId other) -> bool
-MostaqlK.Types.Brands.TelegramMessageId.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
-MostaqlK.Types.Brands.TelegramMessageId.TelegramMessageId() -> void
-MostaqlK.Types.Brands.TelegramMessageIdJsonConverter
-MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.TelegramMessageIdJsonConverter() -> void
-override MostaqlK.Types.Brands.ApiConsumerId.GetHashCode() -> int
-override MostaqlK.Types.Brands.ApiConsumerId.ToString() -> string!
-override MostaqlK.Types.Brands.ApiProjectId.GetHashCode() -> int
-override MostaqlK.Types.Brands.ApiProjectId.ToString() -> string!
-override MostaqlK.Types.Brands.OpaquePageToken.GetHashCode() -> int
-override MostaqlK.Types.Brands.OpaquePageToken.ToString() -> string!
-override MostaqlK.Types.Brands.TelegramCallbackData.GetHashCode() -> int
-override MostaqlK.Types.Brands.TelegramCallbackData.ToString() -> string!
-override MostaqlK.Types.Brands.TelegramChatId.GetHashCode() -> int
-override MostaqlK.Types.Brands.TelegramChatId.ToString() -> string!
-override MostaqlK.Types.Brands.TelegramChatIdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TelegramChatId
-override MostaqlK.Types.Brands.TelegramChatIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TelegramChatId value, System.Text.Json.JsonSerializerOptions! options) -> void
-override MostaqlK.Types.Brands.TelegramMessageId.GetHashCode() -> int
-override MostaqlK.Types.Brands.TelegramMessageId.ToString() -> string!
-override MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TelegramMessageId
-override MostaqlK.Types.Brands.TelegramMessageIdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TelegramMessageId value, System.Text.Json.JsonSerializerOptions! options) -> void
-static MostaqlK.Types.Brands.ApiConsumerId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ApiConsumerId
-static MostaqlK.Types.Brands.ApiConsumerId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ApiConsumerId id) -> bool
-static MostaqlK.Types.Brands.ApiConsumerId.operator !=(MostaqlK.Types.Brands.ApiConsumerId left, MostaqlK.Types.Brands.ApiConsumerId right) -> bool
-static MostaqlK.Types.Brands.ApiConsumerId.operator ==(MostaqlK.Types.Brands.ApiConsumerId left, MostaqlK.Types.Brands.ApiConsumerId right) -> bool
-static MostaqlK.Types.Brands.ApiProjectId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ApiProjectId
-static MostaqlK.Types.Brands.ApiProjectId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ApiProjectId id) -> bool
-static MostaqlK.Types.Brands.ApiProjectId.operator !=(MostaqlK.Types.Brands.ApiProjectId left, MostaqlK.Types.Brands.ApiProjectId right) -> bool
-static MostaqlK.Types.Brands.ApiProjectId.operator ==(MostaqlK.Types.Brands.ApiProjectId left, MostaqlK.Types.Brands.ApiProjectId right) -> bool
-static MostaqlK.Types.Brands.OpaquePageToken.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.OpaquePageToken
-static MostaqlK.Types.Brands.OpaquePageToken.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.OpaquePageToken token) -> bool
-static MostaqlK.Types.Brands.OpaquePageToken.operator !=(MostaqlK.Types.Brands.OpaquePageToken left, MostaqlK.Types.Brands.OpaquePageToken right) -> bool
-static MostaqlK.Types.Brands.OpaquePageToken.operator ==(MostaqlK.Types.Brands.OpaquePageToken left, MostaqlK.Types.Brands.OpaquePageToken right) -> bool
-static MostaqlK.Types.Brands.TelegramCallbackData.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.TelegramCallbackData
-static MostaqlK.Types.Brands.TelegramCallbackData.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.TelegramCallbackData data) -> bool
-static MostaqlK.Types.Brands.TelegramCallbackData.operator !=(MostaqlK.Types.Brands.TelegramCallbackData left, MostaqlK.Types.Brands.TelegramCallbackData right) -> bool
-static MostaqlK.Types.Brands.TelegramCallbackData.operator ==(MostaqlK.Types.Brands.TelegramCallbackData left, MostaqlK.Types.Brands.TelegramCallbackData right) -> bool
-static MostaqlK.Types.Brands.TelegramChatId.From(MostaqlK.Types.Primitives.PlainLong input) -> MostaqlK.Types.Brands.TelegramChatId
-static MostaqlK.Types.Brands.TelegramChatId.TryFrom(MostaqlK.Types.Primitives.PlainLong input, out MostaqlK.Types.Brands.TelegramChatId id) -> bool
-static MostaqlK.Types.Brands.TelegramChatId.operator !=(MostaqlK.Types.Brands.TelegramChatId left, MostaqlK.Types.Brands.TelegramChatId right) -> bool
-static MostaqlK.Types.Brands.TelegramChatId.operator ==(MostaqlK.Types.Brands.TelegramChatId left, MostaqlK.Types.Brands.TelegramChatId right) -> bool
-static MostaqlK.Types.Brands.TelegramMessageId.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.TelegramMessageId
-static MostaqlK.Types.Brands.TelegramMessageId.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.TelegramMessageId id) -> bool
-static MostaqlK.Types.Brands.TelegramMessageId.operator !=(MostaqlK.Types.Brands.TelegramMessageId left, MostaqlK.Types.Brands.TelegramMessageId right) -> bool
-static MostaqlK.Types.Brands.TelegramMessageId.operator ==(MostaqlK.Types.Brands.TelegramMessageId left, MostaqlK.Types.Brands.TelegramMessageId right) -> bool
-~override MostaqlK.Types.Brands.ApiConsumerId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.ApiProjectId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.OpaquePageToken.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.TelegramCallbackData.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.TelegramChatId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.TelegramMessageId.Equals(object obj) -> bool
-MostaqlK.Types.Brands.BucketSubjectKey
-MostaqlK.Types.Brands.BucketSubjectKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.BucketSubjectKey.BucketSubjectKey() -> void
-MostaqlK.Types.Brands.BucketSubjectKey.Equals(MostaqlK.Types.Brands.BucketSubjectKey other) -> bool
-MostaqlK.Types.Brands.BucketSubjectKey.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
-MostaqlK.Types.Brands.BucketSubjectKeyJsonConverter
-MostaqlK.Types.Brands.BucketSubjectKeyJsonConverter.BucketSubjectKeyJsonConverter() -> void
-MostaqlK.Types.Brands.FlagMode
-MostaqlK.Types.Brands.FlagMode.HardOff = 1 -> MostaqlK.Types.Brands.FlagMode
-MostaqlK.Types.Brands.FlagMode.SoftGate = 0 -> MostaqlK.Types.Brands.FlagMode
-MostaqlK.Types.Brands.FlagModeExtensions
-MostaqlK.Types.Brands.FlagModeJsonConverter
-MostaqlK.Types.Brands.FlagModeJsonConverter.FlagModeJsonConverter() -> void
-MostaqlK.Types.Brands.FlagRuleId
-MostaqlK.Types.Brands.FlagRuleId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.FlagRuleId.Equals(MostaqlK.Types.Brands.FlagRuleId other) -> bool
-MostaqlK.Types.Brands.FlagRuleId.FlagRuleId() -> void
-MostaqlK.Types.Brands.FlagRuleId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.FlagRuleIdJsonConverter
-MostaqlK.Types.Brands.FlagRuleIdJsonConverter.FlagRuleIdJsonConverter() -> void
-MostaqlK.Types.Brands.FlagStatus
-MostaqlK.Types.Brands.FlagStatus.Draft = 0 -> MostaqlK.Types.Brands.FlagStatus
-MostaqlK.Types.Brands.FlagStatus.Off = 3 -> MostaqlK.Types.Brands.FlagStatus
-MostaqlK.Types.Brands.FlagStatus.On = 2 -> MostaqlK.Types.Brands.FlagStatus
-MostaqlK.Types.Brands.FlagStatus.Retired = 4 -> MostaqlK.Types.Brands.FlagStatus
-MostaqlK.Types.Brands.FlagStatus.RollingOut = 1 -> MostaqlK.Types.Brands.FlagStatus
-MostaqlK.Types.Brands.FlagStatusExtensions
-MostaqlK.Types.Brands.FlagStatusJsonConverter
-MostaqlK.Types.Brands.FlagStatusJsonConverter.FlagStatusJsonConverter() -> void
-MostaqlK.Types.Brands.FlagType
-MostaqlK.Types.Brands.FlagType.Experiment = 2 -> MostaqlK.Types.Brands.FlagType
-MostaqlK.Types.Brands.FlagType.Ops = 0 -> MostaqlK.Types.Brands.FlagType
-MostaqlK.Types.Brands.FlagType.Permission = 3 -> MostaqlK.Types.Brands.FlagType
-MostaqlK.Types.Brands.FlagType.Release = 1 -> MostaqlK.Types.Brands.FlagType
-MostaqlK.Types.Brands.FlagTypeExtensions
-MostaqlK.Types.Brands.FlagTypeJsonConverter
-MostaqlK.Types.Brands.FlagTypeJsonConverter.FlagTypeJsonConverter() -> void
-MostaqlK.Types.Brands.ReleaseChannel
-MostaqlK.Types.Brands.ReleaseChannel.Canary = 1 -> MostaqlK.Types.Brands.ReleaseChannel
-MostaqlK.Types.Brands.ReleaseChannel.Stable = 0 -> MostaqlK.Types.Brands.ReleaseChannel
-MostaqlK.Types.Brands.ReleaseChannelExtensions
-MostaqlK.Types.Brands.ReleaseChannelJsonConverter
-MostaqlK.Types.Brands.ReleaseChannelJsonConverter.ReleaseChannelJsonConverter() -> void
-override MostaqlK.Types.Brands.BucketSubjectKey.GetHashCode() -> int
-override MostaqlK.Types.Brands.BucketSubjectKey.ToString() -> string!
-override MostaqlK.Types.Brands.FlagRuleId.GetHashCode() -> int
-override MostaqlK.Types.Brands.FlagRuleId.ToString() -> string!
-static MostaqlK.Types.Brands.BucketSubjectKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.BucketSubjectKey
-static MostaqlK.Types.Brands.BucketSubjectKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.BucketSubjectKey key) -> bool
-static MostaqlK.Types.Brands.BucketSubjectKey.operator !=(MostaqlK.Types.Brands.BucketSubjectKey left, MostaqlK.Types.Brands.BucketSubjectKey right) -> bool
-static MostaqlK.Types.Brands.BucketSubjectKey.operator ==(MostaqlK.Types.Brands.BucketSubjectKey left, MostaqlK.Types.Brands.BucketSubjectKey right) -> bool
-static MostaqlK.Types.Brands.FlagModeExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagMode fallback = MostaqlK.Types.Brands.FlagMode.SoftGate) -> MostaqlK.Types.Brands.FlagMode
-static MostaqlK.Types.Brands.FlagModeExtensions.ToWire(this MostaqlK.Types.Brands.FlagMode mode) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.FlagModeExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagMode mode) -> bool
-static MostaqlK.Types.Brands.FlagRuleId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FlagRuleId
-static MostaqlK.Types.Brands.FlagRuleId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FlagRuleId id) -> bool
-static MostaqlK.Types.Brands.FlagRuleId.operator !=(MostaqlK.Types.Brands.FlagRuleId left, MostaqlK.Types.Brands.FlagRuleId right) -> bool
-static MostaqlK.Types.Brands.FlagRuleId.operator ==(MostaqlK.Types.Brands.FlagRuleId left, MostaqlK.Types.Brands.FlagRuleId right) -> bool
-static MostaqlK.Types.Brands.FlagStatusExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagStatus fallback = MostaqlK.Types.Brands.FlagStatus.Draft) -> MostaqlK.Types.Brands.FlagStatus
-static MostaqlK.Types.Brands.FlagStatusExtensions.ToWire(this MostaqlK.Types.Brands.FlagStatus status) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.FlagStatusExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagStatus status) -> bool
-static MostaqlK.Types.Brands.FlagTypeExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagType fallback = MostaqlK.Types.Brands.FlagType.Ops) -> MostaqlK.Types.Brands.FlagType
-static MostaqlK.Types.Brands.FlagTypeExtensions.ToKeyPrefix(this MostaqlK.Types.Brands.FlagType type) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.FlagTypeExtensions.ToStorageName(this MostaqlK.Types.Brands.FlagType type) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.FlagTypeExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagType type) -> bool
-static MostaqlK.Types.Brands.ReleaseChannelExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.ReleaseChannel fallback = MostaqlK.Types.Brands.ReleaseChannel.Stable) -> MostaqlK.Types.Brands.ReleaseChannel
-static MostaqlK.Types.Brands.ReleaseChannelExtensions.ToWire(this MostaqlK.Types.Brands.ReleaseChannel channel) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.ReleaseChannelExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.ReleaseChannel channel) -> bool
-~override MostaqlK.Types.Brands.BucketSubjectKey.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.FlagRuleId.Equals(object obj) -> bool
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.CanonicalProjectUrlPattern() -> void
-static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Default.get -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
-static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.DefaultSource.get -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Equals(MostaqlK.Types.Brands.CanonicalProjectUrlPattern other) -> bool
-static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
-static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> bool
-MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter
-MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter.CanonicalProjectUrlPatternJsonConverter() -> void
-static MostaqlK.Types.Brands.CanonicalProjectUrl.From(MostaqlK.Types.Primitives.PlainString input, MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> MostaqlK.Types.Brands.CanonicalProjectUrl
-static MostaqlK.Types.Brands.CanonicalProjectUrl.TryFrom(MostaqlK.Types.Primitives.PlainString input, MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern, out MostaqlK.Types.Brands.CanonicalProjectUrl url) -> bool
-static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.operator !=(MostaqlK.Types.Brands.CanonicalProjectUrlPattern left, MostaqlK.Types.Brands.CanonicalProjectUrlPattern right) -> bool
-static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.operator ==(MostaqlK.Types.Brands.CanonicalProjectUrlPattern left, MostaqlK.Types.Brands.CanonicalProjectUrlPattern right) -> bool
-override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.GetHashCode() -> int
-override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.ToString() -> string!
-~override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Equals(object obj) -> bool
-MostaqlK.Types.Brands.DeadlineBudgetMs
-MostaqlK.Types.Brands.DeadlineBudgetMs.DeadlineBudgetMs() -> void
-MostaqlK.Types.Brands.DeadlineBudgetMs.Equals(MostaqlK.Types.Brands.DeadlineBudgetMs other) -> bool
-MostaqlK.Types.Brands.DeadlineBudgetMs.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
-MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter
-MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter.DeadlineBudgetMsJsonConverter() -> void
-MostaqlK.Types.Brands.EffectiveTransportTier
-MostaqlK.Types.Brands.EffectiveTransportTier.Cffi = 1 -> MostaqlK.Types.Brands.EffectiveTransportTier
-MostaqlK.Types.Brands.EffectiveTransportTier.Custom = 2 -> MostaqlK.Types.Brands.EffectiveTransportTier
-MostaqlK.Types.Brands.EffectiveTransportTier.Requests = 0 -> MostaqlK.Types.Brands.EffectiveTransportTier
-MostaqlK.Types.Brands.EffectiveTransportTierExtensions
-MostaqlK.Types.Brands.EffectiveTransportTierJsonConverter
-MostaqlK.Types.Brands.EffectiveTransportTierJsonConverter.EffectiveTransportTierJsonConverter() -> void
-MostaqlK.Types.Brands.EscalationThreshold
-MostaqlK.Types.Brands.EscalationThreshold.Equals(MostaqlK.Types.Brands.EscalationThreshold other) -> bool
-MostaqlK.Types.Brands.EscalationThreshold.EscalationThreshold() -> void
-MostaqlK.Types.Brands.EscalationThreshold.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
-MostaqlK.Types.Brands.EscalationThresholdJsonConverter
-MostaqlK.Types.Brands.EscalationThresholdJsonConverter.EscalationThresholdJsonConverter() -> void
-MostaqlK.Types.Brands.ImpersonationProfile
-MostaqlK.Types.Brands.ImpersonationProfile.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.ImpersonationProfile.Equals(MostaqlK.Types.Brands.ImpersonationProfile other) -> bool
-MostaqlK.Types.Brands.ImpersonationProfile.ImpersonationProfile() -> void
-MostaqlK.Types.Brands.ImpersonationProfile.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.ImpersonationProfileJsonConverter
-MostaqlK.Types.Brands.ImpersonationProfileJsonConverter.ImpersonationProfileJsonConverter() -> void
-MostaqlK.Types.Brands.LadderRuleId
-MostaqlK.Types.Brands.LadderRuleId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.LadderRuleId.Equals(MostaqlK.Types.Brands.LadderRuleId other) -> bool
-MostaqlK.Types.Brands.LadderRuleId.LadderRuleId() -> void
-MostaqlK.Types.Brands.LadderRuleId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.LadderRuleIdJsonConverter
-MostaqlK.Types.Brands.LadderRuleIdJsonConverter.LadderRuleIdJsonConverter() -> void
-MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Brands.RungOutcomeKind.AbortedTerminal = 5 -> MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Brands.RungOutcomeKind.Escalated = 2 -> MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Brands.RungOutcomeKind.Retried = 1 -> MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Brands.RungOutcomeKind.SkippedBudget = 3 -> MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Brands.RungOutcomeKind.SkippedUnavailable = 4 -> MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Brands.RungOutcomeKind.Won = 0 -> MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Brands.RungOutcomeKindExtensions
-MostaqlK.Types.Brands.RungOutcomeKindJsonConverter
-MostaqlK.Types.Brands.RungOutcomeKindJsonConverter.RungOutcomeKindJsonConverter() -> void
-MostaqlK.Types.Brands.TransportCostUnits
-MostaqlK.Types.Brands.TransportCostUnits.Equals(MostaqlK.Types.Brands.TransportCostUnits other) -> bool
-MostaqlK.Types.Brands.TransportCostUnits.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
-MostaqlK.Types.Brands.TransportCostUnits.TransportCostUnits() -> void
-MostaqlK.Types.Brands.TransportCostUnitsJsonConverter
-MostaqlK.Types.Brands.TransportCostUnitsJsonConverter.TransportCostUnitsJsonConverter() -> void
-MostaqlK.Types.Brands.TransportPluginKey
-MostaqlK.Types.Brands.TransportPluginKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.TransportPluginKey.Equals(MostaqlK.Types.Brands.TransportPluginKey other) -> bool
-MostaqlK.Types.Brands.TransportPluginKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.TransportPluginKey.TransportPluginKey() -> void
-MostaqlK.Types.Brands.TransportPluginKeyJsonConverter
-MostaqlK.Types.Brands.TransportPluginKeyJsonConverter.TransportPluginKeyJsonConverter() -> void
-MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.Clean = 0 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.ClientError4xx = 5 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.Missing = 4 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.RateLimited429 = 1 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.SecurityViolation = 8 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.ServerError5xx = 6 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.TlsOrWafBlocked = 2 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.TransientNetwork = 7 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKind.WafTokenRequired = 3 -> MostaqlK.Types.Brands.TransportSignalKind
-MostaqlK.Types.Brands.TransportSignalKindExtensions
-MostaqlK.Types.Brands.TransportSignalKindJsonConverter
-MostaqlK.Types.Brands.TransportSignalKindJsonConverter.TransportSignalKindJsonConverter() -> void
-MostaqlK.Types.Brands.TransportTier
-MostaqlK.Types.Brands.TransportTier.Auto = 3 -> MostaqlK.Types.Brands.TransportTier
-MostaqlK.Types.Brands.TransportTier.Cffi = 1 -> MostaqlK.Types.Brands.TransportTier
-MostaqlK.Types.Brands.TransportTier.Custom = 2 -> MostaqlK.Types.Brands.TransportTier
-MostaqlK.Types.Brands.TransportTier.Requests = 0 -> MostaqlK.Types.Brands.TransportTier
-MostaqlK.Types.Brands.TransportTierExtensions
-MostaqlK.Types.Brands.TransportTierJsonConverter
-MostaqlK.Types.Brands.TransportTierJsonConverter.TransportTierJsonConverter() -> void
-MostaqlK.Types.Brands.TransportTransitionReason
-MostaqlK.Types.Brands.TransportTransitionReason.CleanWin = 1 -> MostaqlK.Types.Brands.TransportTransitionReason
-MostaqlK.Types.Brands.TransportTransitionReason.ConsecutiveBlocks = 3 -> MostaqlK.Types.Brands.TransportTransitionReason
-MostaqlK.Types.Brands.TransportTransitionReason.Initial = 0 -> MostaqlK.Types.Brands.TransportTransitionReason
-MostaqlK.Types.Brands.TransportTransitionReason.ManualReset = 5 -> MostaqlK.Types.Brands.TransportTransitionReason
-MostaqlK.Types.Brands.TransportTransitionReason.ProbeDue = 4 -> MostaqlK.Types.Brands.TransportTransitionReason
-MostaqlK.Types.Brands.TransportTransitionReason.TlsBlock = 2 -> MostaqlK.Types.Brands.TransportTransitionReason
-MostaqlK.Types.Brands.TransportTransitionReasonExtensions
-MostaqlK.Types.Brands.TransportTransitionReasonJsonConverter
-MostaqlK.Types.Brands.TransportTransitionReasonJsonConverter.TransportTransitionReasonJsonConverter() -> void
-MostaqlK.Types.Shapes.RungWitness
-MostaqlK.Types.Shapes.RungWitness.<Clone>$() -> MostaqlK.Types.Shapes.RungWitness!
-MostaqlK.Types.Shapes.RungWitness.CostUnits.get -> MostaqlK.Types.Brands.TransportCostUnits
-MostaqlK.Types.Shapes.RungWitness.CostUnits.init -> void
-MostaqlK.Types.Shapes.RungWitness.Deconstruct(out MostaqlK.Types.Brands.EffectiveTransportTier Tier, out MostaqlK.Types.Brands.LadderRuleId RuleId, out MostaqlK.Types.Brands.RungOutcomeKind Outcome, out MostaqlK.Types.Brands.TransportSignalKind? Signal, out MostaqlK.Types.Brands.TransportCostUnits CostUnits) -> void
-MostaqlK.Types.Shapes.RungWitness.Equals(MostaqlK.Types.Shapes.RungWitness? other) -> bool
-MostaqlK.Types.Shapes.RungWitness.Outcome.get -> MostaqlK.Types.Brands.RungOutcomeKind
-MostaqlK.Types.Shapes.RungWitness.Outcome.init -> void
-MostaqlK.Types.Shapes.RungWitness.RuleId.get -> MostaqlK.Types.Brands.LadderRuleId
-MostaqlK.Types.Shapes.RungWitness.RuleId.init -> void
-MostaqlK.Types.Shapes.RungWitness.RungWitness(MostaqlK.Types.Brands.EffectiveTransportTier Tier, MostaqlK.Types.Brands.LadderRuleId RuleId, MostaqlK.Types.Brands.RungOutcomeKind Outcome, MostaqlK.Types.Brands.TransportSignalKind? Signal, MostaqlK.Types.Brands.TransportCostUnits CostUnits) -> void
-MostaqlK.Types.Shapes.RungWitness.Signal.get -> MostaqlK.Types.Brands.TransportSignalKind?
-MostaqlK.Types.Shapes.RungWitness.Signal.init -> void
-MostaqlK.Types.Shapes.RungWitness.Tier.get -> MostaqlK.Types.Brands.EffectiveTransportTier
-MostaqlK.Types.Shapes.RungWitness.Tier.init -> void
-MostaqlK.Types.Shapes.TransportAuditTrail
-MostaqlK.Types.Shapes.TransportAuditTrail.<Clone>$() -> MostaqlK.Types.Shapes.TransportAuditTrail!
-MostaqlK.Types.Shapes.TransportAuditTrail.Deconstruct(out MostaqlK.Types.Brands.EffectiveTransportTier? Winner, out MostaqlK.Types.Brands.LadderRuleId WinningRuleId, out System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Shapes.RungWitness!>! Witnesses, out MostaqlK.Types.Brands.DeadlineBudgetMs TotalBudget, out MostaqlK.Types.Brands.TransportCostUnits SpentCost) -> void
-MostaqlK.Types.Shapes.TransportAuditTrail.Equals(MostaqlK.Types.Shapes.TransportAuditTrail? other) -> bool
-MostaqlK.Types.Shapes.TransportAuditTrail.SpentCost.get -> MostaqlK.Types.Brands.TransportCostUnits
-MostaqlK.Types.Shapes.TransportAuditTrail.SpentCost.init -> void
-MostaqlK.Types.Shapes.TransportAuditTrail.TotalBudget.get -> MostaqlK.Types.Brands.DeadlineBudgetMs
-MostaqlK.Types.Shapes.TransportAuditTrail.TotalBudget.init -> void
-MostaqlK.Types.Shapes.TransportAuditTrail.TransportAuditTrail(MostaqlK.Types.Brands.EffectiveTransportTier? Winner, MostaqlK.Types.Brands.LadderRuleId WinningRuleId, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Shapes.RungWitness!>! Witnesses, MostaqlK.Types.Brands.DeadlineBudgetMs TotalBudget, MostaqlK.Types.Brands.TransportCostUnits SpentCost) -> void
-MostaqlK.Types.Shapes.TransportAuditTrail.Winner.get -> MostaqlK.Types.Brands.EffectiveTransportTier?
-MostaqlK.Types.Shapes.TransportAuditTrail.Winner.init -> void
-MostaqlK.Types.Shapes.TransportAuditTrail.WinningRuleId.get -> MostaqlK.Types.Brands.LadderRuleId
-MostaqlK.Types.Shapes.TransportAuditTrail.WinningRuleId.init -> void
-MostaqlK.Types.Shapes.TransportAuditTrail.Witnesses.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Shapes.RungWitness!>!
-MostaqlK.Types.Shapes.TransportAuditTrail.Witnesses.init -> void
-MostaqlK.Types.Shapes.TransportRequirement
-MostaqlK.Types.Shapes.TransportRequirement.<Clone>$() -> MostaqlK.Types.Shapes.TransportRequirement!
-MostaqlK.Types.Shapes.TransportRequirement.CustomPluginKey.get -> MostaqlK.Types.Brands.TransportPluginKey?
-MostaqlK.Types.Shapes.TransportRequirement.CustomPluginKey.init -> void
-MostaqlK.Types.Shapes.TransportRequirement.Deconstruct(out MostaqlK.Types.Brands.TransportTier Tier, out MostaqlK.Types.Brands.ImpersonationProfile? PreferredImpersonation, out MostaqlK.Types.Brands.TransportPluginKey? CustomPluginKey) -> void
-MostaqlK.Types.Shapes.TransportRequirement.Equals(MostaqlK.Types.Shapes.TransportRequirement? other) -> bool
-MostaqlK.Types.Shapes.TransportRequirement.PreferredImpersonation.get -> MostaqlK.Types.Brands.ImpersonationProfile?
-MostaqlK.Types.Shapes.TransportRequirement.PreferredImpersonation.init -> void
-MostaqlK.Types.Shapes.TransportRequirement.Tier.get -> MostaqlK.Types.Brands.TransportTier
-MostaqlK.Types.Shapes.TransportRequirement.Tier.init -> void
-MostaqlK.Types.Shapes.TransportRequirement.TransportRequirement(MostaqlK.Types.Brands.TransportTier Tier, MostaqlK.Types.Brands.ImpersonationProfile? PreferredImpersonation, MostaqlK.Types.Brands.TransportPluginKey? CustomPluginKey) -> void
-override MostaqlK.Types.Brands.DeadlineBudgetMs.GetHashCode() -> int
-override MostaqlK.Types.Brands.DeadlineBudgetMs.ToString() -> string!
-override MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.DeadlineBudgetMs
-override MostaqlK.Types.Brands.DeadlineBudgetMsJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.DeadlineBudgetMs value, System.Text.Json.JsonSerializerOptions! options) -> void
-override MostaqlK.Types.Brands.EscalationThreshold.GetHashCode() -> int
-override MostaqlK.Types.Brands.EscalationThreshold.ToString() -> string!
-override MostaqlK.Types.Brands.EscalationThresholdJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.EscalationThreshold
-override MostaqlK.Types.Brands.EscalationThresholdJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.EscalationThreshold value, System.Text.Json.JsonSerializerOptions! options) -> void
-override MostaqlK.Types.Brands.ImpersonationProfile.GetHashCode() -> int
-override MostaqlK.Types.Brands.ImpersonationProfile.ToString() -> string!
-override MostaqlK.Types.Brands.LadderRuleId.GetHashCode() -> int
-override MostaqlK.Types.Brands.LadderRuleId.ToString() -> string!
-override MostaqlK.Types.Brands.TransportCostUnits.GetHashCode() -> int
-override MostaqlK.Types.Brands.TransportCostUnits.ToString() -> string!
-override MostaqlK.Types.Brands.TransportCostUnitsJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TransportCostUnits
-override MostaqlK.Types.Brands.TransportCostUnitsJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TransportCostUnits value, System.Text.Json.JsonSerializerOptions! options) -> void
-override MostaqlK.Types.Brands.TransportPluginKey.GetHashCode() -> int
-override MostaqlK.Types.Brands.TransportPluginKey.ToString() -> string!
-override MostaqlK.Types.Shapes.RungWitness.Equals(object? obj) -> bool
-override MostaqlK.Types.Shapes.RungWitness.GetHashCode() -> int
-override MostaqlK.Types.Shapes.RungWitness.ToString() -> string!
-override MostaqlK.Types.Shapes.TransportAuditTrail.Equals(object? obj) -> bool
-override MostaqlK.Types.Shapes.TransportAuditTrail.GetHashCode() -> int
-override MostaqlK.Types.Shapes.TransportAuditTrail.ToString() -> string!
-override MostaqlK.Types.Shapes.TransportRequirement.Equals(object? obj) -> bool
-override MostaqlK.Types.Shapes.TransportRequirement.GetHashCode() -> int
-override MostaqlK.Types.Shapes.TransportRequirement.ToString() -> string!
-static MostaqlK.Types.Brands.DeadlineBudgetMs.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.DeadlineBudgetMs
-static MostaqlK.Types.Brands.DeadlineBudgetMs.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.DeadlineBudgetMs budget) -> bool
-static MostaqlK.Types.Brands.DeadlineBudgetMs.operator !=(MostaqlK.Types.Brands.DeadlineBudgetMs left, MostaqlK.Types.Brands.DeadlineBudgetMs right) -> bool
-static MostaqlK.Types.Brands.DeadlineBudgetMs.operator ==(MostaqlK.Types.Brands.DeadlineBudgetMs left, MostaqlK.Types.Brands.DeadlineBudgetMs right) -> bool
-static MostaqlK.Types.Brands.EffectiveTransportTierExtensions.ToWire(this MostaqlK.Types.Brands.EffectiveTransportTier tier) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.EffectiveTransportTierExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.EffectiveTransportTier tier) -> bool
-static MostaqlK.Types.Brands.EscalationThreshold.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.EscalationThreshold
-static MostaqlK.Types.Brands.EscalationThreshold.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.EscalationThreshold threshold) -> bool
-static MostaqlK.Types.Brands.EscalationThreshold.operator !=(MostaqlK.Types.Brands.EscalationThreshold left, MostaqlK.Types.Brands.EscalationThreshold right) -> bool
-static MostaqlK.Types.Brands.EscalationThreshold.operator ==(MostaqlK.Types.Brands.EscalationThreshold left, MostaqlK.Types.Brands.EscalationThreshold right) -> bool
-static MostaqlK.Types.Brands.ImpersonationProfile.Chrome131.get -> MostaqlK.Types.Brands.ImpersonationProfile
-static MostaqlK.Types.Brands.ImpersonationProfile.ChromeLatest.get -> MostaqlK.Types.Brands.ImpersonationProfile
-static MostaqlK.Types.Brands.ImpersonationProfile.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ImpersonationProfile
-static MostaqlK.Types.Brands.ImpersonationProfile.SafariIos.get -> MostaqlK.Types.Brands.ImpersonationProfile
-static MostaqlK.Types.Brands.ImpersonationProfile.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ImpersonationProfile profile) -> bool
-static MostaqlK.Types.Brands.ImpersonationProfile.operator !=(MostaqlK.Types.Brands.ImpersonationProfile left, MostaqlK.Types.Brands.ImpersonationProfile right) -> bool
-static MostaqlK.Types.Brands.ImpersonationProfile.operator ==(MostaqlK.Types.Brands.ImpersonationProfile left, MostaqlK.Types.Brands.ImpersonationProfile right) -> bool
-static MostaqlK.Types.Brands.LadderRuleId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.LadderRuleId
-static MostaqlK.Types.Brands.LadderRuleId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.LadderRuleId id) -> bool
-static MostaqlK.Types.Brands.LadderRuleId.operator !=(MostaqlK.Types.Brands.LadderRuleId left, MostaqlK.Types.Brands.LadderRuleId right) -> bool
-static MostaqlK.Types.Brands.LadderRuleId.operator ==(MostaqlK.Types.Brands.LadderRuleId left, MostaqlK.Types.Brands.LadderRuleId right) -> bool
-static MostaqlK.Types.Brands.RungOutcomeKindExtensions.ToWire(this MostaqlK.Types.Brands.RungOutcomeKind kind) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.RungOutcomeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.RungOutcomeKind kind) -> bool
-static MostaqlK.Types.Brands.TransportCostUnits.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.TransportCostUnits
-static MostaqlK.Types.Brands.TransportCostUnits.operator !=(MostaqlK.Types.Brands.TransportCostUnits left, MostaqlK.Types.Brands.TransportCostUnits right) -> bool
-static MostaqlK.Types.Brands.TransportCostUnits.operator ==(MostaqlK.Types.Brands.TransportCostUnits left, MostaqlK.Types.Brands.TransportCostUnits right) -> bool
-static MostaqlK.Types.Brands.TransportPluginKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.TransportPluginKey
-static MostaqlK.Types.Brands.TransportPluginKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.TransportPluginKey key) -> bool
-static MostaqlK.Types.Brands.TransportPluginKey.operator !=(MostaqlK.Types.Brands.TransportPluginKey left, MostaqlK.Types.Brands.TransportPluginKey right) -> bool
-static MostaqlK.Types.Brands.TransportPluginKey.operator ==(MostaqlK.Types.Brands.TransportPluginKey left, MostaqlK.Types.Brands.TransportPluginKey right) -> bool
-static MostaqlK.Types.Brands.TransportSignalKindExtensions.IsTerminal(this MostaqlK.Types.Brands.TransportSignalKind kind) -> MostaqlK.Types.Primitives.PlainBool
-static MostaqlK.Types.Brands.TransportSignalKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.TransportSignalKind fallback = MostaqlK.Types.Brands.TransportSignalKind.Clean) -> MostaqlK.Types.Brands.TransportSignalKind
-static MostaqlK.Types.Brands.TransportSignalKindExtensions.ToWire(this MostaqlK.Types.Brands.TransportSignalKind kind) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.TransportSignalKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.TransportSignalKind kind) -> bool
-static MostaqlK.Types.Brands.TransportTierExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.TransportTier fallback = MostaqlK.Types.Brands.TransportTier.Requests) -> MostaqlK.Types.Brands.TransportTier
-static MostaqlK.Types.Brands.TransportTierExtensions.ToWire(this MostaqlK.Types.Brands.TransportTier tier) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.TransportTierExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.TransportTier tier) -> bool
-static MostaqlK.Types.Brands.TransportTransitionReasonExtensions.ToWire(this MostaqlK.Types.Brands.TransportTransitionReason reason) -> MostaqlK.Types.Primitives.LowercaseString
-static MostaqlK.Types.Brands.TransportTransitionReasonExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.TransportTransitionReason reason) -> bool
-static MostaqlK.Types.Shapes.RungWitness.operator !=(MostaqlK.Types.Shapes.RungWitness? left, MostaqlK.Types.Shapes.RungWitness? right) -> bool
-static MostaqlK.Types.Shapes.RungWitness.operator ==(MostaqlK.Types.Shapes.RungWitness? left, MostaqlK.Types.Shapes.RungWitness? right) -> bool
-static MostaqlK.Types.Shapes.TransportAuditTrail.operator !=(MostaqlK.Types.Shapes.TransportAuditTrail? left, MostaqlK.Types.Shapes.TransportAuditTrail? right) -> bool
-static MostaqlK.Types.Shapes.TransportAuditTrail.operator ==(MostaqlK.Types.Shapes.TransportAuditTrail? left, MostaqlK.Types.Shapes.TransportAuditTrail? right) -> bool
-static MostaqlK.Types.Shapes.TransportRequirement.operator !=(MostaqlK.Types.Shapes.TransportRequirement? left, MostaqlK.Types.Shapes.TransportRequirement? right) -> bool
-static MostaqlK.Types.Shapes.TransportRequirement.operator ==(MostaqlK.Types.Shapes.TransportRequirement? left, MostaqlK.Types.Shapes.TransportRequirement? right) -> bool
-~override MostaqlK.Types.Brands.DeadlineBudgetMs.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.EscalationThreshold.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.ImpersonationProfile.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.LadderRuleId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.TransportCostUnits.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.TransportPluginKey.Equals(object obj) -> bool
-static MostaqlK.Types.Shapes.TransportRequirement.Requests.get -> MostaqlK.Types.Shapes.TransportRequirement!
-MostaqlK.Types.Brands.AccessSoulId
-MostaqlK.Types.Brands.AccessSoulId.AccessSoulId() -> void
-MostaqlK.Types.Brands.AccessSoulId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.AccessSoulId.Equals(MostaqlK.Types.Brands.AccessSoulId other) -> bool
-MostaqlK.Types.Brands.AccessSoulId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.AccessSoulIdJsonConverter
-MostaqlK.Types.Brands.AccessSoulIdJsonConverter.AccessSoulIdJsonConverter() -> void
-MostaqlK.Types.Brands.AccessTierRank
-MostaqlK.Types.Brands.AccessTierRank.AccessTierRank() -> void
-MostaqlK.Types.Brands.AccessTierRank.Equals(MostaqlK.Types.Brands.AccessTierRank other) -> bool
-MostaqlK.Types.Brands.AccessTierRank.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
-MostaqlK.Types.Brands.AccessTierRank.Value.get -> int
-MostaqlK.Types.Brands.AccessTierRanks
-MostaqlK.Types.Brands.BoundLimitingLayer
-MostaqlK.Types.Brands.BoundLimitingLayer.ChannelEnvironment = 3 -> MostaqlK.Types.Brands.BoundLimitingLayer
-MostaqlK.Types.Brands.BoundLimitingLayer.Plan = 4 -> MostaqlK.Types.Brands.BoundLimitingLayer
-MostaqlK.Types.Brands.BoundLimitingLayer.Source = 1 -> MostaqlK.Types.Brands.BoundLimitingLayer
-MostaqlK.Types.Brands.BoundLimitingLayer.Surface = 2 -> MostaqlK.Types.Brands.BoundLimitingLayer
-MostaqlK.Types.Brands.BoundLimitingLayer.System = 0 -> MostaqlK.Types.Brands.BoundLimitingLayer
-MostaqlK.Types.Brands.BoundLimitingLayer.User = 5 -> MostaqlK.Types.Brands.BoundLimitingLayer
-MostaqlK.Types.Brands.BoundReasonCode
-MostaqlK.Types.Brands.BoundReasonCode.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.BoundReasonCode.BoundReasonCode() -> void
-MostaqlK.Types.Brands.BoundReasonCode.Equals(MostaqlK.Types.Brands.BoundReasonCode other) -> bool
-MostaqlK.Types.Brands.BoundReasonCode.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.BoundReasonCodeJsonConverter
-MostaqlK.Types.Brands.BoundReasonCodeJsonConverter.BoundReasonCodeJsonConverter() -> void
-MostaqlK.Types.Brands.ConfigBoundDirection
-MostaqlK.Types.Brands.ConfigBoundDirection.HigherIsSafer = 0 -> MostaqlK.Types.Brands.ConfigBoundDirection
-MostaqlK.Types.Brands.ConfigBoundDirection.LowerIsSafer = 1 -> MostaqlK.Types.Brands.ConfigBoundDirection
-MostaqlK.Types.Brands.ConfigEnvelopeId
-MostaqlK.Types.Brands.ConfigEnvelopeId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.ConfigEnvelopeId.ConfigEnvelopeId() -> void
-MostaqlK.Types.Brands.ConfigEnvelopeId.Equals(MostaqlK.Types.Brands.ConfigEnvelopeId other) -> bool
-MostaqlK.Types.Brands.ConfigEnvelopeId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.ConfigEnvelopeIdJsonConverter
-MostaqlK.Types.Brands.ConfigEnvelopeIdJsonConverter.ConfigEnvelopeIdJsonConverter() -> void
-MostaqlK.Types.Brands.FeatureId
-MostaqlK.Types.Brands.FeatureId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.FeatureId.Equals(MostaqlK.Types.Brands.FeatureId other) -> bool
-MostaqlK.Types.Brands.FeatureId.FeatureId() -> void
-MostaqlK.Types.Brands.FeatureId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.FeatureIdJsonConverter
-MostaqlK.Types.Brands.FeatureIdJsonConverter.FeatureIdJsonConverter() -> void
-MostaqlK.Types.Brands.PlanTierId
-MostaqlK.Types.Brands.PlanTierId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.PlanTierId.Equals(MostaqlK.Types.Brands.PlanTierId other) -> bool
-MostaqlK.Types.Brands.PlanTierId.PlanTierId() -> void
-MostaqlK.Types.Brands.PlanTierId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.PlanTierIdJsonConverter
-MostaqlK.Types.Brands.PlanTierIdJsonConverter.PlanTierIdJsonConverter() -> void
-MostaqlK.Types.Brands.PolicyCode
-MostaqlK.Types.Brands.PolicyCode.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.PolicyCode.Equals(MostaqlK.Types.Brands.PolicyCode other) -> bool
-MostaqlK.Types.Brands.PolicyCode.PolicyCode() -> void
-MostaqlK.Types.Brands.PolicyCode.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.PolicyCodeJsonConverter
-MostaqlK.Types.Brands.PolicyCodeJsonConverter.PolicyCodeJsonConverter() -> void
-MostaqlK.Types.Brands.QuotaMetricId
-MostaqlK.Types.Brands.QuotaMetricId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.QuotaMetricId.Equals(MostaqlK.Types.Brands.QuotaMetricId other) -> bool
-MostaqlK.Types.Brands.QuotaMetricId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.QuotaMetricId.QuotaMetricId() -> void
-MostaqlK.Types.Brands.QuotaMetricIdJsonConverter
-MostaqlK.Types.Brands.QuotaMetricIdJsonConverter.QuotaMetricIdJsonConverter() -> void
-MostaqlK.Types.Brands.UpgradeActionKey
-MostaqlK.Types.Brands.UpgradeActionKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
-MostaqlK.Types.Brands.UpgradeActionKey.Equals(MostaqlK.Types.Brands.UpgradeActionKey other) -> bool
-MostaqlK.Types.Brands.UpgradeActionKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
-MostaqlK.Types.Brands.UpgradeActionKey.UpgradeActionKey() -> void
-MostaqlK.Types.Brands.UpgradeActionKeyJsonConverter
-MostaqlK.Types.Brands.UpgradeActionKeyJsonConverter.UpgradeActionKeyJsonConverter() -> void
-override MostaqlK.Types.Brands.AccessSoulId.GetHashCode() -> int
-override MostaqlK.Types.Brands.AccessSoulId.ToString() -> string!
-override MostaqlK.Types.Brands.AccessTierRank.GetHashCode() -> int
-override MostaqlK.Types.Brands.AccessTierRank.ToString() -> string!
-override MostaqlK.Types.Brands.BoundReasonCode.GetHashCode() -> int
-override MostaqlK.Types.Brands.BoundReasonCode.ToString() -> string!
-override MostaqlK.Types.Brands.ConfigEnvelopeId.GetHashCode() -> int
-override MostaqlK.Types.Brands.ConfigEnvelopeId.ToString() -> string!
-override MostaqlK.Types.Brands.FeatureId.GetHashCode() -> int
-override MostaqlK.Types.Brands.FeatureId.ToString() -> string!
-override MostaqlK.Types.Brands.PlanTierId.GetHashCode() -> int
-override MostaqlK.Types.Brands.PlanTierId.ToString() -> string!
-override MostaqlK.Types.Brands.PolicyCode.GetHashCode() -> int
-override MostaqlK.Types.Brands.PolicyCode.ToString() -> string!
-override MostaqlK.Types.Brands.QuotaMetricId.GetHashCode() -> int
-override MostaqlK.Types.Brands.QuotaMetricId.ToString() -> string!
-override MostaqlK.Types.Brands.UpgradeActionKey.GetHashCode() -> int
-override MostaqlK.Types.Brands.UpgradeActionKey.ToString() -> string!
-static MostaqlK.Types.Brands.AccessSoulId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.AccessSoulId
-static MostaqlK.Types.Brands.AccessSoulId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.AccessSoulId id) -> bool
-static MostaqlK.Types.Brands.AccessSoulId.operator !=(MostaqlK.Types.Brands.AccessSoulId left, MostaqlK.Types.Brands.AccessSoulId right) -> bool
-static MostaqlK.Types.Brands.AccessSoulId.operator ==(MostaqlK.Types.Brands.AccessSoulId left, MostaqlK.Types.Brands.AccessSoulId right) -> bool
-static MostaqlK.Types.Brands.AccessTierRank.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRank.FromInt(int value) -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRank.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.AccessTierRank rank) -> bool
-static MostaqlK.Types.Brands.AccessTierRank.TryFromInt(int value, out MostaqlK.Types.Brands.AccessTierRank rank) -> bool
-static MostaqlK.Types.Brands.AccessTierRank.operator !=(MostaqlK.Types.Brands.AccessTierRank left, MostaqlK.Types.Brands.AccessTierRank right) -> bool
-static MostaqlK.Types.Brands.AccessTierRank.operator ==(MostaqlK.Types.Brands.AccessTierRank left, MostaqlK.Types.Brands.AccessTierRank right) -> bool
-static MostaqlK.Types.Brands.AccessTierRanks.EntitlementPlan.get -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRanks.FeatureFlag.get -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRanks.HostCapability.get -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRanks.SecurityPolicy.get -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRanks.SourceCapability.get -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRanks.Terminal.get -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.AccessTierRanks.UsageQuota.get -> MostaqlK.Types.Brands.AccessTierRank
-static MostaqlK.Types.Brands.BoundReasonCode.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.BoundReasonCode
-static MostaqlK.Types.Brands.BoundReasonCode.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.BoundReasonCode id) -> bool
-static MostaqlK.Types.Brands.BoundReasonCode.operator !=(MostaqlK.Types.Brands.BoundReasonCode left, MostaqlK.Types.Brands.BoundReasonCode right) -> bool
-static MostaqlK.Types.Brands.BoundReasonCode.operator ==(MostaqlK.Types.Brands.BoundReasonCode left, MostaqlK.Types.Brands.BoundReasonCode right) -> bool
-static MostaqlK.Types.Brands.ConfigEnvelopeId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.ConfigEnvelopeId
-static MostaqlK.Types.Brands.ConfigEnvelopeId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.ConfigEnvelopeId id) -> bool
-static MostaqlK.Types.Brands.ConfigEnvelopeId.operator !=(MostaqlK.Types.Brands.ConfigEnvelopeId left, MostaqlK.Types.Brands.ConfigEnvelopeId right) -> bool
-static MostaqlK.Types.Brands.ConfigEnvelopeId.operator ==(MostaqlK.Types.Brands.ConfigEnvelopeId left, MostaqlK.Types.Brands.ConfigEnvelopeId right) -> bool
-static MostaqlK.Types.Brands.FeatureId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FeatureId
-static MostaqlK.Types.Brands.FeatureId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FeatureId id) -> bool
-static MostaqlK.Types.Brands.FeatureId.operator !=(MostaqlK.Types.Brands.FeatureId left, MostaqlK.Types.Brands.FeatureId right) -> bool
-static MostaqlK.Types.Brands.FeatureId.operator ==(MostaqlK.Types.Brands.FeatureId left, MostaqlK.Types.Brands.FeatureId right) -> bool
-static MostaqlK.Types.Brands.PlanTierId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.PlanTierId
-static MostaqlK.Types.Brands.PlanTierId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.PlanTierId id) -> bool
-static MostaqlK.Types.Brands.PlanTierId.operator !=(MostaqlK.Types.Brands.PlanTierId left, MostaqlK.Types.Brands.PlanTierId right) -> bool
-static MostaqlK.Types.Brands.PlanTierId.operator ==(MostaqlK.Types.Brands.PlanTierId left, MostaqlK.Types.Brands.PlanTierId right) -> bool
-static MostaqlK.Types.Brands.PolicyCode.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.PolicyCode
-static MostaqlK.Types.Brands.PolicyCode.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.PolicyCode id) -> bool
-static MostaqlK.Types.Brands.PolicyCode.operator !=(MostaqlK.Types.Brands.PolicyCode left, MostaqlK.Types.Brands.PolicyCode right) -> bool
-static MostaqlK.Types.Brands.PolicyCode.operator ==(MostaqlK.Types.Brands.PolicyCode left, MostaqlK.Types.Brands.PolicyCode right) -> bool
-static MostaqlK.Types.Brands.QuotaMetricId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.QuotaMetricId
-static MostaqlK.Types.Brands.QuotaMetricId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.QuotaMetricId id) -> bool
-static MostaqlK.Types.Brands.QuotaMetricId.operator !=(MostaqlK.Types.Brands.QuotaMetricId left, MostaqlK.Types.Brands.QuotaMetricId right) -> bool
-static MostaqlK.Types.Brands.QuotaMetricId.operator ==(MostaqlK.Types.Brands.QuotaMetricId left, MostaqlK.Types.Brands.QuotaMetricId right) -> bool
-static MostaqlK.Types.Brands.UpgradeActionKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.UpgradeActionKey
-static MostaqlK.Types.Brands.UpgradeActionKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.UpgradeActionKey id) -> bool
-static MostaqlK.Types.Brands.UpgradeActionKey.operator !=(MostaqlK.Types.Brands.UpgradeActionKey left, MostaqlK.Types.Brands.UpgradeActionKey right) -> bool
-static MostaqlK.Types.Brands.UpgradeActionKey.operator ==(MostaqlK.Types.Brands.UpgradeActionKey left, MostaqlK.Types.Brands.UpgradeActionKey right) -> bool
-~override MostaqlK.Types.Brands.AccessSoulId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.AccessTierRank.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.BoundReasonCode.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.ConfigEnvelopeId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.FeatureId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.PlanTierId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.PolicyCode.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.QuotaMetricId.Equals(object obj) -> bool
-~override MostaqlK.Types.Brands.UpgradeActionKey.Equals(object obj) -> bool

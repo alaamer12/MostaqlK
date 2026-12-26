@@ -29,6 +29,7 @@ public sealed class AccessPipeline
     /// <see cref="AccessVerdict.AccessDegraded"/> (when caveats exist) carrying
     /// the full <see cref="AccessAuditTrail"/>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">A soul returned an outcome outside the union — a wiring defect, never silently passed.</exception>
     public AccessVerdict Evaluate(AccessContext context)
     {
         var steps = new List<AccessSoulTrace>(_souls.Count);
@@ -40,18 +41,20 @@ public sealed class AccessPipeline
             switch (outcome)
             {
                 case SoulStepOutcome.SoulPass:
-                    steps.Add(new AccessSoulTrace(soul.Id, soul.Tier, PassOutcome()));
+                    steps.Add(new AccessSoulTrace(soul.Id, soul.Tier, AccessStepOutcomeKind.Pass));
                     break;
                 case SoulStepOutcome.SoulPassWithCaveat withCaveat:
-                    steps.Add(new AccessSoulTrace(soul.Id, soul.Tier, CaveatOutcome(), withCaveat.Message));
+                    steps.Add(new AccessSoulTrace(soul.Id, soul.Tier, AccessStepOutcomeKind.PassWithCaveat, withCaveat.Message));
                     caveats.Add(new AccessCaveat(withCaveat.Soul, withCaveat.Message));
                     break;
                 case SoulStepOutcome.SoulDecide decide:
-                    steps.Add(new AccessSoulTrace(soul.Id, soul.Tier, DecideOutcome(), OutcomeDetail(decide.Verdict)));
+                    steps.Add(new AccessSoulTrace(soul.Id, soul.Tier, AccessStepOutcomeKind.Decide, OutcomeDetail(decide.Verdict)));
                     return WithTrail(decide.Verdict, new AccessAuditTrail(steps, caveats));
                 default:
-                    steps.Add(new AccessSoulTrace(soul.Id, soul.Tier, PassOutcome()));
-                    break;
+                    // Fail-fast, never fail-open: an outcome outside the Dunet union means a
+                    // soul bypassed the contract — treat as a wiring defect, not a pass.
+                    throw new InvalidOperationException(
+                        $"Soul '{soul.Id}' returned an unrecognized SoulStepOutcome.");
             }
         }
 
@@ -72,10 +75,6 @@ public sealed class AccessPipeline
         AccessVerdict.AccessForbidden f => new AccessVerdict.AccessForbidden(f.Policy, f.Remediation, trail),
         _ => verdict,
     };
-
-    private static NonEmptyString PassOutcome() => NonEmptyString.From(PlainString.From("pass"));
-    private static NonEmptyString CaveatOutcome() => NonEmptyString.From(PlainString.From("pass_with_caveat"));
-    private static NonEmptyString DecideOutcome() => NonEmptyString.From(PlainString.From("decide"));
 
     private static NonEmptyString? OutcomeDetail(AccessVerdict verdict) => verdict switch
     {

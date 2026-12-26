@@ -50,11 +50,11 @@ public abstract partial record ConfigClampOutcome
     /// upgrade CTA, and only when no safety/surface layer ties the same cap
     /// (safety-first tie-break guarantees this).
     /// </summary>
-    /// <param name="RequiredPlan">Plan tier that lifts the bound.</param>
+    /// <param name="RequiredPlan">Plan tier that lifts the bound; null when the contributing layer cannot name it (the entitlement snapshot carries bounds, not upgrade targets).</param>
     /// <param name="UpgradeActionKey">Deep-link/telemetry key for the upgrade CTA.</param>
     /// <param name="Message">Optional human-readable explanation.</param>
     public partial record ConfigClampedByPlan(
-        PlanTierId RequiredPlan,
+        PlanTierId? RequiredPlan,
         UpgradeActionKey? UpgradeActionKey = null,
         NonEmptyString? Message = null);
 

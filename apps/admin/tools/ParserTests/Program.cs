@@ -3129,8 +3129,10 @@ public static class Program
         Check("validator: rate floor of 1 enforced",
             SettingsValidator.Validate(rpm, PlainString.From("0"))?.Primitive.Value == "الحد الأقصى للطلبات يجب أن يكون رقمًا أكبر من صفر."
             && SettingsValidator.Validate(rpm, PlainString.From("1")) is null);
-        Check("validator: unbounded above (the limiter has no ceiling to disagree with)",
-            SettingsValidator.Validate(rpm, PlainString.From("100000")) is null);
+        Check("validator: ADR-0021 system ceiling of 300 RPM enforced above",
+            SettingsValidator.Validate(rpm, PlainString.From("300")) is null
+            && SettingsValidator.Validate(rpm, PlainString.From("301")) is not null
+            && SettingsValidator.Validate(rpm, PlainString.From("100000")) is not null);
         Check("validator: enum option accepts a stored name and rejects a foreign value",
             SettingsValidator.Validate(mode, PlainString.From("AfterCount")) is null
             && SettingsValidator.Validate(mode, PlainString.From("batch"))?.Primitive.Value == "اختر نمط تجميع معروفًا.");
@@ -3149,9 +3151,9 @@ public static class Program
         var safe = rows.First(d => d.Key == SettingsKeys.SafeRequests);
         var mode = rows.First(d => d.Key == SettingsKeys.GroupingMode);
 
-        Check("defaults: parallel fetch is bounded only below (WorkerPool enforces no ceiling)",
-            concurrent.Min?.Value == 1 && concurrent.Max is null
-            && concurrent.Validation == SettingsValidationKind.IntMin
+        Check("defaults: parallel fetch carries the ADR-0021 system ceiling (16) enforced as IntRange",
+            concurrent.Min?.Value == 1 && concurrent.Max?.Value == 16
+            && concurrent.Validation == SettingsValidationKind.IntRange
             && concurrent.DefaultLiteral?.Value == "2");
         Check("defaults: grouping threshold matches NotificationGrouper (5)",
             threshold.DefaultLiteral?.Value == "5");

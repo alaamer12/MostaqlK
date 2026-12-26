@@ -5,58 +5,10 @@ using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Core.Access;
 
-/// <summary>Security-layer denial payload produced by an <see cref="ISecurityPolicyProbe"/>.</summary>
-/// <param name="Policy">Policy code that refused the actor.</param>
-/// <param name="Remediation">Required actor remediation.</param>
-public sealed record SecurityDenial(PolicyCode Policy, RemediationAction Remediation);
-
-/// <summary>
-/// Tier-20 probe: answers "is this actor authorized & compliant?" Pure —
-/// implementations read materialized claims from <see cref="AccessContext"/>,
-/// never ambient auth state. Return <see langword="null"/> to pass.
-/// </summary>
-public interface ISecurityPolicyProbe
-{
-    /// <summary>Returns the denial, or <see langword="null"/> when the actor passes.</summary>
-    public SecurityDenial? Evaluate(AccessContext context);
-}
-
-/// <summary>
-/// Tier-30 probe: answers "does this host/transport support the requirement?"
-/// Return the missing-requirement description to deny, <see langword="null"/> to pass.
-/// </summary>
-public interface IHostCapabilityProbe
-{
-    /// <summary>Returns the unmet requirement, or <see langword="null"/> when the host passes.</summary>
-    public NonEmptyString? Evaluate(AccessContext context);
-}
-
-/// <summary>
-/// Tier-50 policy lookup: which plan grants a feature, how to present the gate,
-/// and which upgrade action to deep-link. <see langword="null"/> = the feature
-/// is not commercially gated (no paywall may be shown).
-/// </summary>
-public interface IEntitlementPolicy
-{
-    /// <summary>Returns the commercial requirement for <paramref name="feature"/>, or <see langword="null"/> when ungated.</summary>
-    public EntitlementRequirement? RequirementFor(FeatureId feature);
-}
-
-/// <summary>Commercial requirement row for one gated feature.</summary>
-/// <param name="RequiredPlan">Lowest plan tier granting the feature.</param>
-/// <param name="Presentation">How hosts render the gate.</param>
-/// <param name="UpgradeActionKey">Deep-link/telemetry key for the upgrade CTA.</param>
-public sealed record EntitlementRequirement(
-    PlanTierId RequiredPlan,
-    UpgradePresentationMode Presentation,
-    UpgradeActionKey UpgradeActionKey);
-
 /// <summary>
 /// Tier-10 soul — ops release flags (<c>/ff</c>). OFF yields
 /// <see cref="AccessVerdict.AccessHidden"/>: the feature renders as
-/// nonexistent and is NEVER a paywall. The soul consumes
-/// <see cref="IFeatureFlagEvaluator.Evaluate"/> so flag provenance flows into
-/// the audit trail.
+/// nonexistent and is NEVER a paywall.
 /// </summary>
 public sealed class FeatureFlagSoul : IAccessSoul
 {
@@ -220,6 +172,14 @@ public sealed class EntitlementPlanSoul : IAccessSoul
             return SoulStepOutcome.Pass;
         }
 
+        // A snapshot materialized for a different subject carries no authority for this
+        // context — wiring defect, fail fast rather than silently pass or deny.
+        if (context.Subject is { } subject && context.Entitlement.Subject != subject)
+        {
+            throw new InvalidOperationException(
+                $"Entitlement snapshot subject '{context.Entitlement.Subject}' does not match context subject '{subject}'.");
+        }
+
         return context.Entitlement.FeatureGrants.Contains(context.Feature)
             ? SoulStepOutcome.Pass
             : SoulStepOutcome.Decide(new AccessVerdict.AccessRequiresUpgrade(
@@ -266,7 +226,16 @@ public sealed class UsageQuotaSoul : IAccessSoul
             return SoulStepOutcome.Pass;
         }
 
-        if (!context.Quota.Limits.TryGetValue(metric, out var limit) || limit.Value <= 0)
+        // Same subject-authority guard as the entitlement soul.
+        if (context.Subject is { } subject && context.Quota.Subject != subject)
+        {
+            throw new InvalidOperationException(
+                $"Quota snapshot subject '{context.Quota.Subject}' does not match context subject '{subject}'.");
+        }
+
+        // Absent metric = unmetered (pass). A present limit of 0 is a real bound:
+        // deny-all — used(>=0) always meets it.
+        if (!context.Quota.Limits.TryGetValue(metric, out var limit))
         {
             return SoulStepOutcome.Pass;
         }

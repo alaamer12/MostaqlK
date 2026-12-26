@@ -331,7 +331,6 @@ public sealed class UpgradeActionKeyJsonConverter : CanonicalBrandJsonConverter<
 /// </summary>
 public readonly record struct AccessTierRank
 {
-    private const int MinValue = 1;
     private const int MaxValue = 999;
     private readonly PositiveInt _primitive;
 
@@ -353,9 +352,6 @@ public readonly record struct AccessTierRank
         return new AccessTierRank(parsed);
     }
 
-    /// <summary>Creates a validated <see cref="AccessTierRank"/> from an integer.</summary>
-    public static AccessTierRank FromInt(int value) => From(PlainInt.From(value));
-
     /// <summary>Attempts to create a validated <see cref="AccessTierRank"/>.</summary>
     public static bool TryFrom(PlainInt input, out AccessTierRank rank)
     {
@@ -369,12 +365,6 @@ public readonly record struct AccessTierRank
         return true;
     }
 
-    /// <summary>Attempts to create a validated <see cref="AccessTierRank"/> from an integer.</summary>
-    public static bool TryFromInt(int value, out AccessTierRank rank) => TryFrom(PlainInt.From(value), out rank);
-
-    /// <summary>Numeric value for ordering comparisons.</summary>
-    public int Value => _primitive.Value;
-
     /// <inheritdoc />
     public override string ToString() => _primitive.ToString();
 }
@@ -383,23 +373,23 @@ public readonly record struct AccessTierRank
 public static class AccessTierRanks
 {
     /// <summary>Tier 10 — ops feature flag soul (<c>/ff</c>).</summary>
-    public static AccessTierRank FeatureFlag => AccessTierRank.FromInt(10);
+    public static AccessTierRank FeatureFlag => AccessTierRank.From(PlainInt.From(10));
 
     /// <summary>Tier 20 — security / RBAC soul.</summary>
-    public static AccessTierRank SecurityPolicy => AccessTierRank.FromInt(20);
+    public static AccessTierRank SecurityPolicy => AccessTierRank.From(PlainInt.From(20));
 
     /// <summary>Tier 30 — host capability soul.</summary>
-    public static AccessTierRank HostCapability => AccessTierRank.FromInt(30);
+    public static AccessTierRank HostCapability => AccessTierRank.From(PlainInt.From(30));
 
     /// <summary>Tier 40 — source capability soul (<c>/fc</c>).</summary>
-    public static AccessTierRank SourceCapability => AccessTierRank.FromInt(40);
+    public static AccessTierRank SourceCapability => AccessTierRank.From(PlainInt.From(40));
 
     /// <summary>Tier 50 — entitlement plan soul.</summary>
-    public static AccessTierRank EntitlementPlan => AccessTierRank.FromInt(50);
+    public static AccessTierRank EntitlementPlan => AccessTierRank.From(PlainInt.From(50));
 
     /// <summary>Tier 60 — usage quota soul.</summary>
-    public static AccessTierRank UsageQuota => AccessTierRank.FromInt(60);
+    public static AccessTierRank UsageQuota => AccessTierRank.From(PlainInt.From(60));
 
     /// <summary>Tier 99 — terminal rung producing <c>Allowed</c>/<c>Degraded</c>.</summary>
-    public static AccessTierRank Terminal => AccessTierRank.FromInt(99);
+    public static AccessTierRank Terminal => AccessTierRank.From(PlainInt.From(99));
 }
