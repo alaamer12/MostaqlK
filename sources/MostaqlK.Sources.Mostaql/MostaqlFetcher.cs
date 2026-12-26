@@ -1,6 +1,8 @@
 using System.Net;
+using System.Text;
 using MostaqlK.Core;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
@@ -27,15 +29,24 @@ public sealed class MostaqlFetcher : IDisposable
     private readonly ICookieJar _cookieJar;
     private readonly SourceReadiness _readiness;
     private readonly MostaqlWafTokenProvider? _tokens;
+    private readonly SourceTransportPipeline? _pipeline;
+
+    private static readonly TransportSendOptions PipelineOptions = new(
+        DeadlineBudgetMs.From(PlainInt.From(30_000)),
+        TransportCostUnits.From(PlainInt.From(10)),
+        NonNegativeInt.From(PlainInt.From(8)),
+        PlainBool.True);
 
     public MostaqlFetcher(
         IHttpClientPolicyFactory httpClientPolicyFactory,
         ICookieJarProvider cookieJarProvider,
         SourceReadiness readiness,
-        MostaqlWafTokenProvider? tokens = null)
+        MostaqlWafTokenProvider? tokens = null,
+        SourceTransportPipeline? pipeline = null)
     {
         _readiness = readiness;
         _httpClientPolicyFactory = httpClientPolicyFactory;
+        _pipeline = pipeline;
         // The module builds its own client from its OWN descriptor so redirects and destination
         // validation cannot be bypassed by a shared client configured for anonymous requests.
         _httpClient = httpClientPolicyFactory.Create(MostaqlSource.Instance, new SourceHttpClientOptions(
@@ -153,6 +164,11 @@ public sealed class MostaqlFetcher : IDisposable
     [ErrorOutcome(ErrorOutcome.Rethrown, Label = "Caller-initiated cancellation rethrown, not swallowed")]
     public async Task<Result<PlainString>> GetStringAsync(HttpUrl url, CancellationToken cancellationToken)
     {
+        if (_pipeline is not null)
+        {
+            return await GetViaPipelineAsync(url, cancellationToken).ConfigureAwait(false);
+        }
+
         var first = await GetOnceAsync(url, wafToken: null, cancellationToken).ConfigureAwait(false);
         if (first.IsOk.Value || _tokens is not { IsEnabled.Value: true })
         {
@@ -185,6 +201,129 @@ public sealed class MostaqlFetcher : IDisposable
         }
 
         return second;
+    }
+
+    /// <summary>
+    /// Pipeline path: the transport ladder owns redirects, SSRF guards, signal classification,
+    /// WAF mint-and-retry (via the bridged <see cref="Core.Sources.IWafTokenProvider"/>), and tier
+    /// escalation. This method keeps only what is source-specific: the readiness gate, the session
+    /// cookie, the cached-token pre-attach, and the <c>gokuProps</c> 200-interstitial sniff the
+    /// origin-neutral pipeline must not learn.
+    /// </summary>
+    private async Task<Result<PlainString>> GetViaPipelineAsync(HttpUrl url, CancellationToken cancellationToken)
+    {
+        var siteName = SiteName();
+        try
+        {
+            await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            // Pre-attach a still-fresh cached WAF token on attempt 1: a warm cache must not pay a
+            // challenge round-trip (the pipeline's own mint only fires after a 202 signal).
+            var first = await SendViaPipelineAsync(url, _tokens?.TryGetFreshCachedToken(), cancellationToken)
+                .ConfigureAwait(false);
+            if (first.IsOk.Value)
+            {
+                var html = first.Value;
+                if (!html.Value.Contains("gokuProps", StringComparison.Ordinal))
+                {
+                    return first;
+                }
+
+                // A 200 carrying the gokuProps interstitial is invisible to status-based
+                // classification; preserve the pre-pipeline reactive contract: mint once, retry
+                // once, then report the honest challenge error.
+                if (_tokens is not { IsEnabled.Value: true })
+                {
+                    return GokuChallenge(url, siteName);
+                }
+
+                var minted = await _tokens.TryMintAsync(url, cancellationToken).ConfigureAwait(false);
+                if (minted is not { } token)
+                {
+                    return GokuChallenge(url, siteName);
+                }
+
+                var second = await SendViaPipelineAsync(url, token, cancellationToken).ConfigureAwait(false);
+                if (second.IsOk.Value)
+                {
+                    if (!second.Value.Value.Contains("gokuProps", StringComparison.Ordinal))
+                    {
+                        return second;
+                    }
+
+                    // Still challenged with a fresh token: the token is not the answer this
+                    // time, so drop it rather than carrying a value that just failed.
+                    _tokens.Invalidate();
+                    return GokuChallenge(url, siteName);
+                }
+
+                if (IsWafChallenge(second.Error).Value)
+                {
+                    _tokens.Invalidate();
+                    return GokuChallenge(url, siteName);
+                }
+
+                return second;
+            }
+
+            return first;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result<PlainString>.Err(HttpErrors.Timeout(
+                url,
+                new TimeoutException($"Request to '{url.Primitive.Value}' exceeded {RequestTimeout.TotalSeconds}s."),
+                siteName));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result<PlainString>.Err(HttpErrors.Unexpected(url, ex, siteName));
+        }
+    }
+
+    private static Result<PlainString> GokuChallenge(HttpUrl url, NonEmptyString siteName) =>
+        Result<PlainString>.Err(HttpErrors.WafChallenge(
+            url, HttpStatusCodeValue.From(PlainInt.From(200)), siteName));
+
+    /// <summary>One ladder run for <paramref name="url"/>; <paramref name="wafToken"/> rides as a cookie pair when present.</summary>
+    private async Task<Result<PlainString>> SendViaPipelineAsync(
+        HttpUrl url, AuthToken? wafToken, CancellationToken cancellationToken)
+    {
+        var cookie = _cookieJar.Load();
+        string? cookieHeader = cookie is { } secret ? secret.ExposeSecretForBoundary().Value : null;
+        if (wafToken is { } token)
+        {
+            var pair = $"{MostaqlWafTokenProvider.TokenCookie.Primitive.Value}={token.ExposeTokenForBoundary().Value}";
+            cookieHeader = cookieHeader is null ? pair : $"{cookieHeader}; {pair}";
+        }
+
+        var headers = cookieHeader is null
+            ? Array.Empty<KeyValuePair<string, string>>()
+            : new[] { new KeyValuePair<string, string>("Cookie", cookieHeader) };
+
+        var outcome = await _pipeline!.SendAsync(
+            MostaqlSource.Instance,
+            new TransportSendRequest(
+                HttpMethod.Get,
+                new Uri(url.Primitive.Value),
+                headers,
+                null,
+                RequestTimeout,
+                HttpContentLimits.MaximumHtmlBytes),
+            PipelineOptions,
+            cancellationToken).ConfigureAwait(false);
+
+        return outcome switch
+        {
+            TransportAttemptOutcome.Won won => Result<PlainString>.Ok(
+                PlainString.From(Encoding.UTF8.GetString(won.Response.Body))),
+            TransportAttemptOutcome.Exhausted exhausted => Result<PlainString>.Err(exhausted.LastError),
+            _ => throw new InvalidOperationException("TransportAttemptOutcome is total: Won or Exhausted."),
+        };
     }
 
     /// <summary>Identified by the code, never by a message string, so a wording change cannot disable the retry.</summary>

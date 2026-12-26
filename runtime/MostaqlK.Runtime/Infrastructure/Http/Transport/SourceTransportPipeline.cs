@@ -132,6 +132,7 @@ public sealed class SourceTransportPipeline
         var totalAttempts = 0;
         DomainError? lastError = null;
         TransportSignalKind lastSignal = TransportSignalKind.Clean;
+        TransportSendResponse? lastResponse = null;
 
         foreach (var plugin in rungs)
         {
@@ -164,7 +165,7 @@ public sealed class SourceTransportPipeline
                     lastError = GuardError(pre, request);
                     witnesses.Add(Witness(plugin, pre.RuleId, RungOutcomeKind.AbortedTerminal, null));
                     return await Finish(descriptor, witnesses, totalBudgetMs, spentCost, pre.RuleId, lastError,
-                        lastSignal, cancellationToken).ConfigureAwait(false);
+                        lastSignal, lastResponse, cancellationToken).ConfigureAwait(false);
                 }
 
                 // ---- Attempt: send with the approved-redirect loop (≤3 hops, all guards re-run per hop)
@@ -173,8 +174,15 @@ public sealed class SourceTransportPipeline
 
                 if (send.Response is { } response)
                 {
+                    lastResponse = response;
                     var status = response.Status.Primitive.Value;
-                    if (status is >= 200 and < 300)
+                    // A WAF challenge can arrive as a 2xx (HTTP 202 interstitial) or carry the
+                    // cf-mitigated challenge header on any status — neither is a win. Route both
+                    // through the same signal classification as non-2xx outcomes so the decider
+                    // can mint-and-retry or escalate instead of handing an interstitial to a parser.
+                    var isChallenge = status == 202
+                        || response.Header("cf-mitigated")?.Contains("challenge", StringComparison.OrdinalIgnoreCase) == true;
+                    if (status is >= 200 and < 300 && !isChallenge)
                     {
                         lastSignal = TransportSignalKind.Clean;
                         witnesses.Add(Witness(plugin, LadderRuleId.From(PlainString.From("win.clean")),
@@ -185,8 +193,9 @@ public sealed class SourceTransportPipeline
                                 witnesses, totalBudgetMs, TransportCostUnits.From(PlainInt.From(spentCost))));
                     }
 
-                    // Non-2xx is an OUTCOME, not a win: classify it into a signal and let the
-                    // decider choose abort/retry/escalate exactly like a transport failure.
+                    // Non-2xx (and 2xx challenge markers) is an OUTCOME, not a win: classify it into
+                    // a signal and let the decider choose abort/retry/escalate exactly like a
+                    // transport failure.
                     send = (null, ClassifyStatus(descriptor, send.FinalUri ?? request.Url, response), send.FinalUri);
                 }
 
@@ -224,7 +233,7 @@ public sealed class SourceTransportPipeline
                         witnesses.Add(Witness(plugin, post.RuleId, RungOutcomeKind.AbortedTerminal, assessment.Signal));
                         return await Finish(descriptor, witnesses, totalBudgetMs, spentCost, post.RuleId,
                             MapTerminalError(assessment.Signal, send.Error!, request),
-                            lastSignal, cancellationToken).ConfigureAwait(false);
+                            lastSignal, lastResponse, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (escalated)
@@ -248,7 +257,7 @@ public sealed class SourceTransportPipeline
                 HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
                 new InvalidOperationException("Transport ladder exhausted all rungs."),
                 descriptor.DisplayNameLatin),
-            lastSignal, cancellationToken).ConfigureAwait(false);
+            lastSignal, lastResponse, cancellationToken).ConfigureAwait(false);
     }
 
     private (IReadOnlyList<ITransportPlugin> Rungs, bool ProbeActive, DomainError? Error) ResolveRungs(
@@ -441,15 +450,30 @@ public sealed class SourceTransportPipeline
             return request;
         }
 
-        var cookie = await _wafTokenProvider.MintAsync(descriptor, request.Url, cancellationToken).ConfigureAwait(false);
-        if (cookie is null)
+        var minted = await _wafTokenProvider.MintAsync(descriptor, request.Url, cancellationToken).ConfigureAwait(false);
+        if (minted is null)
         {
             return request;
         }
 
+        // Merge, never replace: the session cookie must survive a mint. The minted pair is a
+        // "name=value" cookie fragment — any existing pair with the same name is dropped first so
+        // a stale token cannot shadow the fresh one.
+        var mintedName = minted.Split('=', 2)[0];
+        var merged = request.Headers
+            .Select(pair => string.Equals(pair.Key, "Cookie", StringComparison.OrdinalIgnoreCase) ? pair.Value : null)
+            .Where(value => value is not null)
+            .SelectMany(value => value!.Split(';')
+                .Select(part => part.Trim())
+                .Where(part => part.Length > 0
+                    && !string.Equals(part.Split('=', 2)[0], mintedName, StringComparison.Ordinal)))
+            .ToList();
+        merged.Add(minted);
+        var cookieHeader = string.Join("; ", merged);
+
         var headers = request.Headers
             .Where(pair => !string.Equals(pair.Key, "Cookie", StringComparison.OrdinalIgnoreCase))
-            .Append(new KeyValuePair<string, string>("Cookie", cookie))
+            .Append(new KeyValuePair<string, string>("Cookie", cookieHeader))
             .ToArray();
         return request with { Headers = headers };
     }
@@ -479,6 +503,7 @@ public sealed class SourceTransportPipeline
         LadderRuleId terminalRule,
         DomainError lastError,
         TransportSignalKind lastSignal,
+        TransportSendResponse? lastResponse,
         CancellationToken cancellationToken)
     {
         var audit = BuildAudit(null, terminalRule, witnesses, totalBudgetMs,
@@ -486,7 +511,7 @@ public sealed class SourceTransportPipeline
         await PersistOutcomeAsync(descriptor, null, lastSignal, PlainBool.False, cancellationToken).ConfigureAwait(false);
         InteractionLogger.Mark(PlainString.From("TransportPipeline.Exhausted"), PlainString.From("W"),
             new { Source = descriptor.Id.ToString(), Rule = terminalRule.ToString() });
-        return new TransportAttemptOutcome.Exhausted(audit, terminalRule, lastError);
+        return new TransportAttemptOutcome.Exhausted(audit, terminalRule, lastError, lastResponse);
     }
 
     private static TransportAuditTrail BuildAudit(

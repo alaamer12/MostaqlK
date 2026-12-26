@@ -171,11 +171,16 @@ public sealed class Program
             sp.GetServices<ISourceTransportContribution>()));
         builder.Services.AddSingleton<ITransportLadderStateStore>(sp => new SqliteTransportLadderStateStore(
             sp.GetRequiredService<SqliteConnectionFactory>()));
+        // Per-source Core IWafTokenProvider contracts (Mostaql mint, ...) bridged onto the
+        // pipeline's transport-tier mint seam; sources without a provider answer null.
+        builder.Services.AddSingleton<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>(
+            sp => new SourceWafTokenBridge(sp.GetServices<MostaqlK.Core.Sources.IWafTokenProvider>()));
         builder.Services.AddSingleton<SourceTransportPipeline>(sp => new SourceTransportPipeline(
             sp.GetRequiredService<TransportPluginRegistry>(),
             sp.GetRequiredService<ICffiHttpEngine>(),
             sp.GetRequiredService<IHttpClientPolicyFactory>(),
-            sp.GetRequiredService<ITransportLadderStateStore>()));
+            sp.GetRequiredService<ITransportLadderStateStore>(),
+            sp.GetRequiredService<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>()));
         builder.Services.AddSingleton<AssetDownloadService>(sp => new AssetDownloadService(
             sp.GetRequiredService<IHttpClientPolicyFactory>(),
             sp.GetRequiredService<SourceRegistry>(),
@@ -474,6 +479,7 @@ public sealed class Program
             branch => branch.UseMiddleware<IdempotencyMiddleware>());
         app.UseAntiforgery();
         app.MapAdminAnalyticsEndpoints();
+        app.MapAdminTransportEndpoints();
         app.MapPlatformApiV1();
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-ready", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });

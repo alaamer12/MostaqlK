@@ -193,11 +193,15 @@ public static class MauiProgram
             sp.GetServices<ISourceTransportContribution>()));
         builder.Services.AddSingleton<ITransportLadderStateStore>(sp => new SqliteTransportLadderStateStore(
             sp.GetRequiredService<SqliteConnectionFactory>()));
+        // Per-source Core IWafTokenProvider contracts bridged onto the pipeline's mint seam.
+        builder.Services.AddSingleton<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>(
+            sp => new SourceWafTokenBridge(sp.GetServices<MostaqlK.Core.Sources.IWafTokenProvider>()));
         builder.Services.AddSingleton<SourceTransportPipeline>(sp => new SourceTransportPipeline(
             sp.GetRequiredService<TransportPluginRegistry>(),
             sp.GetRequiredService<ICffiHttpEngine>(),
             sp.GetRequiredService<IHttpClientPolicyFactory>(),
-            sp.GetRequiredService<ITransportLadderStateStore>()));
+            sp.GetRequiredService<ITransportLadderStateStore>(),
+            sp.GetRequiredService<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>()));
         builder.Services.AddSingleton<SourceContributionRegistry>(sp =>
             new SourceContributionRegistry(
                 sp.GetServices<ISourcePageContribution>(),

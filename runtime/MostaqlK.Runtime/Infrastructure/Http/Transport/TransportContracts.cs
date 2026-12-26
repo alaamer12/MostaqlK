@@ -52,10 +52,17 @@ public abstract record TransportAttemptOutcome
         : TransportAttemptOutcome(Audit);
 
     /// <summary>The ladder terminated without a winning response.</summary>
+    /// <param name="LastResponse">
+    /// The final response the ladder saw before terminating, when one existed — carried so the
+    /// caller can honor transport hints the <see cref="DomainError"/> cannot express (e.g. a 429's
+    /// <c>Retry-After</c> header, Delta or HTTP-Date form). Null when every attempt failed before
+    /// a response arrived.
+    /// </param>
     public sealed record Exhausted(
         TransportAuditTrail Audit,
         LadderRuleId TerminalRuleId,
-        DomainError LastError)
+        DomainError LastError,
+        TransportSendResponse? LastResponse = null)
         : TransportAttemptOutcome(Audit);
 }
 
