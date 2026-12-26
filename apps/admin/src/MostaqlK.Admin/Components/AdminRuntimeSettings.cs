@@ -63,11 +63,11 @@ public static class AdminRuntimeSettingsValidator
         // same data EffectiveConfigResolver enforces at consumption. Per-source
         // and plan ceilings narrow further at resolve time; they never widen.
         var (rpmMin, rpmMax) = EnvelopeBounds(SettingsKeys.MaxRequestsPerMinute);
-        if (settings.SteadyMaxRpm < rpmMin || settings.SteadyMaxRpm > rpmMax)
-            errors.Add(Message($"Steady RPM must be between {rpmMin} and {rpmMax}."));
+        if (settings.SteadyMaxRpm < rpmMin.Value || settings.SteadyMaxRpm > rpmMax.Value)
+            errors.Add(Message($"Steady RPM must be between {rpmMin.Value} and {rpmMax.Value}."));
         var (workerMin, workerMax) = EnvelopeBounds(SurfaceConfigEnvelopes.AdminWorkerCountKey);
-        if (settings.WorkerCount < workerMin || settings.WorkerCount > workerMax)
-            errors.Add(Message($"Worker count must be between {workerMin} and {workerMax}."));
+        if (settings.WorkerCount < workerMin.Value || settings.WorkerCount > workerMax.Value)
+            errors.Add(Message($"Worker count must be between {workerMin.Value} and {workerMax.Value}."));
         if (settings.MinSpacingMs is < 1500 or > 60_000)
             errors.Add(Message("Minimum spacing must be between 1,500 and 60,000 ms."));
         if (settings.BackoffMinutes is < 1 or > 120)
@@ -89,15 +89,15 @@ public static class AdminRuntimeSettingsValidator
     }
 
     /// <summary>Reads the (min, max) interval the Admin surface envelope declares for <paramref name="key"/>.</summary>
-    public static (int Min, int Max) EnvelopeBoundsFor(SettingKey key) => EnvelopeBounds(key);
+    public static (PlainInt Min, PlainInt Max) EnvelopeBoundsFor(SettingKey key) => EnvelopeBounds(key);
 
-    private static (int Min, int Max) EnvelopeBounds(SettingKey key)
+    private static (PlainInt Min, PlainInt Max) EnvelopeBounds(SettingKey key)
     {
         var bound = SurfaceConfigEnvelopes.Admin.Bounds
             .FirstOrDefault(row => row.Key == key)?.Bound;
         return (
-            bound?.Min?.Value ?? 1,
-            bound?.Max?.Value ?? int.MaxValue);
+            bound?.Min ?? PlainInt.From(1),
+            bound?.Max ?? PlainInt.From(int.MaxValue));
     }
 }
 
