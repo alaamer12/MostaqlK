@@ -8,8 +8,8 @@ namespace MostaqlK.Engine.Tests;
 
 /// <summary>
 /// A source's requests-per-minute ceiling is module data, so no operator setting can drive a site past
-/// what that site's own module documents as safe. Mostaql declares none, which is exactly how it behaved
-/// before the ceiling existed.
+/// what that site's own module documents as safe. Mostaql declares an explicit 60 RPM ceiling
+/// (ADR-0021 bounds work replaced the former unbounded <c>int.MaxValue</c> declaration).
 /// </summary>
 public sealed class SourceRateCeilingTests
 {
@@ -19,10 +19,11 @@ public sealed class SourceRateCeilingTests
     private static readonly ISourceDescriptor Nafezly = NafezlySource.Instance;
 
     [Fact]
-    public void Mostaql_declares_no_ceiling_so_only_the_global_band_bounds_it()
+    public void Mostaql_ceiling_is_the_explicit_60rpm_module_declaration()
     {
-        Assert.Equal(int.MaxValue, Mostaql.MaxRequestsPerMinute.Primitive.Value);
+        Assert.Equal(60, Mostaql.MaxRequestsPerMinute.Primitive.Value);
         Assert.Equal(28, Mostaql.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(28))).Primitive.Value);
+        Assert.Equal(60, Mostaql.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(120))).Primitive.Value);
         Assert.Equal(2, Mostaql.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(2))).Primitive.Value);
     }
 

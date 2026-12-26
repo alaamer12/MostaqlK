@@ -743,14 +743,20 @@ public sealed class SqliteEntitlementRepository(
         }
 
         var usage = new Dictionary<QuotaMetricId, NonNegativeInt>();
-        var windowStart = now;
-        var resetAt = now.AddDays(1);
+        var windowStart = DateTimeOffset.MaxValue;
+        var resetAt = DateTimeOffset.MaxValue;
         foreach (var (metric, kind) in windowKinds)
         {
             var (key, start, reset) = WindowFor(kind, now);
             windowStart = start < windowStart ? start : windowStart;
             resetAt = reset < resetAt ? reset : resetAt;
             usage[metric] = ReadUsage(connection, subjectId, metric.ToString(), key);
+        }
+
+        if (windowKinds.Count == 0)
+        {
+            windowStart = now;
+            resetAt = now.AddDays(1);
         }
 
         return (usage, limits, windowStart, resetAt);

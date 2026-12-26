@@ -225,6 +225,7 @@ public static class Program
         Run(nameof(TestRepositoryOwnershipGate), TestRepositoryOwnershipGate);
         Run(nameof(TestBugfreeLayerAndGuardGate), TestBugfreeLayerAndGuardGate);
         Run(nameof(TestFeatureFlagGate), TestFeatureFlagGate);
+        Run(nameof(TestAccessVesselGate), TestAccessVesselGate);
         Run(nameof(TestDocsIntegrityGate), TestDocsIntegrityGate);
         Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
         Run(nameof(TestTypingTiersGate), TestTypingTiersGate);
@@ -5125,6 +5126,8 @@ public static class Program
     private static void TestBugfreeLayerAndGuardGate() => BugfreeLayerAndGuardGate.Verify(Check, FindRepoRoot());
 
     private static void TestFeatureFlagGate() => FeatureFlagGate.Verify(Check, FindRepoRoot());
+
+    private static void TestAccessVesselGate() => AccessVesselGate.Verify(Check, FindRepoRoot());
 
     private static void TestDocsIntegrityGate() => DocsIntegrityGate.Verify(Check, FindRepoRoot());
 
