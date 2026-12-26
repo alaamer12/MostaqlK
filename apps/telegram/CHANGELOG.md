@@ -13,6 +13,14 @@ per release.
 
 ### Added
 
+- Access-gate rendering (ADR-0021): `TelegramAccessRenderer` maps the typed
+  `AccessVerdict` to bot messages — `Hidden`/`Allowed`/`Degraded` stay
+  silent (zero-leak), `Forbidden`/`UnsupportedOnHost` render neutral notices
+  with no CTA, `RequiresUpgrade`/`QuotaExceeded` carry `tg:upg:*` upgrade
+  callbacks (wire format stays codec-owned) that the application layer turns
+  into `POST /api/v1/access/upgrade-intents`, and `UnavailableBySource`
+  offers `tg:src:*` source-suggestion buttons; bilingual copy-pack strings
+  cover both verdict families.
 - `/filter` saved-search command behind `telegram.saved_queries` (dark by
   default): sets `pending_input='query'`, the next plain-text message is
   forwarded verbatim to `POST /api/v1/queries` (the admin owns all query

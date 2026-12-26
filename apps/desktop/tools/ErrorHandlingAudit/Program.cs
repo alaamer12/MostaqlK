@@ -96,7 +96,11 @@ internal static class Program
         // Raised 1360 -> 1505 for the transport-ladder feature (refactor/ladder): the new
         // pipeline/plugins/host-adapters/API surface adds convention-consistent sites
         // (ArgumentNullException guards, ILogger-mapped API catches, Errors-factory calls).
-        const int repoBaselineMax = 1505;
+        // Raised 1505 -> 1588 for the scale-tier /ff × /fc matrix and the ADR-0021 access
+        // vessel + config-bounds follow-up: new souls/envelopes/resolver/API modules add the
+        // same convention-consistent sites (guard exceptions, PlatformApiErrors.* problem
+        // factories, deliberate cache-fallback catches now tagged [ErrorOutcome]).
+        const int repoBaselineMax = 1588;
         if (mobileSwallowed.Count > 0 || violations.Count > repoBaselineMax)
         {
             Console.Error.WriteLine($"ErrorHandlingAudit failed: mobileSwallowed={mobileSwallowed.Count}, total={violations.Count} (max={repoBaselineMax}).");

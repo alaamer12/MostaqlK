@@ -20,6 +20,24 @@ and this project adheres to
 
 ### Added
 
+- Access vessel & configuration bounds (ADR-0021,
+  `docs/architecture/access-and-configuration-bounds.md`): a six-soul
+  `AccessPipeline` (feature-flag → security → host capability → source
+  capability → entitlement plan → usage quota) emits typed `AccessVerdict`s
+  with audit trails; `EffectiveConfigResolver` intersects the six bound
+  layers (system → source → surface → channel/environment → plan → user)
+  with safety-first tie-breaking; a 3NF entitlement authority
+  (`billing_plans`, `plan_feature_entitlements`, `plan_quota_limits`,
+  `plan_config_bounds`, `subject_subscriptions`, `subject_quota_usage`,
+  `upgrade_callback_intents`) backs `SqliteEntitlementRepository`;
+  `AccessApiModule` serves `GET /api/v1/access/evaluate` (ETag/304, zero-leak
+  Hidden→404) and `POST /api/v1/access/upgrade-intents` (idempotency-keyed)
+  plus admin CRUD with `If-Match`/`row_version` concurrency and audit
+  entries; the Access admin page (`AdminPageKey.Access`) edits plans,
+  entitlements, quotas, bounds, and subscriptions; admin/source runtime
+  clamps now resolve through the bounds engine instead of hardcoded `28`/`4`
+  ceilings; `AccessVesselGate` + golden precedence/bounds matrices and the
+  `InMemoryEntitlementAuthority` contract fake verify the whole surface.
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): `Requests`/`Cffi`/
   `Custom`/`Auto` tiers resolved per source through `ISourceDescriptor.Transport`,

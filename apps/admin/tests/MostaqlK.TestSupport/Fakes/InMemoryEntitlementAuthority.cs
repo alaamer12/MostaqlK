@@ -141,6 +141,7 @@ public sealed class InMemoryEntitlementAuthority :
         GetQuotaSnapshot(subject);
 
     /// <summary>Materializes the quota snapshot (public named entry).</summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "invalid window mapped to error result")]
     public Result<QuotaSnapshot> GetQuotaSnapshot(BucketSubjectKey subject)
     {
         var planId = ResolvePlanId(subject.ToString());

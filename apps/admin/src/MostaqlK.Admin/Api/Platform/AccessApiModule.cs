@@ -917,6 +917,7 @@ public sealed class AccessApiModule(
     }
 
     /// <summary>Parses a request body into a <see cref="JsonObject"/>; null on malformed JSON.</summary>
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "malformed JSON body returns null so the caller emits API-004")]
     private static JsonObject? TryParseNode(string json)
     {
         try

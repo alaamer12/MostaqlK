@@ -34,6 +34,7 @@ public sealed class SqliteEntitlementRepository(
     // ---------- Snapshot sources (sync contract; vessel consumes materialized data only) ----------
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "store failure mapped to SnapshotUnavailable")]
     public Result<EntitlementSnapshot> GetSnapshot(BucketSubjectKey subject)
     {
         try
@@ -56,6 +57,7 @@ public sealed class SqliteEntitlementRepository(
     }
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "store failure or invalid window mapped to error result")]
     public Result<QuotaSnapshot> GetQuotaSnapshot(BucketSubjectKey subject)
     {
         try

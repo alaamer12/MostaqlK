@@ -139,6 +139,7 @@ public sealed class LocalEntitlementSnapshotCache
         return UtcInstant.Now(_clock).Value - pair.RefreshedAtUtc.Value <= _staleGrace ? cached : null;
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "cache persistence is best-effort; a read-only profile must not break access evaluation")]
     private async Task PersistAsync(SnapshotPair pair, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -168,6 +169,7 @@ public sealed class LocalEntitlementSnapshotCache
         }
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "corrupt snapshot file is preserved for forensics and treated as absent cache")]
     private async Task<SnapshotPair?> TryReadAsync(CancellationToken cancellationToken)
     {
         var path = _filePath.Primitive.Value;

@@ -12,6 +12,13 @@ and this project adheres to
 
 ### Added (mobile-dev10)
 
+- Access vessel wiring (ADR-0021): `AccessPipelineComposition` +
+  `IAccessVerdictFacade` are registered; source-pipeline RPM/fetch clamps
+  resolve through `EffectiveConfigResolver` (surface envelope + plan bounds);
+  the shared `AccessGateView` + `ClampProvenanceBadge` render verdicts and
+  bound provenance, with `IAccessUpgradeHandler` as the upgrade seam —
+  `Hidden` verdicts render nothing (zero-leak) and only
+  `RequiresUpgrade`/`QuotaExceeded` carry an upgrade affordance.
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): source fetches now
   route through `SourceTransportPipeline` — `Requests`/`Cffi`/`Custom`/`Auto`

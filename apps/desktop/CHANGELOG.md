@@ -11,6 +11,12 @@ and this project adheres to
 
 ### Added (dev126)
 
+- Access vessel wiring (ADR-0021): `AccessPipelineComposition` +
+  `IAccessVerdictFacade` are registered so feature checks return typed
+  `AccessVerdict`s; source-pipeline RPM/fetch clamps now resolve through
+  `EffectiveConfigResolver` (surface envelope + plan bounds, safety-first
+  tie-break) instead of raw settings; `SettingsCatalog` RPM/fetch rows carry
+  real `IntRange` Min/Max bounds; Mostaql declares an explicit 60 RPM ceiling.
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): source fetches now
   route through `SourceTransportPipeline` — `Requests`/`Cffi`/`Custom`/`Auto`
