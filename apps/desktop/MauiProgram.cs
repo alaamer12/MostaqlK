@@ -191,9 +191,21 @@ public static class MauiProgram
         // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
         // DefaultRequestsPerMinute (Admin uses the richer SourceRateController instead).
         builder.Services.AddSingleton<SourceRequestGateBootstrap>();
-        // Transport ladder (Requests/Cffi/Custom/Auto): the Windows Cffi engine adapter lands in
-        // Phase 4 — until then UnavailableCffiHttpEngine keeps Auto on Requests (TR-003).
+        // Transport ladder (Requests/Cffi/Custom/Auto): Windows gets the spike-locked
+        // Loxifi.CurlImpersonate engine (Platforms/Windows); MacCatalyst keeps the honest
+        // UnavailableCffiHttpEngine until the NSUrlSessionHandler adapter lands — Auto stays on
+        // Requests (TR-003) and mandatory Cffi fails cleanly (TR-004).
+#if WINDOWS
+        builder.Services.AddSingleton<ICffiHttpEngine>(new LoxifiCffiHttpEngine());
+#elif MACCATALYST
+        // MacCatalyst Cffi rung: NSUrlSessionHandler = authentic Safari/WebKit TLS & H2 with
+        // zero native binaries (ADR §4) — a plain osx-arm64 dylib would fail Catalyst codesign.
+        builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
+            static () => new System.Net.Http.NSUrlSessionHandler(),
+            (ImpersonationProfile[])[ImpersonationProfile.SafariIos]));
+#else
         builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
+#endif
         builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
             sp.GetRequiredService<ICffiHttpEngine>(),
             sp.GetServices<ISourceTransportContribution>()));

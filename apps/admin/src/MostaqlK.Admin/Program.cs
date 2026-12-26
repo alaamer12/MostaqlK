@@ -18,6 +18,7 @@ using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Hangfire;
 using MostaqlK.Admin.Health;
+using MostaqlK.Admin.Infrastructure;
 using MostaqlK.Admin.Infrastructure.Memory;
 using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Jobs;
@@ -162,10 +163,11 @@ public sealed class Program
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
         builder.Services.AddSingleton<HttpClient>(sp => sp.GetRequiredService<IHttpClientPolicyFactory>()
             .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
-        // Transport ladder (Requests/Cffi/Custom/Auto): the Cffi engine adapter lands per-host in
-        // Phase 4 — until then the honest UnavailableCffiHttpEngine keeps Auto on Requests (TR-003)
-        // and mandatory Cffi fails cleanly (TR-004) instead of crashing.
-        builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
+        // Transport ladder Cffi rung: Loxifi.CurlImpersonate (curl-impersonate) in-process on
+        // linux-x64 — the spike-locked engine (ADR §4). IsAvailable probes for the native .so the
+        // package drops beside the assembly; absent → Auto degrades to Requests (TR-003).
+        builder.Services.AddSingleton<ICffiHttpEngine>(sp =>
+            (ICffiHttpEngine)new LoxifiCffiHttpEngine());
         builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
             sp.GetRequiredService<ICffiHttpEngine>(),
             sp.GetServices<ISourceTransportContribution>()));

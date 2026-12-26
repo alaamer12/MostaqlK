@@ -185,9 +185,22 @@ public static class MauiProgram
         // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
         // DefaultRequestsPerMinute (Admin uses the richer SourceRateController instead).
         builder.Services.AddSingleton<SourceRequestGateBootstrap>();
-        // Transport ladder (Requests/Cffi/Custom/Auto): the iOS/Android Cffi engine adapters land
-        // in Phase 4 — until then UnavailableCffiHttpEngine keeps Auto on Requests (TR-003).
+        // Transport ladder (Requests/Cffi/Custom/Auto): Android gets AndroidMessageHandler
+        // (authentic Android Chrome/Conscrypt TLS — the platform default anyway); iOS gets
+        // NSUrlSessionHandler (authentic Safari/WebKit TLS & H2, zero native binaries, AOT-safe).
+        // Both wrap the platform-neutral HandlerBackedCffiHttpEngine in Runtime — no vendor or
+        // platform types cross the seam. Unknown TFMs keep the honest Unavailable fallback.
+#if ANDROID
+        builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
+            static () => new Xamarin.Android.Net.AndroidMessageHandler(),
+            (ImpersonationProfile[])[ImpersonationProfile.ChromeLatest]));
+#elif IOS
+        builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
+            static () => new System.Net.Http.NSUrlSessionHandler(),
+            (ImpersonationProfile[])[ImpersonationProfile.SafariIos]));
+#else
         builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
+#endif
         builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
             sp.GetRequiredService<ICffiHttpEngine>(),
             sp.GetServices<ISourceTransportContribution>()));
