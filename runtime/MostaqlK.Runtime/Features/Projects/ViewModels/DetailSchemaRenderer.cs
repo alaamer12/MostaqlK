@@ -166,6 +166,15 @@ public static class DetailSchemaRenderer
                 continue;
             }
 
+            // /fc gate: a field that declares RequiredCapability renders only when the source's
+            // manifest resolves it (exact or inherited) to a supported availability. Undeclared
+            // resolves fail-closed to Unsupported — the row is omitted, never blank.
+            if (spec.RequiredCapability is { } requiredCapability
+                && !descriptor.CapabilityManifest.Resolve(requiredCapability).IsSupported.Value)
+            {
+                continue;
+            }
+
             if (spec.LabelAr is not { } labelAr || spec.Resolve is null)
             {
                 // A declared field with no label or no retrieval is a bug in the source's own map, and

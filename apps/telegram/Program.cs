@@ -47,6 +47,7 @@ builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp =>
             ? PlainString.From(raw)
             : null);
 });
+builder.Services.AddSingleton<ITelegramFeatureFacade, TelegramFeatureFacade>();
 
 // ---- persistence: telegram.sv1.db via the shared schema-module runner ----
 builder.Services.AddSingleton(_ => TelegramDatabase.CreateFactory(options.DataRoot));

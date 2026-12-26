@@ -202,6 +202,9 @@ public static class MauiProgram
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<FeatureGates>();
+        builder.Services.AddSingleton<ISourcesFeatureFacade, SourcesFeatureFacade>();
+        builder.Services.AddSingleton<IPersonalizationFeatureFacade, PersonalizationFeatureFacade>();
+        builder.Services.AddSingleton<IAnalyticsFeatureFacade, AnalyticsFeatureFacade>();
         builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
         // Which platforms are switched on, and the at-least-one-enabled invariant. One instance for
         // the settings row, the pipeline start-up, and the toast dispatcher — the rule must not be

@@ -24,7 +24,7 @@ namespace MostaqlK.Platforms.Android.Background;
 public sealed class AndroidBackgroundPollController : IMobileBackgroundPollController
 {
     private readonly ISettingsRepository? _settings;
-    private readonly IFeatureFlagEvaluator? _featureFlags;
+    private readonly IMobileFeatureFacade? _mobileFeatures;
     private MobileBackgroundMode _activeMode;
 
     /// <summary>
@@ -32,10 +32,10 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
     /// </summary>
     public AndroidBackgroundPollController(
         ISettingsRepository? settings = null,
-        IFeatureFlagEvaluator? featureFlags = null)
+        IMobileFeatureFacade? mobileFeatures = null)
     {
         _settings = settings;
-        _featureFlags = featureFlags;
+        _mobileFeatures = mobileFeatures;
         _activeMode = LoadPersistedMode(settings);
     }
 
@@ -93,7 +93,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
 
         try
         {
-            var flagEnabled = _featureFlags is null || _featureFlags.IsEnabled(MobileFlags.OpsMobileBackgroundPolling).Value;
+            var flagEnabled = _mobileFeatures is null || _mobileFeatures.CanUseBackgroundPolling.Value;
             if (!flagEnabled || IsUserStopped.Value)
             {
                 MostaqlK.Background.PollForegroundService.StopService(context);

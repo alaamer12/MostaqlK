@@ -24,7 +24,8 @@ public sealed class SavedQueriesApiModule(
     SavedQueryValidationCoordinator validations,
     PlatformFeedStore feed,
     EncryptedPageTokenService pageTokens,
-    SourceRegistry registry) : IPlatformApiModule
+    SourceRegistry registry,
+    PlatformEnablement enablement) : IPlatformApiModule
 {
     /// <inheritdoc />
     public void MapEndpoints(RouteGroupBuilder group)
@@ -79,7 +80,9 @@ public sealed class SavedQueriesApiModule(
                 .ConfigureAwait(false);
 
             // Dedup cache: an active row was validated before — skip the live ping entirely.
-            if (existing is { Status: "active" })
+            // A source-disabled platform gets no cached shortcut either: the row falls through
+            // to the validation path, whose enablement check refuses it (network silence).
+            if (existing is { Status: "active" } && enablement.IsEnabled(query.Source).Value)
             {
                 return PlatformApiModuleSupport.Json(Project(existing, validated: true, cached: true));
             }

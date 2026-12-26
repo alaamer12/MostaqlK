@@ -15,8 +15,15 @@ namespace MostaqlK.Admin.Api.Platform;
 /// full <c>/fc</c> capability manifest, and ar/en lexicon). A new source module appears here
 /// with zero edits — the consumer onboarding surface stays source-agnostic.
 /// </summary>
-public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore feed) : IPlatformApiModule
+public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore feed, PlatformEnablement enablement) : IPlatformApiModule
 {
+    /// <summary>Allowlisted descriptor fields for <c>fieldMask</c> on the sources collection.</summary>
+    private static readonly IReadOnlySet<string> SourceFields = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "sourceId", "displayName", "displayNameEn", "currencyIso", "currencyPlacement",
+        "capabilities", "lexicon",
+    };
+
     /// <inheritdoc />
     public void MapEndpoints(RouteGroupBuilder group)
     {
@@ -47,16 +54,27 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
             return Results.Empty;
         }
 
+        if (!PlatformApiModuleSupport.TryReadMask(http, "sources", SourceFields, out var mask, out var maskProblem))
+        {
+            await PlatformApiProblemMapper.WriteAsync(http, maskProblem!);
+            return Results.Empty;
+        }
+
         var feedSet = new HashSet<string>(feedSourceIds, StringComparer.Ordinal);
         var array = new JsonArray();
         foreach (var descriptor in sources.All)
         {
-            if (!feedSet.Contains(descriptor.Id.ToString()))
+            // A disabled platform is network silence — consumers must not discover it here.
+            if (!feedSet.Contains(descriptor.Id.ToString())
+                || !enablement.IsEnabled(descriptor.Id).Value)
             {
                 continue;
             }
 
-            array.Add(DescriptorJson(descriptor));
+            if (PlatformApiModuleSupport.Masked(DescriptorJson(descriptor), string.Empty, mask) is JsonObject projected)
+            {
+                array.Add(projected);
+            }
         }
 
         return PlatformApiModuleSupport.Json(new JsonObject { ["sources"] = array });
@@ -64,16 +82,25 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
 
     private static JsonObject DescriptorJson(ISourceDescriptor descriptor)
     {
+        // /fc ancestor walk: undeclared micro-capabilities inherit their nearest declared
+        // ancestor (restrictive Unsupported ceiling included) instead of flat-missing.
         var capabilities = new JsonObject();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var declaration in descriptor.CapabilityManifest.Declarations
                      .OrderBy(d => d.Id.ToString(), StringComparer.Ordinal))
         {
-            capabilities[declaration.Id.ToString()] = declaration.Availability switch
+            seen.Add(declaration.Id.ToString());
+            capabilities[declaration.Id.ToString()] = AvailabilityWire(declaration.Availability);
+        }
+
+        foreach (var baselineId in CapabilityCatalog.BaselineDefinitions.Select(static d => d.Id))
+        {
+            var id = baselineId.ToString();
+            if (!seen.Contains(id))
             {
-                CapabilityAvailability.Unsupported => "Unavailable",
-                CapabilityAvailability.AuthenticatedOnly => "Partial",
-                _ => "Full",
-            };
+                capabilities[id] = AvailabilityWire(
+                    descriptor.CapabilityManifest.Resolve(baselineId).EffectiveAvailability);
+            }
         }
 
         var lexicon = new JsonObject
@@ -86,6 +113,7 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
         {
             ["sourceId"] = descriptor.Id.ToString(),
             ["displayName"] = descriptor.DisplayNameAr.Value,
+            ["displayNameEn"] = descriptor.DisplayNameLatin.Value,
             ["currencyIso"] = descriptor.CurrencyIsoCode.Value,
             ["currencyPlacement"] = descriptor.CurrencyPlacement == CurrencyPlacement.Prefix ? "prefix" : "suffix",
             ["capabilities"] = capabilities,
@@ -93,12 +121,23 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
         };
     }
 
+    private static string AvailabilityWire(CapabilityAvailability availability) => availability switch
+    {
+        CapabilityAvailability.Unsupported => "Unavailable",
+        CapabilityAvailability.AuthenticatedOnly or CapabilityAvailability.Partial => "Partial",
+        _ => "Full",
+    };
+
     private static JsonObject LexiconJson(SourceLexicon lexicon, bool ar)
     {
         var map = new JsonObject();
         foreach (var (term, form) in lexicon.Terms.OrderBy(kv => kv.Key.ToString(), StringComparer.Ordinal))
         {
-            map[term.ToString()] = (ar ? form.SingularAr : form.SingularEn).Value;
+            map[term.ToString()] = new JsonObject
+            {
+                ["singular"] = (ar ? form.SingularAr : form.SingularEn).Value,
+                ["plural"] = (ar ? form.PluralAr : form.PluralEn).Value,
+            };
         }
 
         return map;

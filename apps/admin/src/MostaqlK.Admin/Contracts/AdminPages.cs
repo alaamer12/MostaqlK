@@ -21,6 +21,7 @@ public static class AdminPages
         new(AdminPageKey.Scoring, Text("Sniper & Scoring"), Text("Intelligence"), Text("crosshair")),
         new(AdminPageKey.Telemetry, Text("Scraper & Telemetry"), Text("Operations"), Text("activity")),
         new(AdminPageKey.Settings, Text("Settings & Storage"), Text("Operations"), Text("sliders-horizontal")),
+        new(AdminPageKey.Parity, Text("Capability Parity"), Text("Operations"), Text("database")),
     ];
 
     public static NonEmptyString Route(AdminPageKey key) => key.ToRoute();

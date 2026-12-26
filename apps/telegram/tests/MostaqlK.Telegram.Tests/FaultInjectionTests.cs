@@ -46,9 +46,9 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
         var flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog);
 
-        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
-        _sync = new FeedSyncService(_api, _stores, _stores, _stores, subscriberQueries, flags, options);
-        _worker = new DeliveryWorkerService(_stores, _transport, new FakeFieldSupport(), options, flags);
+        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, new TelegramFeatureFacade(flags));
+        _sync = new FeedSyncService(_api, _stores, _stores, _stores, subscriberQueries, new TelegramFeatureFacade(flags), options);
+        _worker = new DeliveryWorkerService(_stores, _transport, new FakeFieldSupport(), options, new TelegramFeatureFacade(flags));
         return ValueTask.CompletedTask;
     }
 
@@ -225,7 +225,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
             var commands = new BotCommandService(
                 new SqliteSubscriberRepository(_factory),
                 new SqliteSubscriberQueryRepository(_factory, new SqliteSubscriberRepository(_factory)),
-                _api, _transport, flags);
+                _api, _transport, new TelegramFeatureFacade(flags));
 
             await commands.HandleUpdateAsync(
                 new TelegramUpdate(1, Chat(314), "New", "/start", null, "/start", null,
@@ -256,7 +256,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         {
             var offWorker = new DeliveryWorkerService(
                 _stores, _transport, new FakeFieldSupport(), new TelegramOptions { DeliveryBatchSize = 50 },
-                new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog));
+                new TelegramFeatureFacade(new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog)));
             Assert.Equal(0, await offWorker.DispatchDueAsync(CancellationToken.None));
         }
         finally
@@ -460,6 +460,8 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     {
         public IReadOnlyDictionary<TelegramProjectField, FieldSupport> ForSource(SourceId sourceId) =>
             Enum.GetValues<TelegramProjectField>().ToDictionary(f => f, _ => FieldSupport.Full);
+
+        public Task RefreshAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class FakeTransport : ITelegramTransport

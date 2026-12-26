@@ -31,18 +31,18 @@ public static class NafezlyQueryVocabulary
     /// One specialize facet: the slug that goes in the query and the Arabic label the site renders
     /// for it (capture-manifest §3, verbatim from each <c>&lt;label for="{slug}"&gt;</c>).
     /// </summary>
-    public sealed record SpecializeFacet(FilterFacetValue Slug, NonEmptyString LabelAr);
+    public sealed record SpecializeFacet(FilterFacetValue Slug, NonEmptyString LabelAr, NonEmptyString LabelEn);
 
     /// <summary>The seven confirmed category slugs (§3), in the site's own sidebar order.</summary>
     public static IReadOnlyList<SpecializeFacet> SpecializeFacets { get; } =
     [
-        new(V("business"), N("أعمال وخدمات استشارية وإدارية")),
-        new(V("development"), N("برمجة، تطوير المواقع والتطبيقات")),
-        new(V("design"), N("تصميم وأعمال فنية وإبداعية")),
-        new(V("marketing"), N("تسويق الكتروني ومبيعات")),
-        new(V("writing-translation"), N("كتابة، صناعة محتوى، ترجمة ولغات")),
-        new(V("training"), N("تدريب، تعليم ومساعدة عن بعد")),
-        new(V("other"), N("أمور أخرى")),
+        new(V("business"), N("أعمال وخدمات استشارية وإدارية"), N("Business, consulting & administrative services")),
+        new(V("development"), N("برمجة، تطوير المواقع والتطبيقات"), N("Programming, websites & app development")),
+        new(V("design"), N("تصميم وأعمال فنية وإبداعية"), N("Design, art & creative work")),
+        new(V("marketing"), N("تسويق الكتروني ومبيعات"), N("E-marketing & sales")),
+        new(V("writing-translation"), N("كتابة، صناعة محتوى، ترجمة ولغات"), N("Writing, content creation, translation & languages")),
+        new(V("training"), N("تدريب، تعليم ومساعدة عن بعد"), N("Training, education & remote assistance")),
+        new(V("other"), N("أمور أخرى"), N("Other")),
     ];
 
     /// <summary>The slug set a filter builder validates a chosen <c>specialize</c> value against.</summary>
@@ -102,7 +102,7 @@ public static class NafezlyQueryVocabulary
             SpecializeParam,
             FilterFacetKind.MultiChoice,
             N("التصنيفات"),
-            [.. SpecializeFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr))]),
+            [.. SpecializeFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr, f.LabelEn))]),
         new(
             SkillsParam,
             FilterFacetKind.MultiChoice,

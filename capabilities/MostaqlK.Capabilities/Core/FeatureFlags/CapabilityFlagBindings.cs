@@ -18,6 +18,9 @@ public static class CapabilityFlagBindings
             // The sources module kill-switch gates every catalog surface capability.
             [CapabilityCatalog.CatalogProjects] = MostaqlKFlags.OpsSourcesModule,
             [CapabilityCatalog.CatalogServices] = MostaqlKFlags.OpsSourcesModule,
+            // Analytics/personalization capabilities gate behind their owning ops flags.
+            [CapabilityCatalog.BidderProfiles] = MostaqlKFlags.OpsAnalyticsBidHistory,
+            [CapabilityCatalog.SniperScoring] = MostaqlKFlags.OpsPersonalizationModule,
         };
 
     /// <summary>All registered capability → flag bindings.</summary>

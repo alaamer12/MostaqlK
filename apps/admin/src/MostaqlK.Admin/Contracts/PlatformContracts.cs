@@ -1,6 +1,5 @@
 using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Sources;
-using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -85,6 +84,15 @@ public interface IPlatformDescriptor
     /// raw values pass through unchanged; consumers must not assume total coverage.
     /// </summary>
     public IReadOnlyDictionary<PlainString, PlainString> ValueTaxonomyMap { get; }
+
+    /// <summary>
+    /// /fc support check: <see langword="true"/> when the platform's capability manifest resolves
+    /// <paramref name="capability"/> (exact declaration or nearest declared ancestor) to a
+    /// supported availability. The default implementation approximates this from the declared
+    /// capability lists for descriptors that carry no manifest.
+    /// </summary>
+    public PlainBool SupportsCapability(CapabilityId capability) =>
+        PlainBool.From(BaselineCapabilities.Contains(capability) || ExclusiveCapabilities.Contains(capability));
 }
 
 /// <summary>
@@ -108,18 +116,19 @@ internal static class PlatformCapabilitySplit
 }
 
 /// <summary>
-/// Platform descriptor for the Mostaql source. Reads identity, brand, and capability split from
-/// the registered <see cref="ISourceDescriptor"/> so admin presentation cannot drift from the
-/// module's own manifest; only the value taxonomy is admin-owned data.
+/// Generic platform descriptor for any registered <see cref="ISourceDescriptor"/>: identity,
+/// brand, and capability split are read from the source's own manifest so admin presentation
+/// cannot drift from the module it describes; only the value taxonomy is admin-owned data.
+/// One class serves every source — adding a platform requires no edit here (OCP).
 /// </summary>
-public sealed class MostaqlPlatformDescriptor : IPlatformDescriptor
+public sealed class SourcePlatformDescriptor : IPlatformDescriptor
 {
     private readonly ISourceDescriptor _source;
 
-    public MostaqlPlatformDescriptor(SourceRegistry registry)
+    public SourcePlatformDescriptor(ISourceDescriptor source)
     {
-        ArgumentNullException.ThrowIfNull(registry);
-        _source = registry.Get(SourceId.Mostaql);
+        ArgumentNullException.ThrowIfNull(source);
+        _source = source;
         BaselineCapabilities = PlatformCapabilitySplit.Baseline(_source.CapabilityManifest);
         ExclusiveCapabilities = PlatformCapabilitySplit.Exclusive(_source.CapabilityManifest);
     }
@@ -134,45 +143,13 @@ public sealed class MostaqlPlatformDescriptor : IPlatformDescriptor
 
     public IReadOnlyList<CapabilityId> ExclusiveCapabilities { get; }
 
-    /// <summary>
-    /// Mostaql emits Arabic status text on detail pages (<c>ProjectStatus</c> is stored verbatim)
-    /// alongside the canonical lifecycle tokens the analytics SQL already recognizes. Unmapped
-    /// values pass through; extend this table when a new raw token is observed.
-    /// </summary>
+    /// <inheritdoc/>
     public IReadOnlyDictionary<PlainString, PlainString> ValueTaxonomyMap { get; } =
         PlatformValueTaxonomy.Shared;
-}
 
-/// <summary>
-/// Platform descriptor for the Nafezly source, mirroring <see cref="MostaqlPlatformDescriptor"/>.
-/// Nafezly's observed state vocabulary is recorded in the source module's
-/// <c>NafezlyStates</c>; this map routes those raw tokens to the same canonical lifecycle values.
-/// </summary>
-public sealed class NafezlyPlatformDescriptor : IPlatformDescriptor
-{
-    private readonly ISourceDescriptor _source;
-
-    public NafezlyPlatformDescriptor(SourceRegistry registry)
-    {
-        ArgumentNullException.ThrowIfNull(registry);
-        _source = registry.Get(NafezlySource.Instance.Id);
-        BaselineCapabilities = PlatformCapabilitySplit.Baseline(_source.CapabilityManifest);
-        ExclusiveCapabilities = PlatformCapabilitySplit.Exclusive(_source.CapabilityManifest);
-    }
-
-    public SourceId SourceId => _source.Id;
-
-    public NonEmptyString DisplayName => _source.DisplayNameLatin;
-
-    public HexColor BrandColor => _source.Brands.Brand;
-
-    public IReadOnlyList<CapabilityId> BaselineCapabilities { get; }
-
-    public IReadOnlyList<CapabilityId> ExclusiveCapabilities { get; }
-
-    /// <inheritdoc cref="MostaqlPlatformDescriptor.ValueTaxonomyMap"/>
-    public IReadOnlyDictionary<PlainString, PlainString> ValueTaxonomyMap { get; } =
-        PlatformValueTaxonomy.Shared;
+    /// <inheritdoc/>
+    public PlainBool SupportsCapability(CapabilityId capability) =>
+        _source.CapabilityManifest.Resolve(capability).IsSupported;
 }
 
 /// <summary>

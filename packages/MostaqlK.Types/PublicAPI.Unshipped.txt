@@ -910,6 +910,7 @@ static MostaqlK.Types.Brands.AdminPageKey.Freelancers.get -> MostaqlK.Types.Bran
 static MostaqlK.Types.Brands.AdminPageKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Lifecycle.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Overview.get -> MostaqlK.Types.Brands.AdminPageKey
+static MostaqlK.Types.Brands.AdminPageKey.Parity.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Scoring.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Settings.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Skills.get -> MostaqlK.Types.Brands.AdminPageKey

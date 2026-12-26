@@ -127,7 +127,9 @@ public sealed record SourceDescriptorDto(
     SourceId SourceId,
     string DisplayName,
     string CurrencyIso,
-    string CurrencyPlacement);
+    string CurrencyPlacement,
+    /// <summary>/fc capability map emitted by the admin (capability id → Full|Partial|Unavailable); null when absent.</summary>
+    IReadOnlyDictionary<string, string>? Capabilities = null);
 
 public sealed record SourceList(IReadOnlyList<SourceDescriptorDto> Sources);
 
@@ -192,6 +194,9 @@ public interface IFieldSupportResolver
 {
     /// <summary>Support level for every <see cref="TelegramProjectField"/> on <paramref name="sourceId"/>.</summary>
     public IReadOnlyDictionary<TelegramProjectField, FieldSupport> ForSource(SourceId sourceId);
+
+    /// <summary>Refreshes the remote /fc capability snapshot when stale; called once per delivery cycle.</summary>
+    public Task RefreshAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A claimed ledger row joined to its cached project + subscriber language.</summary>

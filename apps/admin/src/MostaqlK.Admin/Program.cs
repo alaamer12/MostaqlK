@@ -160,6 +160,7 @@ public sealed class Program
             AdminFlags.Catalog,
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
+        builder.Services.AddSingleton<IPlatformApiFeatureFacade, PlatformApiFeatureFacade>();
         var runtimeSettingsState = new AdminRuntimeSettingsState(settingsRepository);
         builder.Services.AddSingleton(runtimeSettingsState);
         // An explicitly configured worker count is operator intent and outranks the value the
@@ -201,8 +202,18 @@ public sealed class Program
         // Gate-0 frozen seams: platform descriptors, page/chart modules, and domain dashboard
         // readers. New pages, exclusive charts, or platform-aware features register by adding a
         // module/implementation class — AdminPageCatalog and DashboardPageReader stay untouched.
-        builder.Services.AddSingleton<IPlatformDescriptor, MostaqlPlatformDescriptor>();
-        builder.Services.AddSingleton<IPlatformDescriptor, NafezlyPlatformDescriptor>();
+        // Platform descriptors are derived generically: every ISourceDescriptor registered above
+        // (instance registrations from Add*Source) yields one SourcePlatformDescriptor — a new
+        // source needs no edit here.
+        foreach (var sourceDescriptor in builder.Services
+            .Where(static d => d.ServiceType == typeof(ISourceDescriptor))
+            .Select(static d => d.ImplementationInstance)
+            .OfType<ISourceDescriptor>()
+            .ToList())
+        {
+            var captured = sourceDescriptor;
+            builder.Services.AddSingleton<IPlatformDescriptor>(_ => new SourcePlatformDescriptor(captured));
+        }
         foreach (var pageModule in AdminPageModules.All)
         {
             builder.Services.AddSingleton<IAdminPageModule>(pageModule);
@@ -485,8 +496,8 @@ public sealed class Program
             if (context.Request.Path.StartsWithSegments(V1ApiRoutes.Prefix, StringComparison.Ordinal)
                 && !context.Request.Path.StartsWithSegments(V1ApiRoutes.Prefix + "/admin", StringComparison.Ordinal))
             {
-                var flags = context.RequestServices.GetRequiredService<IFeatureFlagEvaluator>();
-                if (!flags.IsEnabled(AdminFlags.OpsPlatformApiV1).Value)
+                var platformApi = context.RequestServices.GetRequiredService<IPlatformApiFeatureFacade>();
+                if (!platformApi.IsPlatformApiV1Enabled.Value)
                 {
                     await PlatformApiProblemMapper.WriteAsync(context, PlatformApiErrors.NotFound())
                         .ConfigureAwait(false);

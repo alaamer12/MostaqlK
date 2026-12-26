@@ -120,8 +120,8 @@ public class PollForegroundService : Service
         try
         {
             var services = IPlatformApplication.Current?.Services;
-            var flags = services?.GetService<IFeatureFlagEvaluator>();
-            if (flags is not null && !flags.IsEnabled(MostaqlK.Core.FeatureFlags.MobileFlags.OpsMobileBackgroundPolling).Value)
+            var mobile = services?.GetService<IMobileFeatureFacade>();
+            if (mobile is not null && !mobile.CanUseBackgroundPolling.Value)
             {
                 return;
             }

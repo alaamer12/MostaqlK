@@ -36,6 +36,8 @@ public enum FilterFacetKind
 /// <summary>One selectable option of a <see cref="FilterFacetKind.MultiChoice"/> facet.</summary>
 /// <param name="Value">Query value slug, opaque to the UI.</param>
 /// <param name="LabelAr">Option caption in Arabic.</param>
+/// <param name="LabelEn">Option caption in English; <see langword="null"/> falls back to <paramref name="LabelAr"/>.</param>
 public sealed record FilterFacetOption(
     FilterFacetValue Value,
-    NonEmptyString LabelAr);
+    NonEmptyString LabelAr,
+    NonEmptyString? LabelEn = null);

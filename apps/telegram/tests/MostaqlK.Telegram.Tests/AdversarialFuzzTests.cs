@@ -588,8 +588,8 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
         new(new SqliteSubscriberRepository(_factory),
             new SqliteSubscriberQueryRepository(_factory, new SqliteSubscriberRepository(_factory)),
             api, transport,
-            new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog,
-                runtimeOverrides: savedQueries ? SavedQueriesOn : null));
+            new TelegramFeatureFacade(new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog,
+                runtimeOverrides: savedQueries ? SavedQueriesOn : null)));
 
     [Fact]
     [ErrorOutcome(ErrorOutcome.Handled, Label = "fuzz-cancellation-returns-false")]
@@ -732,7 +732,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
         var flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog);
         var subscribers = new SqliteSubscriberRepository(_factory);
         var queries = new SqliteSubscriberQueryRepository(_factory, subscribers);
-        var sync = new FeedSyncService(api, stores, stores, stores, queries, flags, options);
+        var sync = new FeedSyncService(api, stores, stores, stores, queries, new TelegramFeatureFacade(flags), options);
 
         // A pathological token stream: same token forever (loop guard), then a fresh
         // token, then hostile garbage — must still terminate inside the page budget.

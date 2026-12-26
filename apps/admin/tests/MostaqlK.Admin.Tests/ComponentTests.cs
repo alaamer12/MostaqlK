@@ -29,7 +29,7 @@ public sealed class ComponentTests
     private static readonly AdminPageCatalog Catalog = new(AdminPageModules.All, AdminExclusiveChartModules.All, []);
 
     [Fact]
-    public async Task NavigationUsesAllElevenFrozenRoutesAndMarksTheActiveRoute()
+    public async Task NavigationUsesAllTwelveFrozenRoutesAndMarksTheActiveRoute()
     {
         await using var context = CreateContext();
         var cut = context.Render<AdminNavigation>(parameters => parameters
@@ -37,7 +37,7 @@ public sealed class ComponentTests
             .Add(p => p.CurrentPath, "/admin/overview"));
 
         var links = cut.FindAll("a.nav-link[href^='/admin/']");
-        Assert.Equal(11, links.Count);
+        Assert.Equal(12, links.Count);
         Assert.Contains(links, link => string.Equals(link.GetAttribute("aria-current"), "page", StringComparison.Ordinal) && string.Equals(link.GetAttribute("href"), "/admin/overview", StringComparison.Ordinal));
         var groups = cut.FindAll("h2.nav-group-label").Select(label => label.TextContent).ToArray();
         Assert.Contains("Market Overview", groups, StringComparer.Ordinal);
@@ -47,9 +47,9 @@ public sealed class ComponentTests
     }
 
     [Fact]
-    public void CatalogDefinesTwentyChartPositionsAcrossElevenPages()
+    public void CatalogDefinesTwentyChartPositionsAcrossTwelvePages()
     {
-        Assert.Equal(11, AdminPages.All.Count);
+        Assert.Equal(12, AdminPages.All.Count);
         Assert.Equal(20, AdminPages.All.Sum(page => Catalog.ChartsFor(page.Key).Count));
         Assert.All(AdminPages.All.SelectMany(page => Catalog.ChartsFor(page.Key)), chart => Assert.False(string.IsNullOrWhiteSpace(chart.Id)));
     }

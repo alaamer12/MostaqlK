@@ -1,0 +1,145 @@
+@page "/admin/parity"
+@attribute [Authorize(Policy = "Administrator")]
+@using MostaqlK.Admin.Analytics
+@using MostaqlK.Core.Capabilities
+@using MostaqlK.Services.Diagnostics
+@inject IParityDashboardReader ParityReader
+@implements IDisposable
+
+<PageTitle>Capability Parity — MostaqlK Admin</PageTitle>
+<div class="page-surface">
+    <AdminPageHeader Title="Capability Parity"
+                     Subtitle="Live /fc capability manifest across every registered source — ancestor-resolved, flag-agnostic." />
+    <div class="page-stack">
+        @if (_loading)
+        {
+            <AdminLoadingState />
+        }
+        else if (_error is not null)
+        {
+            <AdminStatePanel Tone="error" Icon="alert-triangle" Title="Parity report unavailable"
+                              Description="@_error">
+                <Actions><button type="button" class="button primary" @onclick="LoadAsync">Retry</button></Actions>
+            </AdminStatePanel>
+        }
+        else if (_report is { } report)
+        {
+            <div class="metric-grid">
+                @foreach (var source in report.Sources)
+                {
+                    <article class="metric-card">
+                        <div class="metric-label-row"><h3 dir="auto">@source.DisplayNameLatin.Value</h3></div>
+                        <div class="metric-value" dir="auto">@source.BaselineCoveragePercent.Value%</div>
+                        <div class="metric-footer">
+                            <span>@source.HaveCount.Value supported · @source.HaveMoreCount.Value exclusive · @source.HaveNotCount.Value gaps</span>
+                        </div>
+                    </article>
+                }
+            </div>
+
+            <section class="table-zone" aria-labelledby="parity-title">
+                <div class="zone-heading">
+                    <div>
+                        <h2 id="parity-title">Capability matrix</h2>
+                        <p>Baseline capabilities every source is expected to provide, plus source-declared extensions. A cell shows the ancestor-resolved availability.</p>
+                    </div>
+                </div>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Capability parity matrix">
+                    <table class="admin-table">
+                        <caption class="sr-only">Per-source capability availability</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Capability</th>
+                                @foreach (var source in report.Sources)
+                                {
+                                    <th scope="col" dir="auto">@source.DisplayNameLatin.Value</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in report.Rows)
+                            {
+                                <tr>
+                                    <th scope="row" dir="auto">
+                                        @row.LabelEn.Value
+                                        @if (row.HasGap.Value)
+                                        {
+                                            <span class="status-badge warning">gap</span>
+                                        }
+                                        else if (row.IsExclusive.Value)
+                                        {
+                                            <span class="status-badge accent">exclusive</span>
+                                        }
+                                    </th>
+                                    @foreach (var source in report.Sources)
+                                    {
+                                        // Missing key = source not in scope → Unsupported, never
+                                        // the enum's default (Public) leaking a false "Full".
+                                        var availability = row.AvailabilityBySource.TryGetValue(source.SourceId, out var found)
+                                            ? found
+                                            : CapabilityAvailability.Unsupported;
+                                        <td><span class="status-badge @BadgeClass(availability)">@BadgeText(availability)</span></td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private ParityReport? _report;
+    private string? _error;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await ParityReader.ReadAsync([], CancellationToken.None);
+            if (result.IsError.Value)
+            {
+                _error = result.Error.ExternalMessage.Value;
+            }
+            else
+            {
+                _report = result.Value;
+            }
+        }
+        catch (Exception exception)
+        {
+            InteractionLogger.Fault(PlainString.From("ParityPage.LoadAsync"), exception);
+            _error = "The parity report could not be loaded.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string BadgeClass(CapabilityAvailability availability) => availability switch
+    {
+        CapabilityAvailability.Public => "ok",
+        CapabilityAvailability.Partial => "warning",
+        CapabilityAvailability.AuthenticatedOnly or CapabilityAvailability.Exclusive => "accent",
+        _ => "neutral",
+    };
+
+    private static string BadgeText(CapabilityAvailability availability) => availability switch
+    {
+        CapabilityAvailability.Public => "Full",
+        CapabilityAvailability.Partial => "Partial",
+        CapabilityAvailability.AuthenticatedOnly => "Auth",
+        CapabilityAvailability.Exclusive => "Exclusive",
+        _ => "—",
+    };
+
+    public void Dispose() { }
+}

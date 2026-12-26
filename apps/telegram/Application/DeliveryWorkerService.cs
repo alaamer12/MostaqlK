@@ -1,4 +1,3 @@
-using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
@@ -20,7 +19,7 @@ public sealed class DeliveryWorkerService(
     ITelegramTransport transport,
     IFieldSupportResolver fieldSupport,
     TelegramOptions options,
-    IFeatureFlagEvaluator flags,
+    ITelegramFeatureFacade flags,
     TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -29,10 +28,13 @@ public sealed class DeliveryWorkerService(
     {
         // telegram.bot_delivery OFF: zero sends; sync + ledger continue and the
         // backlog drains on re-enable (flag evaluated once per cycle — /ff chokepoint).
-        if (!flags.IsEnabled(TelegramFlags.OpsTelegramDelivery).Value)
+        if (!flags.IsDeliveryEnabled.Value)
         {
             return 0;
         }
+
+        // Refresh the remote /fc capability snapshot (TTL-guarded inside the resolver).
+        await fieldSupport.RefreshAsync(cancellationToken);
 
         var rows = await ledger.ClaimDueAsync(options.DeliveryBatchSize, cancellationToken);
         var sent = 0;

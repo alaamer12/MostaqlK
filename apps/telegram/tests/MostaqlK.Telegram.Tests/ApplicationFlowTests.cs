@@ -50,9 +50,9 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             {
                 [TelegramFlags.RelTelegramSavedQueries] = PlainBool.True,
             });
-        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, _flags);
-        _sync = new FeedSyncService(_api, stores, stores, stores, subscriberQueries, _flags, options);
-        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, _flags);
+        _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, new TelegramFeatureFacade(_flags));
+        _sync = new FeedSyncService(_api, stores, stores, stores, subscriberQueries, new TelegramFeatureFacade(_flags), options);
+        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, new TelegramFeatureFacade(_flags));
         return ValueTask.CompletedTask;
     }
 
@@ -178,7 +178,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     [Fact]
     public async Task CommandMenu_RegistersAllLanguageScopes_FromCatalog()
     {
-        var registrar = new CommandMenuRegistrar(_transport, _flags, NullLogger<CommandMenuRegistrar>.Instance);
+        var registrar = new CommandMenuRegistrar(_transport, new TelegramFeatureFacade(_flags), NullLogger<CommandMenuRegistrar>.Instance);
         await registrar.RegisterAsync(CancellationToken.None);
 
         Assert.Equal(3, _transport.CommandMenus.Count);
@@ -372,7 +372,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         var subscribers = new SqliteSubscriberRepository(_factory);
         var stores = new SqliteBotStores(_factory);
         var offFlags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog);
-        var sync = new FeedSyncService(_api, stores, stores, stores, _subscriberQueries, offFlags,
+        var sync = new FeedSyncService(_api, stores, stores, stores, _subscriberQueries, new TelegramFeatureFacade(offFlags),
             new TelegramOptions { DeliveryBatchSize = 50 });
 
         await subscribers.SaveAsync(
@@ -407,6 +407,8 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     {
         public IReadOnlyDictionary<TelegramProjectField, FieldSupport> ForSource(SourceId sourceId) =>
             Enum.GetValues<TelegramProjectField>().ToDictionary(f => f, _ => FieldSupport.Full);
+
+        public Task RefreshAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class FakeTransport : ITelegramTransport

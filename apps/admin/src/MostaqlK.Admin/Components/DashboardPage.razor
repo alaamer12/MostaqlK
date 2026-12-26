@@ -145,6 +145,16 @@
                 </div>
             }
 
+            @* /fc gate notices: exclusive charts whose required capability the owning platform
+               does not resolve (exact or inherited) render an honest banner instead of a silent gap. *@
+            @foreach (var gate in PageCatalog.GateNoticesFor(PageKey))
+            {
+                <div class="inline-notice warning" role="status">
+                    <AdminIcon Name="alert-triangle" Class="icon-16" />
+                    <span>@gate.Reason</span>
+                </div>
+            }
+
             @foreach (var chart in PageCatalog.ChartsFor(PageKey))
             {
                 <AdminChartPanel Definition="chart" Payload="envelope.Data" SampleCount="envelope.SampleCount" Currency="envelope.Currency" />

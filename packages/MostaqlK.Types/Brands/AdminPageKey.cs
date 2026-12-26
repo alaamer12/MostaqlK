@@ -61,6 +61,9 @@ public readonly partial record struct AdminPageKey
     /// <summary>Admin settings page (<c>"settings"</c>).</summary>
     public static AdminPageKey Settings { get; } = Known(PlainString.From("settings"));
 
+    /// <summary>Admin capability-parity page (<c>"parity"</c>).</summary>
+    public static AdminPageKey Parity { get; } = Known(PlainString.From("parity"));
+
     /// <summary>Creates a validated <see cref="AdminPageKey"/> from <paramref name="input"/>.</summary>
     public static AdminPageKey From(PlainString input) =>
         new(BrandCreationHelper.ParseLowercasePattern(input, KeyPattern(), BrandLabel));

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 
 using MostaqlK.Core;
-using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
@@ -22,7 +21,7 @@ public sealed class BotCommandService(
     ISubscriberQueryRepository subscriberQueries,
     IPlatformApiClient platformApi,
     ITelegramTransport transport,
-    IFeatureFlagEvaluator flags,
+    ITelegramFeatureFacade flags,
     TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -57,7 +56,7 @@ public sealed class BotCommandService(
         }
 
         var existing = await subscribers.GetAsync(chatId, cancellationToken);
-        if (existing is null && !flags.IsEnabled(TelegramFlags.OpsTelegramSignups).Value)
+        if (existing is null && !flags.AreSignupsEnabled.Value)
         {
             // telegram.new_signups OFF: first contact gets the TG-008 notice and
             // no subscriber row is created; existing subscribers are unaffected.
@@ -80,7 +79,7 @@ public sealed class BotCommandService(
 
         // /filter is flag-gated: OFF maps to Unknown so the menu entry never half-works.
         if (command == TelegramBotCommand.Filter
-            && !flags.IsEnabled(TelegramFlags.RelTelegramSavedQueries).Value)
+            && !flags.AreSavedQueriesEnabled.Value)
         {
             command = TelegramBotCommand.Unknown;
         }
@@ -91,7 +90,7 @@ public sealed class BotCommandService(
         // while rel.telegram.queries.saved_queries is OFF.
         if (command is null && callback is null
             && snapshot.PendingInput == PendingInputKind.Query
-            && flags.IsEnabled(TelegramFlags.RelTelegramSavedQueries).Value
+            && flags.AreSavedQueriesEnabled.Value
             && !string.IsNullOrWhiteSpace(update.Text))
         {
             await HandleQueryInputAsync(chatId, snapshot, update.Text, copy, cancellationToken);

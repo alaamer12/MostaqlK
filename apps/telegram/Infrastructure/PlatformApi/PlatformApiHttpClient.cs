@@ -160,9 +160,9 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
 
         var sources = (payload?.Results ?? payload?.Sources ?? [])
             .Take(MaxCatalogEntries)
-            .Select(s => (Wire: s.SourceId, Id: TrySourceId(s.SourceId), Display: s.DisplayName, Iso: s.CurrencyIso, Placement: s.CurrencyPlacement))
+            .Select(s => (Wire: s.SourceId, Id: TrySourceId(s.SourceId), Display: s.DisplayName, Iso: s.CurrencyIso, Placement: s.CurrencyPlacement, Caps: s.Capabilities))
             .Where(s => s.Id is not null)
-            .Select(s => new SourceDescriptorDto(s.Id!.Value, s.Display ?? s.Wire!, s.Iso ?? DefaultCurrencyIso, s.Placement ?? DefaultCurrencyPlacement))
+            .Select(s => new SourceDescriptorDto(s.Id!.Value, s.Display ?? s.Wire!, s.Iso ?? DefaultCurrencyIso, s.Placement ?? DefaultCurrencyPlacement, s.Caps))
             .ToArray();
         return new PlatformApiResult<SourceList>(true, new SourceList(sources), null);
     }
@@ -423,6 +423,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         public string? DisplayName { get; set; }
         public string? CurrencyIso { get; set; }
         public string? CurrencyPlacement { get; set; }
+        public Dictionary<string, string>? Capabilities { get; set; }
     }
 
     private sealed class CategoriesResponse

@@ -21,6 +21,9 @@ public sealed class LexiconExtension : IMarkupExtension<string>
     /// <summary>Requested BCP-47 language tag (defaults to <c>"ar"</c>).</summary>
     public string Language { get; set; } = "ar";
 
+    /// <summary>When true, resolves the plural form instead of the singular (count contexts).</summary>
+    public bool Plural { get; set; }
+
     /// <inheritdoc />
     public string ProvideValue(IServiceProvider serviceProvider)
     {
@@ -42,10 +45,12 @@ public sealed class LexiconExtension : IMarkupExtension<string>
             && status.ActiveSource != default
             && registry.TryGet(status.ActiveSource, out ISourceDescriptor descriptor).Value)
         {
-            return LexiconShortcuts.LocalizedTerm(Term, descriptor, languageTag).Singular.Value;
+            var localized = LexiconShortcuts.LocalizedTerm(Term, descriptor, languageTag);
+            return (Plural ? localized.Plural : localized.Singular).Value;
         }
 
-        return LexiconShortcuts.LocalizedTerm(Term, [], languageTag).Singular.Value;
+        var neutral = LexiconShortcuts.LocalizedTerm(Term, [], languageTag);
+        return (Plural ? neutral.Plural : neutral.Singular).Value;
     }
 
     /// <inheritdoc />

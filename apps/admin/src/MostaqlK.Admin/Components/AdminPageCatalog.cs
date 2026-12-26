@@ -132,8 +132,11 @@ public sealed class AdminPageCatalog
                 continue;
             }
 
+            // /fc ancestor walk: SupportsCapability resolves exact declarations and inherited
+            // micro-capabilities, so a chart gated on a child id is not falsely noticed when the
+            // source declares only the parent.
             if (_platforms.TryGetValue(module.Source, out var platform)
-                && (platform.BaselineCapabilities.Contains(capability) || platform.ExclusiveCapabilities.Contains(capability)))
+                && platform.SupportsCapability(capability).Value)
             {
                 continue;
             }

@@ -17,7 +17,7 @@ public sealed class CategoriesApiModule(SourceRegistry sources) : IPlatformApiMo
 {
     private static readonly IReadOnlySet<string> Fields = new HashSet<string>(StringComparer.Ordinal)
     {
-        "slug", "labels",
+        "slug", "labels", "label",
     };
 
     /// <inheritdoc />
@@ -40,18 +40,21 @@ public sealed class CategoriesApiModule(SourceRegistry sources) : IPlatformApiMo
             return Results.Empty;
         }
 
+        var preferEnglish = AcceptsEnglish(http);
         var array = new JsonArray();
         foreach (var option in SharedFilterVocabulary.CommonCategoryOptions(sources))
         {
             var slug = option.Value.ToString();
-            var label = option.LabelAr.Value;
+            var labelAr = option.LabelAr.Value;
+            var labelEn = option.LabelEn?.Value ?? labelAr;
             var full = new JsonObject
             {
                 ["slug"] = slug,
+                ["label"] = preferEnglish ? labelEn : labelAr,
                 ["labels"] = new JsonObject
                 {
-                    ["ar"] = label,
-                    ["en"] = label,
+                    ["ar"] = labelAr,
+                    ["en"] = labelEn,
                 },
             };
 
@@ -62,5 +65,23 @@ public sealed class CategoriesApiModule(SourceRegistry sources) : IPlatformApiMo
         }
 
         return PlatformApiModuleSupport.Json(new JsonObject { ["categories"] = array });
+    }
+
+    /// <summary>
+    /// <c>Accept-Language</c> negotiation: English wins only when the header lists an
+    /// <c>en</c> tag and no earlier <c>ar</c> tag outranks it; absent/malformed headers
+    /// default to Arabic (the product's primary locale).
+    /// </summary>
+    private static bool AcceptsEnglish(HttpContext http)
+    {
+        var header = http.Request.Headers.AcceptLanguage.ToString();
+        if (string.IsNullOrWhiteSpace(header))
+        {
+            return false;
+        }
+
+        var arIndex = header.IndexOf("ar", StringComparison.OrdinalIgnoreCase);
+        var enIndex = header.IndexOf("en", StringComparison.OrdinalIgnoreCase);
+        return enIndex >= 0 && (arIndex < 0 || enIndex < arIndex);
     }
 }

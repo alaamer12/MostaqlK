@@ -613,7 +613,10 @@ public sealed class CapabilityOrchestratorTests
 
     private sealed class FakeUpworkStyleSource : ISourceDescriptor
     {
-        public static CapabilityId ConnectsCost { get; } = CapabilityId.From(PlainString.From("sniper_scoring.connects_cost"));
+        // Namespaced under `upwork.*` — a parent no other source declares — so the row stays a
+        // true exclusive-with-gaps under the /fc ancestor walk (a `sniper_scoring.*` child would
+        // inherit the baseline `sniper_scoring` Public verdict on Mostaql/Nafezly).
+        public static CapabilityId ConnectsCost { get; } = CapabilityId.From(PlainString.From("upwork.connects_cost"));
 
         public SourceId Id { get; } = SourceId.From(PlainString.From("upwork-mock"));
         public NonEmptyString DisplayNameAr { get; } = NonEmptyString.From(PlainString.From("أبوورك"));

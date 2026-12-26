@@ -1,4 +1,3 @@
-using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
@@ -25,7 +24,7 @@ public sealed class FeedSyncService(
     IDeliveryLedgerRepository ledger,
     IFeedCursorRepository cursors,
     ISubscriberQueryRepository subscriberQueries,
-    IFeatureFlagEvaluator flags,
+    ITelegramFeatureFacade flags,
     TelegramOptions options)
 {
     public const string ProjectsFeedName = "projects";
@@ -42,7 +41,7 @@ public sealed class FeedSyncService(
     public async Task<int> SyncOnceAsync(CancellationToken cancellationToken)
     {
         var (seen, _) = await SyncGlobalFeedAsync(cancellationToken);
-        if (flags.IsEnabled(TelegramFlags.RelTelegramSavedQueries).Value)
+        if (flags.AreSavedQueriesEnabled.Value)
         {
             seen += await SyncQueryFeedsAsync(cancellationToken);
         }

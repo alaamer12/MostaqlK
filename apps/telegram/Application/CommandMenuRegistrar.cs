@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.FeatureFlags;
 using MostaqlK.Telegram.Ports;
@@ -19,7 +18,7 @@ namespace MostaqlK.Telegram.Application;
 /// </summary>
 public sealed class CommandMenuRegistrar(
     ITelegramTransport transport,
-    IFeatureFlagEvaluator flags,
+    ITelegramFeatureFacade flags,
     ILogger<CommandMenuRegistrar> logger)
 {
     /// <summary>Language scopes to register, in order: default fallback, then each supported locale.</summary>
@@ -36,7 +35,7 @@ public sealed class CommandMenuRegistrar(
         {
             var copy = BuiltInTelegramCopyPacks.Resolve(language);
             // /filter is flag-gated: never advertise a command the parser maps to Unknown.
-            var savedQueriesOn = flags.IsEnabled(TelegramFlags.RelTelegramSavedQueries).Value;
+            var savedQueriesOn = flags.AreSavedQueriesEnabled.Value;
             var specs = TelegramBotCommands.Catalog
                 .Where(info => savedQueriesOn || info.Command != TelegramBotCommand.Filter)
                 .Select(info => new BotCommandSpec(info.WireName, copy.CommandDescription(info.Command)))

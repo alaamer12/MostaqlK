@@ -288,8 +288,10 @@ public static class CapabilityEvaluator
 
             foreach (ISourceDescriptor source in distinctSources)
             {
-                CapabilityAvailability availability = source.CapabilityManifest.Find(id)?.Availability
-                    ?? CapabilityAvailability.Unsupported;
+                // /fc ancestor walk: micro-capabilities inherit their nearest declared
+                // ancestor (including a restrictive Unsupported ceiling) instead of
+                // flat-missing as Unsupported.
+                CapabilityAvailability availability = source.CapabilityManifest.Resolve(id).EffectiveAvailability;
                 availabilityBySource[source.Id] = availability;
 
                 if (availability == CapabilityAvailability.Exclusive)

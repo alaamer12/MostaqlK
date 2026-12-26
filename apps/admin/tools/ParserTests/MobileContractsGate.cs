@@ -259,10 +259,10 @@ internal static partial class MobileContractsGate
         check("mobile-contracts: IosBackgroundPollController cancels BGTaskScheduler on Stop and both controllers enforce the mobile background-polling flag",
             File.Exists(iosController)
             && iosControllerText.Contains("BGTaskScheduler.Shared.Cancel", StringComparison.Ordinal)
-            && iosControllerText.Contains("MobileFlags.OpsMobileBackgroundPolling", StringComparison.Ordinal)
+            && iosControllerText.Contains("CanUseBackgroundPolling", StringComparison.Ordinal)
             && File.Exists(androidController)
-            && androidControllerText.Contains("MobileFlags.OpsMobileBackgroundPolling", StringComparison.Ordinal)
-            && bgRefreshText.Contains("MobileFlags.OpsMobileBackgroundPolling", StringComparison.Ordinal),
+            && androidControllerText.Contains("CanUseBackgroundPolling", StringComparison.Ordinal)
+            && bgRefreshText.Contains("CanUseBackgroundPolling", StringComparison.Ordinal),
             iosController);
     }
 

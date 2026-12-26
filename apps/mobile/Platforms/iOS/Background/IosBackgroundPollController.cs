@@ -18,17 +18,17 @@ namespace MostaqlK.Platforms.iOS.Background;
 public sealed class IosBackgroundPollController : IMobileBackgroundPollController
 {
     private readonly ISettingsRepository? _settings;
-    private readonly IFeatureFlagEvaluator? _featureFlags;
+    private readonly IMobileFeatureFacade? _mobileFeatures;
 
     /// <summary>
     /// Initializes a new <see cref="IosBackgroundPollController"/>.
     /// </summary>
     public IosBackgroundPollController(
         ISettingsRepository? settings = null,
-        IFeatureFlagEvaluator? featureFlags = null)
+        IMobileFeatureFacade? mobileFeatures = null)
     {
         _settings = settings;
-        _featureFlags = featureFlags;
+        _mobileFeatures = mobileFeatures;
     }
 
     /// <inheritdoc />
@@ -64,7 +64,7 @@ public sealed class IosBackgroundPollController : IMobileBackgroundPollControlle
     {
         try
         {
-            var flagEnabled = _featureFlags is null || _featureFlags.IsEnabled(MobileFlags.OpsMobileBackgroundPolling).Value;
+            var flagEnabled = _mobileFeatures is null || _mobileFeatures.CanUseBackgroundPolling.Value;
             if (!flagEnabled || IsUserStopped.Value)
             {
                 BGTaskScheduler.Shared.Cancel(BgAppRefresh.TaskIdentifier.Value);

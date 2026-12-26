@@ -193,6 +193,10 @@ public static class MauiProgram
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<FeatureGates>();
+        builder.Services.AddSingleton<ISourcesFeatureFacade, SourcesFeatureFacade>();
+        builder.Services.AddSingleton<IPersonalizationFeatureFacade, PersonalizationFeatureFacade>();
+        builder.Services.AddSingleton<IAnalyticsFeatureFacade, AnalyticsFeatureFacade>();
+        builder.Services.AddSingleton<IMobileFeatureFacade, MobileFeatureFacade>();
         builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
         builder.Services.AddSingleton<PlatformEnablement>();
         builder.Services.AddSingleton<IBrandTokenProvider, SourceBrandTokenProvider>();

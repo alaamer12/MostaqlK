@@ -2111,7 +2111,7 @@ public static class Program
         Check("specialize carries the seven confirmed category slugs (§3)", specialize.Count == 7,
             $"{specialize.Count}");
         Check("specialize slugs+labels are the SAME data as NafezlyQueryVocabulary.SpecializeFacets (no duplication)",
-            specialize.SequenceEqual(NafezlyQueryVocabulary.SpecializeFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr))),
+            specialize.SequenceEqual(NafezlyQueryVocabulary.SpecializeFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr, f.LabelEn))),
             string.Join(",", specialize.Select(o => o.Value)));
         Check("specialize slugs match the manifest set",
             string.Join(",", specialize.Select(o => o.Value))

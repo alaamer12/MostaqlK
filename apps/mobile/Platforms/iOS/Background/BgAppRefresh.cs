@@ -114,9 +114,9 @@ public static class BgAppRefresh
         try
         {
             var services = IPlatformApplication.Current?.Services;
-            var flags = services?.GetService<IFeatureFlagEvaluator>();
+            var mobile = services?.GetService<IMobileFeatureFacade>();
             var settings = services?.GetService<ISettingsRepository>();
-            if ((flags is not null && !flags.IsEnabled(MobileFlags.OpsMobileBackgroundPolling).Value)
+            if ((mobile is not null && !mobile.CanUseBackgroundPolling.Value)
                 || (settings?.GetGlobal(SettingsKeys.MobileBackgroundUserStopped, false) ?? false))
             {
                 complete(true);

@@ -34,7 +34,7 @@ public sealed class AdminIngestionStore
     private readonly IOwnerRepository _owners;
     private readonly IPerformerRepository _performers;
     private readonly IProjectBidderRepository _bidders;
-    private readonly IFeatureFlagEvaluator _featureFlags;
+    private readonly IAnalyticsFeatureFacade _analytics;
     private readonly FieldDriftLogger? _driftLogger;
 
     [ActivatorUtilitiesConstructor]
@@ -54,7 +54,7 @@ public sealed class AdminIngestionStore
         _owners = owners;
         _performers = performers;
         _bidders = bidders;
-        _featureFlags = featureFlags;
+        _analytics = new AnalyticsFeatureFacade(featureFlags);
         _driftLogger = driftLogger;
         IngestionSchema.Ensure(connectionFactory);
         InitializeSources(registry.All.Select(descriptor => descriptor.Id));
@@ -1710,7 +1710,7 @@ public sealed class AdminIngestionStore
         EnsureOk(biddersResult);
 
         var observedIso = CanonicalTimestamp.FormatUtc(UtcInstant.From(observedAtUtc));
-        var recordBidHistory = _featureFlags.IsEnabled(MostaqlKFlags.OpsAnalyticsBidHistory).Value;
+        var recordBidHistory = _analytics.CanUseBidHistory.Value;
         foreach (var bidder in details.Bidders)
         {
             if (recordBidHistory)

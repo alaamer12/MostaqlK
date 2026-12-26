@@ -28,21 +28,21 @@ public static class MostaqlQueryVocabulary
     /// <summary>The only sort value the typed builder emits; anything else is legacy free text.</summary>
     public static readonly FilterFacetValue SortLatest = FilterFacetValue.From(PlainString.From("latest"));
 
-    /// <summary>One category facet: the slug that goes in the query and the Arabic label the site renders.</summary>
-    public sealed record CategoryFacet(FilterFacetValue Slug, NonEmptyString LabelAr);
+    /// <summary>One category facet: the slug that goes in the query and the site's own labels.</summary>
+    public sealed record CategoryFacet(FilterFacetValue Slug, NonEmptyString LabelAr, NonEmptyString LabelEn);
 
     /// <summary>The nine confirmed category slugs, in the site's own sidebar order.</summary>
     public static IReadOnlyList<CategoryFacet> CategoryFacets { get; } =
     [
-        new(FilterFacetValue.From(PlainString.From("business")), NonEmptyString.From(PlainString.From("أعمال وخدمات استشارية وإدارية"))),
-        new(FilterFacetValue.From(PlainString.From("development")), NonEmptyString.From(PlainString.From("برمجة وتطوير المواقع والتطبيقات"))),
-        new(FilterFacetValue.From(PlainString.From("ai-machine-learning")), NonEmptyString.From(PlainString.From("ذكاء اصطناعي وتعلم الآلة"))),
-        new(FilterFacetValue.From(PlainString.From("engineering-architecture")), NonEmptyString.From(PlainString.From("هندسة وعمارة"))),
-        new(FilterFacetValue.From(PlainString.From("design")), NonEmptyString.From(PlainString.From("تصميم وأعمال فنية وإبداعية"))),
-        new(FilterFacetValue.From(PlainString.From("marketing")), NonEmptyString.From(PlainString.From("تسويق إلكتروني ومبيعات"))),
-        new(FilterFacetValue.From(PlainString.From("writing-translation")), NonEmptyString.From(PlainString.From("كتابة وترجمة ولغات"))),
-        new(FilterFacetValue.From(PlainString.From("support")), NonEmptyString.From(PlainString.From("دعم ومساندة"))),
-        new(FilterFacetValue.From(PlainString.From("training")), NonEmptyString.From(PlainString.From("تدريب وتعليم"))),
+        new(FilterFacetValue.From(PlainString.From("business")), NonEmptyString.From(PlainString.From("أعمال وخدمات استشارية وإدارية")), NonEmptyString.From(PlainString.From("Business, consulting & administrative services"))),
+        new(FilterFacetValue.From(PlainString.From("development")), NonEmptyString.From(PlainString.From("برمجة وتطوير المواقع والتطبيقات")), NonEmptyString.From(PlainString.From("Programming, websites & app development"))),
+        new(FilterFacetValue.From(PlainString.From("ai-machine-learning")), NonEmptyString.From(PlainString.From("ذكاء اصطناعي وتعلم الآلة")), NonEmptyString.From(PlainString.From("AI & machine learning"))),
+        new(FilterFacetValue.From(PlainString.From("engineering-architecture")), NonEmptyString.From(PlainString.From("هندسة وعمارة")), NonEmptyString.From(PlainString.From("Engineering & architecture"))),
+        new(FilterFacetValue.From(PlainString.From("design")), NonEmptyString.From(PlainString.From("تصميم وأعمال فنية وإبداعية")), NonEmptyString.From(PlainString.From("Design, art & creative work"))),
+        new(FilterFacetValue.From(PlainString.From("marketing")), NonEmptyString.From(PlainString.From("تسويق إلكتروني ومبيعات")), NonEmptyString.From(PlainString.From("Digital marketing & sales"))),
+        new(FilterFacetValue.From(PlainString.From("writing-translation")), NonEmptyString.From(PlainString.From("كتابة وترجمة ولغات")), NonEmptyString.From(PlainString.From("Writing, translation & languages"))),
+        new(FilterFacetValue.From(PlainString.From("support")), NonEmptyString.From(PlainString.From("دعم ومساندة")), NonEmptyString.From(PlainString.From("Support & assistance"))),
+        new(FilterFacetValue.From(PlainString.From("training")), NonEmptyString.From(PlainString.From("تدريب وتعليم")), NonEmptyString.From(PlainString.From("Training & education"))),
     ];
 
     /// <summary>The slug set a filter builder validates a chosen <c>category</c> value against.</summary>
@@ -69,7 +69,7 @@ public static class MostaqlQueryVocabulary
             CategoryParam,
             FilterFacetKind.MultiChoice,
             NonEmptyString.From(PlainString.From("التصنيفات")),
-            [.. CategoryFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr))]),
+            [.. CategoryFacets.Select(f => new FilterFacetOption(f.Slug, f.LabelAr, f.LabelEn))]),
     ];
 
     /// <summary>
