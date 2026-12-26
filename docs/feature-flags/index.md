@@ -56,7 +56,7 @@ keys — they go through the domain facades (`ISourcesFeatureFacade`,
 
 | Catalog | Owning tier | Keys |
 | ------- | ----------- | ---- |
-| `MostaqlKFlags` | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/` | `ops.sources.module.enabled`, `ops.personalization.module.enabled`, `ops.analytics.bid_history.enabled`, `ops.diagnostics.parity_metrics.enabled`, `rel.sources.mostaql.enabled`, `rel.sources.nafezly.enabled`, `rel.sources.upwork.enabled` |
+| `MostaqlKFlags` | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/` | `ops.sources.module.enabled`, `ops.personalization.module.enabled`, `ops.analytics.bid_history.enabled`, `ops.diagnostics.parity_metrics.enabled`, `rel.sources.mostaql.enabled`, `rel.sources.nafezly.enabled`, `rel.sources.upwork.enabled`, `rel.sources.elharefa.enabled` |
 | `MobileFlags` | `apps/mobile/Features/Flags/` | `ops.mobile.background_polling.enabled` |
 | `AdminFlags` | `apps/admin/src/MostaqlK.Admin/FeatureFlags/` | `ops.platform_api.v1.enabled` |
 | `TelegramFlags` | `apps/telegram/FeatureFlags/` | `ops.telegram.module.enabled`, `ops.telegram.delivery.enabled`, `ops.telegram.signups.enabled`, `rel.telegram.delivery.digest_batching`, `rel.telegram.transport.webhook_mode`, `rel.telegram.queries.saved_queries` |

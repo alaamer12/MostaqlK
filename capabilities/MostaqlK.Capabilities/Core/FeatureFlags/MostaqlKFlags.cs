@@ -36,6 +36,9 @@ public static class MostaqlKFlags
     // owner: platform · type: release · review-by: 2027-06-01 · cleanup: SRC-101
     public static FeatureFlagKey RelSourcesUpwork { get; } = Key("rel.sources.upwork.enabled");
 
+    // owner: platform · type: release · review-by: 2027-06-01 · cleanup: SRC-102
+    public static FeatureFlagKey RelSourcesElharefa { get; } = Key("rel.sources.elharefa.enabled");
+
     private static FeatureFlagDefinition Def(
         FeatureFlagKey key,
         FlagType type,
@@ -68,6 +71,8 @@ public static class MostaqlKFlags
             status: FlagStatus.On),
         Def(RelSourcesUpwork, FlagType.Release, PlainBool.False, OpsSourcesModule,
             NonEmptyString.From(PlainString.From("SRC-101"))),
+        Def(RelSourcesElharefa, FlagType.Release, PlainBool.False, OpsSourcesModule,
+            NonEmptyString.From(PlainString.From("SRC-102"))),
     ];
 
     /// <summary>

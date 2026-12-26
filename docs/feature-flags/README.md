@@ -39,6 +39,7 @@ one release cycle after every host ships canonical-key builds.
 | rel.sources.mostaql.enabled | Mostaql source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-102 | [dossier](rel.sources.mostaql.enabled/index.md) |
 | rel.sources.nafezly.enabled | Nafezly source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-103 | [dossier](rel.sources.nafezly.enabled/index.md) |
 | rel.sources.upwork.enabled | Upwork source rollout (Desktop-Canary reference) | release | soft-gate | draft | ops.sources.module.enabled | desktop | platform | 2027-02-24 | SRC-101 | [dossier](rel.sources.upwork.enabled/index.md) |
+| rel.sources.elharefa.enabled | Elharefa source rollout | release | soft-gate | draft | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-102 | [dossier](rel.sources.elharefa.enabled/index.md) |
 | rel.telegram.delivery.digest_batching | Digest burst collapsing for alert delivery | release | soft-gate | off | ops.telegram.delivery.enabled | telegram | telegram | 2027-02-24 | TG-201 | — |
 | rel.telegram.queries.saved_queries | /filter saved-search feeds & query alerts | release | soft-gate | off | ops.telegram.module.enabled | telegram | telegram | 2027-02-24 | TG-203 | — |
 | rel.telegram.transport.webhook_mode | Signed webhook transport mode | release | soft-gate | off | ops.telegram.module.enabled | telegram | telegram | 2027-02-24 | TG-202 | — |
