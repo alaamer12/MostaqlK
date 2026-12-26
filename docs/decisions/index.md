@@ -26,6 +26,7 @@
 | [`platform-api-and-telegram-bot-architecture.md`](platform-api-and-telegram-bot-architecture.md) | Platform API v1 in `apps/admin` + `apps/telegram` consumer #1: `api_enriched_feed`, autonomous `telegram.sv{N}.db`, `Telegram.Bot` import wall, auth tiers                    |
 | [`environment-ssot.md`](environment-ssot.md)                                                     | **Environment SSOT:** canonical `MOSTAQLK_ENV` mode, capability matrix, per-surface seams, strict boot validation, `EnvironmentSeamGate`/`EnvironmentHygieneGate` enforcement |
 | [`saved-search-queries.md`](saved-search-queries.md)                                             | Consumer-pasted listing queries as alert channels: verbatim-query saved search, dedup+live-validation, hits attribution, per-query feed, query alerts bypass prefs            |
+| [`transport-tiers-plugin-architecture.md`](transport-tiers-plugin-architecture.md)               | **Accepted Transport ADR:** 4-tier `Requests`/`Cffi`/`Custom`/`Auto` plugin ladder, Ladder A guards + Ladder B Auto escalation, `ICffiHttpEngine` host matrix, `TR-001..008` |
 
 ## Execution Ledger
 

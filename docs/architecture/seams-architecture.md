@@ -70,6 +70,9 @@ seam:
 | **MAUI Controls (`UNITS.md`)**   | Raw MAUI `<Button>`, `<Entry>`, `<Switch>`, `<Picker>`, `<CollectionView>` | Framework | `UI/DesignSystem/` & `UI/PlatformComponents/` (`AppButton`, `AppEntry`, `AppToggle`, `PressablePicker`, owned list wrapper) | Markup wall (`Features/**/*.xaml`)                  | **LEAKING:** 6 `<Button>`, 4 `<Entry>`, 1 `<Switch>`, 2 `<Picker>`, 5 `<CollectionView>` in `OnboardingPage`, `Profile*Layout`, `MainWindow*Layout`               |
 | **Telegram Bot API**             | `Telegram.Bot`                                                             | Vendor    | `apps/telegram/Infrastructure/Telegram/TelegramBotAdapter.cs` behind `ITelegramTransport`                                   | Import wall (`TelegramSdkImportWallGate`)           | **NEW** (`feat/telegram`) — single-file import wall, zero baseline debt                                                                                           |
 | **Platform API Request Signing** | Custom verifier (`RFC 9421` + `RFC 9530`)                                  | Platform  | `apps/admin/Api/Platform/IRequestSignatureVerifier` (`NoOpInternalVerifier` → `Rfc9421SignatureVerifier`)                   | Import wall                                         | **NEW** (`feat/telegram`) — seam-first, key-only tier ships Phase 1                                                                                               |
+| **Managed HTTP Transport**       | `System.Net.Http` (`SocketsHttpHandler`)                                  | Framework | `runtime/.../Http/RequestsTransportPlugin.cs` behind `ITransportPlugin`                                                     | Import wall (`runtime/`)                            | **NEW** (`refactor/ladder`) — pooled handler, HTTP/2, decompression, browser headers; sole managed-HTTP owner                                                         |
+| **Browser TLS/H2 Impersonation** | `Loxifi.CurlImpersonate` / `Texnomic.Curl` / `tls-client` / sidecar       | Vendor    | `apps/*/Infrastructure/Http/*CffiHttpEngine.cs` behind `ICffiHttpEngine`                                                     | `TransportVendorImportWallGate` (1 seam file only)  | **NEW** (`refactor/ladder`) — Phase-2 spike locks winner; zero native binaries in `MostaqlK.Runtime`                                                                  |
+| **Source Bespoke Transport**     | Per-source custom HTTP stack                                            | Contract  | `sources/MostaqlK.Sources.<Site>/` `ISourceTransportContribution`                                                            | Import wall (`sources/` only)                       | **NEW** (`refactor/ladder`) — `Custom` tier plugins run inside un-overridable Ladder A guards                                                                        |
 
 ---
 
@@ -86,10 +89,12 @@ exist:
 2. **Storage Ladder:** `SqliteConnection` / `Dapper` → `DbWriteContext` +
    `WritePolicies` → Repository (`ProjectRepository`, `OwnerRepository`) →
    Cached Read Model (`SourceFeedStore` in-memory lock-free snapshot).
-3. **Site Ingestion Ladder:** `HttpClient` → `SourceHttpRequestExecutor` (rate
-   limit, `CookieJar`, `ITokenMint`) → `sources/MostaqlK.Sources.<Site>`
-   (`ISourceModule` parsers + `SourceLexicon`) → `SourcePipeline`
-   (`DiffEngine`, `WorkerPool`).
+3. **Site Ingestion Ladder:** `ITransportPlugin` (`Requests`/`Cffi`/`Custom`/
+   `Auto` via `SourceTransportPipeline` — Ladder A security+budget guards,
+   Ladder B Auto escalation, `TransportAuditTrail`) → `SourceHttpRequestExecutor`
+   remnants → `sources/MostaqlK.Sources.<Site>` (`ISourceModule` parsers +
+   `SourceLexicon`) → `SourcePipeline` (`DiffEngine`, `WorkerPool`). See
+   [`plugin-architecture.md`](plugin-architecture.md).
 4. **Astro Web Data Ladder:** `PocketBase` SDK + generated types →
    `lib/repositories/*` + **Anti-Corruption Layer (`*.acl.ts`)** → Pure Domain
    Types (`src/domain/`) → `features/` views & `pages/*.astro`.
