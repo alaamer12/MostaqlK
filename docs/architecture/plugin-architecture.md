@@ -90,3 +90,32 @@ Desktop-Windows P/Invoke; iOS `NSUrlSessionHandler`; Android
 `AndroidMessageHandler`; MacCatalyst `NSUrlSessionHandler` or
 `UnavailableCffiHttpEngine`. `MostaqlK.Runtime` stays platform-neutral —
 **zero RID native packages**.
+
+## 7. Worked example — hooking in `UpworkSource`
+
+Upwork sits behind a bot-sensitive edge, so its module declares an adaptive
+or pinned tier on its descriptor — nothing else changes:
+
+```csharp
+// sources/MostaqlK.Sources.Upwork/UpworkSource.cs
+public TransportRequirement Transport { get; } =
+    new(TransportTier.Auto, null, null);   // or TransportTier.Cffi to pin
+```
+
+- **`Auto` (recommended):** starts on `Requests` (cost 1); on TLS/WAF/429
+  block signals the pure `AutoTransportLadderPolicy` escalates to `Cffi`
+  (cost 3), persists `active_tier='cffi'` in `source_transport_state`, and
+  probes `Requests` again after the cooldown. De-escalation and probe-down
+  are hysteresis-owned — the source never re-arms a blocked tier.
+- **`Cffi` (pin):** skips `Auto` resolution entirely; every attempt runs the
+  impersonation engine directly. Use when the edge is known to reject the
+  managed TLS fingerprint outright.
+- **`Custom` (only if bespoke):** the module also ships one
+  `ISourceTransportContribution` keyed by a `TransportPluginKey` and returns
+  `new TransportRequirement(TransportTier.Custom, null, key)`. The plugin
+  still executes inside Ladder A's SSRF/redirect/budget guards — proven by
+  `TransportCustomPluginProofTests` (loopback is denied before the plugin
+  runs; a `Custom` win produces a normal `TransportAttemptOutcome.Won`).
+
+No pipeline, registry, host, or other-source edit is ever required — that is
+the OCP gate in §3, rows 1–2.
