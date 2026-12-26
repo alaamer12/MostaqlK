@@ -68,3 +68,16 @@ public readonly record struct AccessSnapshotUpdated(
     BucketSubjectKey Subject,
     PlainBool HasEntitlement,
     PlainBool HasQuota) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted when an administrator changes a subject's billing subscription
+/// (plan, status, or expiry), so entitlement snapshot caches invalidate and
+/// gated surfaces re-evaluate on next read.
+/// </summary>
+/// <param name="Subject">Account/install whose subscription changed.</param>
+/// <param name="Plan">Plan tier now assigned.</param>
+/// <param name="Status">Subscription lifecycle status after the change.</param>
+public readonly record struct SubjectSubscriptionChanged(
+    BucketSubjectKey Subject,
+    PlanTierId Plan,
+    NonEmptyString Status) : IAuthoritySignal;

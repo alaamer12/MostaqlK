@@ -14,6 +14,8 @@ public static class ApiConsumerScopes
     public const string ConsumersManage = "consumers:manage";
     public const string WebhooksManage = "webhooks:manage";
     public const string FlagsRead = "flags:read";
+    public const string AccessRead = "access:read";
+    public const string AccessWrite = "access:write";
 
     /// <summary>All scopes the provisioning CLI accepts.</summary>
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
@@ -25,6 +27,8 @@ public static class ApiConsumerScopes
         ConsumersManage,
         WebhooksManage,
         FlagsRead,
+        AccessRead,
+        AccessWrite,
     };
 }
 

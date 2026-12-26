@@ -1,6 +1,8 @@
 @using System.Text.Json
 @using Microsoft.Extensions.DependencyInjection
 @using MostaqlK.Admin.Security
+@using MostaqlK.Core.ConfigBounds
+@using MostaqlK.Core.Configuration
 @using MostaqlK.Core.Sources
 
 <section class="settings-card" aria-labelledby="runtime-settings-title">
@@ -15,8 +17,8 @@
     <EditForm Model="_model" OnValidSubmit="SaveAsync" FormName="AdminRuntimeSettings">
         <DataAnnotationsValidator />
         <div class="settings-grid">
-            <div class="filter-field"><AdminNumericInput T="int" Label="Steady RPM cap per source (1–28)" @bind-Value="_model.SteadyMaxRpm" Min="1" Max="28" Immediate="true" /></div>
-            <div class="filter-field"><AdminNumericInput T="int" Label="Worker count (1–4)" @bind-Value="_model.WorkerCount" Min="1" Max="4" Immediate="true" /></div>
+            <div class="filter-field"><AdminNumericInput T="int" Label="@($"Steady RPM cap per source ({RpmBounds.Min}–{RpmBounds.Max})")" @bind-Value="_model.SteadyMaxRpm" Min="RpmBounds.Min" Max="RpmBounds.Max" Immediate="true" /></div>
+            <div class="filter-field"><AdminNumericInput T="int" Label="@($"Worker count ({WorkerBounds.Min}–{WorkerBounds.Max})")" @bind-Value="_model.WorkerCount" Min="WorkerBounds.Min" Max="WorkerBounds.Max" Immediate="true" /></div>
             <div class="filter-field"><AdminNumericInput T="int" Label="Minimum spacing (ms)" @bind-Value="_model.MinSpacingMs" Min="1500" Max="60000" Step="500" Immediate="true" /></div>
             <div class="filter-field"><AdminNumericInput T="int" Label="429/403 cooldown (minutes)" @bind-Value="_model.BackoffMinutes" Min="1" Max="120" Immediate="true" /></div>
             <div class="filter-field"><AdminNumericInput T="int" Label="P1 discovery floor (seconds)" @bind-Value="_model.P1FloorSeconds" Min="10" Max="3600" Immediate="true" /></div>
@@ -51,6 +53,11 @@
 </section>
 
 @code {
+    private static readonly (int Min, int Max) RpmBounds =
+        AdminRuntimeSettingsValidator.EnvelopeBoundsFor(SettingsKeys.MaxRequestsPerMinute);
+    private static readonly (int Min, int Max) WorkerBounds =
+        AdminRuntimeSettingsValidator.EnvelopeBoundsFor(SurfaceConfigEnvelopes.AdminWorkerCountKey);
+
     private readonly AdminRuntimeSettings _model = new();
     private string _savedSnapshot = string.Empty;
     private int _savedWorkerCount;

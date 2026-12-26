@@ -119,7 +119,7 @@ public sealed class LocalEntitlementSnapshotCache
             }
         }
 
-        var next = new SnapshotPair(entitlement, quota, _clock.GetUtcNow());
+        var next = new SnapshotPair(entitlement, quota, UtcInstant.Now(_clock));
         _current = next;
         await PersistAsync(next, cancellationToken).ConfigureAwait(false);
         _authorityBus?.Publish(new AccessSnapshotUpdated(
@@ -136,7 +136,7 @@ public sealed class LocalEntitlementSnapshotCache
             return null;
         }
 
-        return _clock.GetUtcNow() - pair.RefreshedAtUtc <= _staleGrace ? cached : null;
+        return UtcInstant.Now(_clock).Value - pair.RefreshedAtUtc.Value <= _staleGrace ? cached : null;
     }
 
     private async Task PersistAsync(SnapshotPair pair, CancellationToken cancellationToken)
@@ -180,7 +180,7 @@ public sealed class LocalEntitlementSnapshotCache
         {
             var json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             var dto = JsonSerializer.Deserialize<SnapshotFileDto>(json, JsonOptions);
-            return dto?.ToPair(_clock.GetUtcNow());
+            return dto?.ToPair(UtcInstant.Now(_clock));
         }
         catch (Exception)
         {
@@ -190,7 +190,7 @@ public sealed class LocalEntitlementSnapshotCache
         }
     }
 
-    private sealed record SnapshotPair(EntitlementSnapshot? Entitlement, QuotaSnapshot? Quota, DateTimeOffset RefreshedAtUtc);
+    private sealed record SnapshotPair(EntitlementSnapshot? Entitlement, QuotaSnapshot? Quota, UtcInstant RefreshedAtUtc);
 
     private sealed record EntitlementDto(
         [property: JsonPropertyName("subject")] string Subject,
@@ -300,7 +300,7 @@ public sealed class LocalEntitlementSnapshotCache
             pair.Entitlement is { } e ? EntitlementDto.From(e) : null,
             pair.Quota is { } q ? QuotaDto.From(q) : null);
 
-        public SnapshotPair? ToPair(DateTimeOffset refreshedAtUtc)
+        public SnapshotPair? ToPair(UtcInstant refreshedAtUtc)
         {
             // A file that fails either half is treated as wholly unusable —
             // half-trusted billing state is worse than none.

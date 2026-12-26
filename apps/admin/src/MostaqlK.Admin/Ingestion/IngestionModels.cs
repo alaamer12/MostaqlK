@@ -1,4 +1,6 @@
 using MostaqlK.Core;
+using MostaqlK.Core.ConfigBounds;
+using MostaqlK.Core.Configuration;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -133,6 +135,10 @@ public interface IIngestionJobDispatcher
 
 public static class IngestionErrors
 {
+    /// <summary>Admin surface-envelope RPM ceiling — the bound every source RPM resolves under (ADR-0021).</summary>
+    private static readonly int AdminRpmCeiling = SurfaceConfigEnvelopes.Admin.Bounds
+        .First(row => row.Key == SettingsKeys.MaxRequestsPerMinute).Bound.Max!.Value.Value;
+
     private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
 
     public static DomainError SourceUnknown(PlainString source) => new(
@@ -190,7 +196,7 @@ public static class IngestionErrors
         Code: Text("INGEST-RATE-001"),
         InternalMessage: Text("The source's reserved discovery budget leaves no detail-request budget."),
         ExternalMessage: Text("ميزانية الطلبات الحالية مخصصة للاكتشاف."),
-        FixMessage: Text("ارفع ميزانية المصدر صراحةً ضمن سقف 28 طلباً في الدقيقة لتمكين جلب التفاصيل."));
+        FixMessage: Text($"ارفع ميزانية المصدر صراحةً ضمن سقف {AdminRpmCeiling} طلباً في الدقيقة لتمكين جلب التفاصيل."));
 
     public static DomainError Cancelled() => new(
         Code: Text("INGEST-CANCEL-001"),

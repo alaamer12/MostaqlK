@@ -1,5 +1,9 @@
-﻿using MostaqlK.Admin.Components;
+using MostaqlK.Admin.Components;
 using MostaqlK.Admin.Configuration;
+using MostaqlK.Core.ConfigBounds;
+using MostaqlK.Core.Configuration;
+using MostaqlK.Core.Environment;
+using MostaqlK.Core.Platform;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
@@ -17,7 +21,10 @@ namespace MostaqlK.Admin.Ingestion;
 /// </summary>
 public sealed class SourceRateController : ISourceRequestGate
 {
-    private const int CeilingRpm = 28;
+    // ADR-0021: the ceiling is the Admin surface envelope's RPM bound — the same
+    // data EffectiveConfigResolver intersects — not a private literal.
+    private static readonly int CeilingRpm = SurfaceConfigEnvelopes.Admin.Bounds
+        .First(row => row.Key == SettingsKeys.MaxRequestsPerMinute).Bound.Max!.Value.Value;
     private readonly TokenBucketRateLimiter _discovery;
     private readonly SemaphoreSlim _requestGate = new(1, 1);
     private readonly Lock _policyGate = new();
@@ -518,6 +525,7 @@ public sealed class SourceRuntimeCollection : IDisposable
     private readonly Dictionary<SourceId, SourceRuntime> _runtimes;
     private readonly ISettingsRepository _settings;
     private readonly AdminRuntimeSettingsState _runtimeSettings;
+    private readonly EffectiveConfigResolver? _boundsResolver;
     private readonly bool _usesDefaultRateControllers;
 
     public SourceRuntimeCollection(
@@ -526,15 +534,18 @@ public sealed class SourceRuntimeCollection : IDisposable
         ISettingsRepository settings,
         Func<ISourceDescriptor, SourceRateController>? rateControllerFactory = null,
         IHttpClientPolicyFactory? httpClientPolicyFactory = null,
-        AdminRuntimeSettingsState? runtimeSettings = null)
+        AdminRuntimeSettingsState? runtimeSettings = null,
+        EffectiveConfigResolver? boundsResolver = null)
     {
         _settings = settings;
         _runtimeSettings = runtimeSettings ?? new AdminRuntimeSettingsState(settings);
+        _boundsResolver = boundsResolver;
         _usesDefaultRateControllers = rateControllerFactory is null;
-        ConfiguredWorkers = PositiveInt.From(PlainInt.From(Math.Clamp(
-            _runtimeSettings.HasSavedValue ? _runtimeSettings.Current.WorkerCount : options.HangfireWorkerCount,
-            1,
-            4)));
+        ConfiguredWorkers = PositiveInt.From(PlainInt.From(
+            ResolveBoundedInt(
+                SurfaceConfigEnvelopes.AdminWorkerCountKey,
+                _runtimeSettings.HasSavedValue ? _runtimeSettings.Current.WorkerCount : options.HangfireWorkerCount,
+                source: null)));
         _runtimes = new Dictionary<SourceId, SourceRuntime>();
         var snapshot = _runtimeSettings.Current;
 
@@ -567,7 +578,10 @@ public sealed class SourceRuntimeCollection : IDisposable
 
     public PositiveInt ConfiguredWorkers { get; }
     public PositiveInt SavedWorkerCount => _runtimeSettings.HasSavedValue
-        ? PositiveInt.From(PlainInt.From(Math.Clamp(_runtimeSettings.Current.WorkerCount, 1, 4)))
+        ? PositiveInt.From(PlainInt.From(ResolveBoundedInt(
+            SurfaceConfigEnvelopes.AdminWorkerCountKey,
+            _runtimeSettings.Current.WorkerCount,
+            source: null)))
         : ConfiguredWorkers;
     public PlainBool WorkerRestartRequired => PlainBool.From(SavedWorkerCount != ConfiguredWorkers);
     public IReadOnlyList<SourceRuntime> All { get; }
@@ -595,11 +609,36 @@ public sealed class SourceRuntimeCollection : IDisposable
     private RateLimitRpm ReadRpm(ISourceDescriptor descriptor, AdminRuntimeSettings settings)
     {
         var configured = _settings.Get(descriptor.Id, SettingsKeys.MaxRequestsPerMinute, descriptor.DefaultRequestsPerMinute.Primitive.Value);
-        // Two independent bounds: the descriptor's own ceiling (ADR-0005's "source capability"), which
-        // no operator setting may out-run, and the global steady cap.
-        var clamped = descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(Math.Clamp(configured, 1, 28))));
-        return RateLimitRpm.From(PlainInt.From(Math.Clamp(Math.Min(clamped.Primitive.Value, settings.SteadyMaxRpm), 1, 28)));
+        // ADR-0021: per-source RPM resolves through the six-layer intersection —
+        // the descriptor's own ceiling (ADR-0005's "source capability"), the Admin
+        // surface envelope, channel/environment, plan bounds, and the global steady
+        // cap — instead of the retired 1..28 literal that capped every source alike.
+        var sourceEffective = ResolveBoundedInt(
+            SettingsKeys.MaxRequestsPerMinute, configured, descriptor.Id);
+        var steadyEffective = ResolveBoundedInt(
+            SettingsKeys.MaxRequestsPerMinute, settings.SteadyMaxRpm, source: null);
+        var clamped = descriptor.ClampRequestsPerMinute(
+            RateLimitRpm.From(PlainInt.From(sourceEffective)));
+        return RateLimitRpm.From(PlainInt.From(Math.Min(clamped.Primitive.Value, steadyEffective)));
     }
+
+    /// <summary>
+    /// Resolves one numeric setting through <see cref="EffectiveConfigResolver"/>;
+    /// without a wired resolver the value passes through with only the positivity
+    /// floor (mirrors <c>SourcePipelineFactory</c>'s unresourced path).
+    /// </summary>
+    private int ResolveBoundedInt(SettingKey key, int requested, SourceId? source) =>
+        _boundsResolver is null
+            ? Math.Max(1, requested)
+            : _boundsResolver.Resolve(new ConfigResolutionRequest(
+                key,
+                PlainInt.From(requested),
+                FeatureSurface.AdminWeb,
+                ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
+                EnvironmentContext.Mode,
+                source,
+                Entitlement: null,
+                ConfigBoundDirection.LowerIsSafer)).Effective.Value;
 
     public void Dispose() => _runtimeSettings.Changed -= OnRuntimeSettingsChanged;
 }

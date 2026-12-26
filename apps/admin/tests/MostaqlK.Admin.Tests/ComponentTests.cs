@@ -393,8 +393,8 @@ public sealed class ComponentTests
         Assert.Contains(valid.Validate(), error => error.Primitive.Value.Contains("after the active cutoff", StringComparison.OrdinalIgnoreCase));
 
         valid.AutoCloseCheckDays = 21.5;
-        valid.SteadyMaxRpm = 29;
-        Assert.Contains(valid.Validate(), error => error.Primitive.Value.Contains("between 1 and 28", StringComparison.OrdinalIgnoreCase));
+        valid.SteadyMaxRpm = 121;
+        Assert.Contains(valid.Validate(), error => error.Primitive.Value.Contains("between 1 and 120", StringComparison.OrdinalIgnoreCase));
     }
 
     private static BunitContext CreateContext(

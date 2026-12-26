@@ -28,12 +28,24 @@ public static class V1ApiRoutes
     public const string QuerySubscribers = "/queries/{queryId}/subscribers";
     public const string QueryProjects = "/queries/{queryId}/projects";
     public const string FlagsEvaluate = "/flags/evaluate";
+    public const string AccessEvaluate = "/access/evaluate";
+    public const string AccessUpgradeIntents = "/access/upgrade-intents";
 
     /// <summary>Routes under the Administrator-policy <c>/api/v1/admin</c> group.</summary>
     public const string AdminFlags = "/flags";
     public const string AdminFlagByKey = "/flags/{flagKey}";
     public const string AdminFlagOverride = "/flags/{flagKey}:override";
     public const string AdminFlagClearOverride = "/flags/{flagKey}:clearOverride";
+
+    /// <summary>Access-vessel admin routes (ADR-0021 entitlement authority).</summary>
+    public const string AdminPlans = "/plans";
+    public const string AdminPlanById = "/plans/{planId}";
+    public const string AdminPlanEntitlement = "/plans/{planId}/entitlements/{featureId}";
+    public const string AdminPlanQuota = "/plans/{planId}/quotas/{metricId}";
+    public const string AdminPlanBounds = "/plans/{planId}/bounds";
+    public const string AdminPlanBoundById = "/plans/{planId}/bounds/{boundId}";
+    public const string AdminSubjectSubscription = "/subjects/{subjectId}/subscription";
+    public const string AdminUpgradeIntents = "/access/upgrade-intents";
 
     /// <summary>Builds the canonical <c>/api/v1/projects/{id}</c> path with an escaped segment.</summary>
     public static string ProjectDetail(string projectId) =>

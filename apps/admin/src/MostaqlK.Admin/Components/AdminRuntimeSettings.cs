@@ -1,4 +1,6 @@
-﻿using MostaqlK.Core.Sources;
+﻿using MostaqlK.Core.ConfigBounds;
+using MostaqlK.Core.Configuration;
+using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -57,10 +59,15 @@ public static class AdminRuntimeSettingsValidator
         ArgumentNullException.ThrowIfNull(settings);
         var errors = new List<DiagnosticMessage>();
 
-        if (settings.SteadyMaxRpm is < 1 or > 28)
-            errors.Add(Message("Steady RPM must be between 1 and 28."));
-        if (settings.WorkerCount is < 1 or > 4)
-            errors.Add(Message("Worker count must be between 1 and 4."));
+        // Feasible ranges come from the Admin surface envelope (ADR-0021) — the
+        // same data EffectiveConfigResolver enforces at consumption. Per-source
+        // and plan ceilings narrow further at resolve time; they never widen.
+        var (rpmMin, rpmMax) = EnvelopeBounds(SettingsKeys.MaxRequestsPerMinute);
+        if (settings.SteadyMaxRpm < rpmMin || settings.SteadyMaxRpm > rpmMax)
+            errors.Add(Message($"Steady RPM must be between {rpmMin} and {rpmMax}."));
+        var (workerMin, workerMax) = EnvelopeBounds(SurfaceConfigEnvelopes.AdminWorkerCountKey);
+        if (settings.WorkerCount < workerMin || settings.WorkerCount > workerMax)
+            errors.Add(Message($"Worker count must be between {workerMin} and {workerMax}."));
         if (settings.MinSpacingMs is < 1500 or > 60_000)
             errors.Add(Message("Minimum spacing must be between 1,500 and 60,000 ms."));
         if (settings.BackoffMinutes is < 1 or > 120)
@@ -79,6 +86,18 @@ public static class AdminRuntimeSettingsValidator
             errors.Add(Message("Jitter must be between 0% and 50%."));
 
         return errors;
+    }
+
+    /// <summary>Reads the (min, max) interval the Admin surface envelope declares for <paramref name="key"/>.</summary>
+    public static (int Min, int Max) EnvelopeBoundsFor(SettingKey key) => EnvelopeBounds(key);
+
+    private static (int Min, int Max) EnvelopeBounds(SettingKey key)
+    {
+        var bound = SurfaceConfigEnvelopes.Admin.Bounds
+            .FirstOrDefault(row => row.Key == key)?.Bound;
+        return (
+            bound?.Min?.Value ?? 1,
+            bound?.Max?.Value ?? int.MaxValue);
     }
 }
 

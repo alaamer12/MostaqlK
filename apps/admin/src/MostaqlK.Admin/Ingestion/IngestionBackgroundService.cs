@@ -1,4 +1,5 @@
-﻿using MostaqlK.Admin.Configuration;
+using MostaqlK.Admin.Configuration;
+using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
@@ -37,7 +38,9 @@ public sealed class IngestionBackgroundService(
             logger.LogWarning(ex, "Initial ingestion batch failed with {ErrorType}; durable work was retained.", ex.GetType().Name);
         }
 
-        var workerCount = Math.Clamp(options.HangfireWorkerCount, 1, 4);
+        var workerMax = SurfaceConfigEnvelopes.Admin.Bounds
+            .First(row => row.Key == SurfaceConfigEnvelopes.AdminWorkerCountKey).Bound.Max!.Value.Value;
+        var workerCount = Math.Clamp(options.HangfireWorkerCount, 1, workerMax);
         for (var index = 0; index < workerCount; index++)
         {
             _workers.Add(RunWorkerAsync(_stopping.Token));

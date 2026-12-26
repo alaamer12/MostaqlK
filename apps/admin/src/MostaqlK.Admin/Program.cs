@@ -26,7 +26,9 @@ using MostaqlK.Admin.Jobs;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Admin.Security;
 using MostaqlK.Admin.Services;
+using MostaqlK.Core.Access;
 using MostaqlK.Core.Authority;
+using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
@@ -151,6 +153,7 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, AdminAnalyticsSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminPlatformApiSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminFeatureFlagSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, AdminEntitlementSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, TransportStateSchemaModule>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
@@ -184,6 +187,10 @@ public sealed class Program
         builder.Services.AddSingleton<IUserProfileRepository, UserProfileRepository>();
         builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
         builder.Services.AddSingleton<SourceRegistry>();
+        // ADR-0021: single composition point for the six-layer config-bounds
+        // resolver — ingestion RPM/worker clamps resolve through it, never literals.
+        builder.Services.AddSingleton(sp => ConfigBoundsComposition.Create(
+            sp.GetRequiredService<SourceRegistry>()));
         builder.Services.AddSingleton<ICookieJarProvider, CookieJarProvider>();
         builder.Services.AddSingleton<ICookieStoreProvider, CookieStoreProvider>();
         builder.Services.AddSingleton<SourceReadiness>();
@@ -371,6 +378,12 @@ public sealed class Program
         builder.Services.AddSingleton<IPlatformApiModule, SavedQueriesApiModule>();
         builder.Services.AddSingleton<SqliteFeatureFlagRepository>();
         builder.Services.AddSingleton<IPlatformApiModule, FlagsApiModule>();
+        // ADR-0021 access vessel: commercial authority + snapshot/policy sources.
+        builder.Services.AddSingleton<SqliteEntitlementRepository>();
+        builder.Services.AddSingleton<IEntitlementSnapshotSource>(sp => sp.GetRequiredService<SqliteEntitlementRepository>());
+        builder.Services.AddSingleton<IQuotaSnapshotSource>(sp => sp.GetRequiredService<SqliteEntitlementRepository>());
+        builder.Services.AddSingleton<IEntitlementPolicy>(sp => sp.GetRequiredService<SqliteEntitlementRepository>());
+        builder.Services.AddSingleton<IPlatformApiModule, AccessApiModule>();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.UnmappedMemberHandling =
                 System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);
@@ -548,6 +561,10 @@ public sealed class Program
         foreach (var flagsModule in app.Services.GetServices<IPlatformApiModule>().OfType<FlagsApiModule>())
         {
             flagsModule.MapAdminEndpoints(adminFlagsGroup);
+        }
+        foreach (var accessModule in app.Services.GetServices<IPlatformApiModule>().OfType<AccessApiModule>())
+        {
+            accessModule.MapAdminEndpoints(adminFlagsGroup);
         }
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-ready", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
