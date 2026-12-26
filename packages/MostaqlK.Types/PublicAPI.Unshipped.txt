@@ -1641,12 +1641,12 @@ static MostaqlK.Types.Brands.ReleaseChannelExtensions.TryParse(MostaqlK.Types.Pr
 MostaqlK.Types.Brands.CanonicalProjectUrlPattern
 MostaqlK.Types.Brands.CanonicalProjectUrlPattern.AsPlain() -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.CanonicalProjectUrlPattern.CanonicalProjectUrlPattern() -> void
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Default.get -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.DefaultSource.get -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Default.get -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.DefaultSource.get -> MostaqlK.Types.Primitives.PlainString
 MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Equals(MostaqlK.Types.Brands.CanonicalProjectUrlPattern other) -> bool
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
 MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
-MostaqlK.Types.Brands.CanonicalProjectUrlPattern.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> bool
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> bool
 MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter
 MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter.CanonicalProjectUrlPatternJsonConverter() -> void
 static MostaqlK.Types.Brands.CanonicalProjectUrl.From(MostaqlK.Types.Primitives.PlainString input, MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> MostaqlK.Types.Brands.CanonicalProjectUrl

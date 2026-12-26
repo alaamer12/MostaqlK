@@ -25,18 +25,6 @@ public static class UpworkListingParser
     private static readonly Regex ProjectIdRegex =
         new(S.ProjectIdUrlPattern.Value, RegexOptions.Compiled, TimeSpan.FromSeconds(1));
 
-    private static readonly Regex BudgetRegex = new(
-        @"\$\s*([\d,]+(?:\.\d{1,2})?)\s*(?:-|–|—|to)\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:/hr|/hour|per hour)?|\$\s*([\d,]+(?:\.\d{1,2})?)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-
-    private static readonly Regex ProposalsRegex = new(
-        @"(\d+)\s*(?:to\s*(\d+)\s*)?proposals?|less than\s*(\d+)\s*proposals?|proposals?\s*[:\-–]?\s*(\d+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-
-    private static readonly Regex PostedRegex = new(
-        @"(\d+)\s*(minute|hour|day|week|month)s?\s+ago",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-
     public static IReadOnlyList<ProjectSummary> Parse(PlainString html, TimeProvider? clock = null)
     {
         if (html.IsNullOrWhiteSpace)
@@ -76,7 +64,7 @@ public static class UpworkListingParser
 
     private static ProjectSummary BuildSummary(long id, string title, string href, string tileText, TimeProvider? clock)
     {
-        var (budget, budgetText) = ReadBudget(tileText);
+        var budget = ReadBudget(tileText);
         var (proposalCount, proposalText) = ReadProposals(tileText);
         var (publishNum, publishText) = ReadPosted(tileText);
 
@@ -105,31 +93,32 @@ public static class UpworkListingParser
             return own;
         }
 
-        var attr = link.GetAttributeValue("data-test", string.Empty);
-        if (!string.IsNullOrWhiteSpace(attr))
-        {
-            return HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(attr))).Value;
-        }
-
+        // data-test holds a hook name, never display text — only real text nodes qualify.
         var heading = link.SelectSingleNode(".//h1|.//h2|.//h3|.//h4") ?? link.ParentNode?.SelectSingleNode(".//h1|.//h2|.//h3|.//h4");
         return heading is null
             ? string.Empty
             : HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(heading.InnerText))).Value;
     }
 
-    /// <summary>Climb to the tile container (article/div with data-test or a bounded ancestor) and read its text.</summary>
+    /// <summary>
+    /// Climbs toward the tile container (element carrying a job-tile class or data-test hook).
+    /// If no marker is found the climb stops at the link's parent — never the page root, whose
+    /// text would bleed neighbouring tiles' budgets/proposal counts into this row.
+    /// </summary>
     private static string TileText(HtmlNode link)
     {
-        var node = link;
-        for (var i = 0; i < 6 && node.ParentNode is not null; i++)
+        var node = link.ParentNode ?? link;
+        var current = link;
+        for (var i = 0; i < 6 && current.ParentNode is not null; i++)
         {
-            node = node.ParentNode;
-            var cls = node.GetAttributeValue("class", string.Empty);
-            var test = node.GetAttributeValue("data-test", string.Empty);
+            current = current.ParentNode;
+            var cls = current.GetAttributeValue("class", string.Empty);
+            var test = current.GetAttributeValue("data-test", string.Empty);
             if (cls.Contains("job-tile", StringComparison.OrdinalIgnoreCase)
                 || test.Contains("JobTile", StringComparison.OrdinalIgnoreCase)
                 || test.Contains("job-tile", StringComparison.OrdinalIgnoreCase))
             {
+                node = current;
                 break;
             }
         }
@@ -137,21 +126,15 @@ public static class UpworkListingParser
         return HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(node.InnerText))).Value;
     }
 
-    private static (string Budget, string Text) ReadBudget(string tileText)
+    private static string ReadBudget(string tileText)
     {
-        var match = BudgetRegex.Match(tileText);
-        if (!match.Success)
-        {
-            return (string.Empty, string.Empty);
-        }
-
-        var text = match.Value.Trim();
-        return (text, text);
+        var match = UpworkTextPatterns.Budget.Match(tileText);
+        return match.Success ? match.Value.Trim() : string.Empty;
     }
 
     private static (int Count, string Text) ReadProposals(string tileText)
     {
-        var match = ProposalsRegex.Match(tileText);
+        var match = UpworkTextPatterns.Proposals.Match(tileText);
         if (!match.Success)
         {
             return (0, string.Empty);
@@ -159,14 +142,18 @@ public static class UpworkListingParser
 
         var text = match.Value.Trim();
         // "5 to 10 proposals" → lower bound 5; "less than 5" → 5 (upper bound, stored verbatim).
-        var digits = match.Groups.Cast<Group>().Skip(1).FirstOrDefault(g => g.Success)?.Value;
-        return (int.TryParse(digits, out var n) ? n : 0, text);
+        var digits = new[] { "a", "b", "c", "d" }
+            .Select(name => match.Groups[name])
+            .FirstOrDefault(g => g.Success)?.Value;
+        return (int.TryParse(digits, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0, text);
     }
 
     private static (NonNegativeInt Number, string Text) ReadPosted(string tileText)
     {
-        var match = PostedRegex.Match(tileText);
-        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var n))
+        var match = UpworkTextPatterns.Posted.Match(tileText);
+        if (!match.Success || !int.TryParse(match.Groups["n"].Value, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var n))
         {
             return (NonNegativeInt.Zero, string.Empty);
         }

@@ -32,7 +32,8 @@ public static class UpworkSelectors
         ProjectDetailsClassSubstring: P("upwork-project-details-unused"),
         DescriptionClassSubstring: P("job-description"),
         SkillsListClassSubstring: P("upwork-skills-list-unused"),
-        SkillHrefSubstrings: [N("/skills/"), N("/freelance-jobs/")],
+        // Skill tags link to /skills/ only — /freelance-jobs/ links are job postings, not skills.
+        SkillHrefSubstrings: [N("/skills/")],
         // Upwork freelancer profile URLs are /freelancers/{name}.
         ProfileUrlPathSegment: P("/freelancers/"),
         ProfileUrlSegmentToken: P("freelancers"),

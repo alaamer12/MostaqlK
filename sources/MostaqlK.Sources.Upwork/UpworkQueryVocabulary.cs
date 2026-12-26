@@ -62,17 +62,17 @@ public static class UpworkQueryVocabulary
         var parts = new List<string>();
         if (experienceLevel is { Count: > 0 })
         {
-            parts.AddRange(experienceLevel.Select(v => $"{ExperienceLevelParam}={v.AsPlain().Value}"));
+            parts.AddRange(experienceLevel.Select(v => $"{ExperienceLevelParam}={Uri.EscapeDataString(v.AsPlain().Value)}"));
         }
 
         if (jobType is { Count: > 0 })
         {
-            parts.AddRange(jobType.Select(v => $"{JobTypeParam}={v.AsPlain().Value}"));
+            parts.AddRange(jobType.Select(v => $"{JobTypeParam}={Uri.EscapeDataString(v.AsPlain().Value)}"));
         }
 
         if (duration is { Count: > 0 })
         {
-            parts.AddRange(duration.Select(v => $"{DurationParam}={v.AsPlain().Value}"));
+            parts.AddRange(duration.Select(v => $"{DurationParam}={Uri.EscapeDataString(v.AsPlain().Value)}"));
         }
 
         if (hourlyRate is { } band)
@@ -143,8 +143,8 @@ public static class UpworkQueryVocabulary
         var extras = selections
             .Where(kv => !known.Contains(kv.Key))
             .Select(kv => kv.Value.Count > 0
-                ? $"{kv.Key}={string.Join(",", kv.Value.Select(v => v.AsPlain().Value))}"
-                : kv.Key.ToString())
+                ? $"{Uri.EscapeDataString(kv.Key.ToString())}={Uri.EscapeDataString(string.Join(",", kv.Value.Select(v => v.AsPlain().Value)))}"
+                : Uri.EscapeDataString(kv.Key.ToString()))
             .ToList();
 
         var baseQuery = BuildQuery(experienceLevel, jobType, duration, hourlyRate, page);
@@ -184,10 +184,21 @@ public static class UpworkQueryVocabulary
 
             var valueText = separator < 0 ? string.Empty : segment[(separator + 1)..];
 
-            IReadOnlyList<FilterFacetValue> values = valueText.Length == 0
-                ? []
-                : [.. SplitValues(Uri.UnescapeDataString(valueText))
-                    .Select(v => FilterFacetValue.TryFrom(PlainString.From(v), out var fv) ? fv : default)];
+            IReadOnlyList<FilterFacetValue> values = [];
+            if (valueText.Length > 0)
+            {
+                var parsed = new List<FilterFacetValue>();
+                foreach (var piece in SplitValues(Uri.UnescapeDataString(valueText)))
+                {
+                    // A value the brand refuses is dropped, never stored as default(FilterFacetValue).
+                    if (FilterFacetValue.TryFrom(PlainString.From(piece), out var fv))
+                    {
+                        parsed.Add(fv);
+                    }
+                }
+
+                values = parsed;
+            }
 
             result[key] = result.TryGetValue(key, out var existing)
                 ? [.. existing, .. values]

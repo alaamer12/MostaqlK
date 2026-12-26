@@ -21,22 +21,6 @@ public static class UpworkDetailParser
     private static ParseProfile Profile => UpworkParseProfile.Profile;
     private static SelectorMap S => UpworkSelectors.Selectors;
 
-    private static readonly Regex BudgetRegex = new(
-        @"\$\s*([\d,]+(?:\.\d{1,2})?)\s*(?:-|–|—|to)\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:/hr|/hour|per hour)?|\$\s*([\d,]+(?:\.\d{1,2})?)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-
-    private static readonly Regex ProposalsRegex = new(
-        @"(\d+)\s*(?:to\s*(\d+)\s*)?proposals?|less than\s*(\d+)\s*proposals?|proposals?\s*[:\-–]?\s*(\d+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-
-    private static readonly Regex PostedRegex = new(
-        @"(\d+)\s*(minute|hour|day|week|month)s?\s+ago",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
-
-    private static readonly Regex JsonLdRegex = new(
-        @"<script[^>]*type\s*=\s*[""']application/ld\+json[""'][^>]*>(.*?)</script>",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline, TimeSpan.FromSeconds(1));
-
     public static ProjectDetails Parse(SiteProjectId projectId, PlainString html, TimeProvider? clock = null)
     {
         if (html.IsNullOrWhiteSpace)
@@ -58,12 +42,12 @@ public static class UpworkDetailParser
         }
 
         var description = ExtractDescription(root);
-        var (budget, budgetText) = ReadBudget(root);
+        var budgetText = ReadBudget(root);
         var projectType = ReadProjectType(root);
         var (proposalCount, proposalText) = ReadProposals(root);
         var (publishNumber, publishText) = ReadPosted(root);
         var skills = ExtractSkills(root);
-        var clientMeta = ReadClientCard(root, out var ownerName, out var ownerCountry, out var hireRate, out var totalSpent, out var memberSince);
+        var clientCard = ReadClientCard(root);
         var canonicalUrl = ExtractCanonicalUrl(root);
 
         Record(fields, FieldKey.Title, title, ExtractionPath.Structural);
@@ -73,19 +57,20 @@ public static class UpworkDetailParser
         Record(fields, FieldKey.ProposalCount, proposalText, ExtractionPath.Structural);
         Record(fields, FieldKey.PublishedDate, publishText, ExtractionPath.Structural);
         Record(fields, FieldKey.Skills, string.Join(", ", skills.Select(s => s.Name.Primitive.Value)), ExtractionPath.Structural);
-        Record(fields, FieldKey.OwnerName, ownerName, ExtractionPath.Structural);
-        Record(fields, FieldKey.HireRate, hireRate, ExtractionPath.Structural);
+        Record(fields, FieldKey.OwnerName, clientCard.Name, ExtractionPath.Structural);
+        Record(fields, FieldKey.HireRate, clientCard.HireRate, ExtractionPath.Structural);
 
         var owner = new Owner
         {
             Source = UpworkSource.Instance.Id,
-            Name = PlainString.From(ownerName),
+            Name = PlainString.From(clientCard.Name),
             // Upwork exposes no numeric owner id on public pages; a stable name hash keys the row.
-            OwnerId = OwnerId.From(PlainLong.From(StableHash(ownerName))),
+            OwnerId = OwnerId.From(PlainLong.From(StableHash(clientCard.Name))),
+            HiringRatePercent = ParsePercent(clientCard.HireRate),
         };
-        if (!string.IsNullOrWhiteSpace(memberSince))
+        if (!string.IsNullOrWhiteSpace(clientCard.MemberSince))
         {
-            owner.RegisteredAt = NonEmptyString.From(PlainString.From(memberSince));
+            owner.RegisteredAt = NonEmptyString.From(PlainString.From(clientCard.MemberSince));
         }
 
         var now = UtcTimestamp.Now(clock);
@@ -97,10 +82,10 @@ public static class UpworkDetailParser
                 ? ProjectUrl.From(PlainString.From(canonicalUrl))
                 : default,
             Description = PlainString.From(description),
-            Budget = ScrapedText.Budget(PlainString.From(budget)),
+            Budget = ScrapedText.Budget(PlainString.From(budgetText)),
             ProjectType = ScrapedText.ProjectType(PlainString.From(projectType)),
             ProjectStatus = ScrapedText.ProjectStatus(null),
-            ClientMeta = ScrapedText.ClientMeta(PlainString.From(clientMeta)),
+            ClientMeta = ScrapedText.ClientMeta(PlainString.From(clientCard.Meta)),
             PublishTimeNumber = publishNumber,
             PublishTimeText = PlainString.From(publishText),
             ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, proposalCount))),
@@ -157,23 +142,27 @@ public static class UpworkDetailParser
         return HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(node.InnerText))).Value;
     }
 
-    /// <summary>Reads the budget/hourly figure from the job-details meta area or JSON-LD.</summary>
-    private static (string Budget, string Text) ReadBudget(HtmlNode root)
+    /// <summary>Reads the budget/hourly figure from the job-details meta area, falling back to the page.</summary>
+    private static string ReadBudget(HtmlNode root)
     {
-        var scope = root.SelectSingleNode("//*[@data-test='job-details']")
-                 ?? root.SelectSingleNode("//div[contains(@class, 'job-details')]")
-                 ?? root;
-        var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(scope.InnerText))).Value;
-        var match = BudgetRegex.Match(text);
-        return match.Success ? (match.Value.Trim(), match.Value.Trim()) : (string.Empty, string.Empty);
+        var scope = JobDetailsScope(root);
+        var text = ScopeText(scope);
+        var match = UpworkTextPatterns.Budget.Match(text);
+        return match.Success ? match.Value.Trim() : string.Empty;
     }
+
+    /// <summary>The job-details meta block; falls back to the page root when the hook is absent.</summary>
+    private static HtmlNode JobDetailsScope(HtmlNode root) =>
+        root.SelectSingleNode("//*[@data-test='job-details']")
+        ?? root.SelectSingleNode("//div[contains(@class, 'job-details')]")
+        ?? root;
+
+    private static string ScopeText(HtmlNode scope) =>
+        HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(scope.InnerText))).Value;
 
     private static string ReadProjectType(HtmlNode root)
     {
-        var scope = root.SelectSingleNode("//*[@data-test='job-details']")
-                 ?? root.SelectSingleNode("//div[contains(@class, 'job-details')]")
-                 ?? root;
-        var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(scope.InnerText))).Value;
+        var text = ScopeText(JobDetailsScope(root));
         if (text.Contains("Hourly", StringComparison.OrdinalIgnoreCase))
         {
             return "Hourly";
@@ -190,28 +179,26 @@ public static class UpworkDetailParser
 
     private static (int Count, string Text) ReadProposals(HtmlNode root)
     {
-        var scope = root.SelectSingleNode("//*[@data-test='job-details']")
-                 ?? root.SelectSingleNode("//div[contains(@class, 'job-details')]")
-                 ?? root;
-        var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(scope.InnerText))).Value;
-        var match = ProposalsRegex.Match(text);
+        var text = ScopeText(JobDetailsScope(root));
+        var match = UpworkTextPatterns.Proposals.Match(text);
         if (!match.Success)
         {
             return (0, string.Empty);
         }
 
-        var digits = match.Groups.Cast<Group>().Skip(1).FirstOrDefault(g => g.Success)?.Value;
-        return (int.TryParse(digits, out var n) ? n : 0, match.Value.Trim());
+        var digits = new[] { "a", "b", "c", "d" }
+            .Select(name => match.Groups[name])
+            .FirstOrDefault(g => g.Success)?.Value;
+        return (int.TryParse(digits, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0, match.Value.Trim());
     }
 
     private static (NonNegativeInt Number, string Text) ReadPosted(HtmlNode root)
     {
-        var scope = root.SelectSingleNode("//*[@data-test='job-details']")
-                 ?? root.SelectSingleNode("//div[contains(@class, 'job-details')]")
-                 ?? root;
-        var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(scope.InnerText))).Value;
-        var match = PostedRegex.Match(text);
-        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var n))
+        var text = ScopeText(JobDetailsScope(root));
+        var match = UpworkTextPatterns.Posted.Match(text);
+        if (!match.Success || !int.TryParse(match.Groups["n"].Value, System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture, out var n))
         {
             return (NonNegativeInt.Zero, string.Empty);
         }
@@ -223,7 +210,9 @@ public static class UpworkDetailParser
     {
         var skills = new List<ProjectSkill>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var link in root.SelectNodes("//a[contains(@href, '/skills/') or contains(@href, '/freelance-jobs/')]") ?? Enumerable.Empty<HtmlNode>())
+        // Only /skills/ links are skill tags — /freelance-jobs/ links are job postings and
+        // would import sibling job titles as skills.
+        foreach (var link in root.SelectNodes("//a[contains(@href, '/skills/')]") ?? Enumerable.Empty<HtmlNode>())
         {
             var name = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(link.InnerText))).Value;
             if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || !seen.Add(name))
@@ -242,38 +231,39 @@ public static class UpworkDetailParser
         return skills;
     }
 
+    /// <summary>The client-card facts the detail model consumes; everything else stays in <see cref="Meta"/>.</summary>
+    private sealed record ClientCardFacts(string Meta, string Name, string HireRate, string MemberSince);
+
     /// <summary>
     /// Reads the client card: the section labelled "Client" carries the name, country, payment
-    /// verification, member-since, total-spent, and hire-rate facts. Returns the card's display
-    /// meta line plus the individual fields via out params.
+    /// verification, member-since, total-spent, and hire-rate facts. Only the fields the model
+    /// stores are extracted — the rest remain readable inside <see cref="ClientCardFacts.Meta"/>.
     /// </summary>
-    private static string ReadClientCard(HtmlNode root, out string ownerName, out string ownerCountry, out string hireRate, out string totalSpent, out string memberSince)
+    private static ClientCardFacts ReadClientCard(HtmlNode root)
     {
-        ownerName = ownerCountry = hireRate = totalSpent = memberSince = string.Empty;
-
+        var empty = new ClientCardFacts(string.Empty, string.Empty, string.Empty, string.Empty);
         var card = root.SelectSingleNode("//*[@data-test='client-info']")
                 ?? root.SelectSingleNode("//div[contains(@class, 'client-info')]")
                 ?? root.SelectSingleNode("//section[contains(@class, 'client-info')]")
                 ?? root.SelectSingleNode("//div[contains(@class, 'freelancer-profile')]");
         if (card is null)
         {
-            return string.Empty;
+            return empty;
         }
 
         var text = HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(card.InnerText))).Value;
 
         // Client name: first heading or strong text inside the card.
         var nameNode = card.SelectSingleNode(".//h1|.//h2|.//h3|.//h4|.//strong|.//a[contains(@class, 'client')]");
-        ownerName = nameNode is null
+        var name = nameNode is null
             ? string.Empty
             : HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(nameNode.InnerText))).Value;
 
-        ownerCountry = ReadLabeledValue(card, "Country");
-        hireRate = ReadLabeledValue(card, "Hire rate");
-        totalSpent = ReadLabeledValue(card, "Total spent");
-        memberSince = ReadLabeledValue(card, "Member since");
-
-        return text;
+        return new ClientCardFacts(
+            text,
+            name,
+            ReadLabeledValue(card, "Hire rate"),
+            ReadLabeledValue(card, "Member since"));
     }
 
     /// <summary>Reads the value cell next to a label inside the client card.</summary>
@@ -303,6 +293,29 @@ public static class UpworkDetailParser
         var link = root.SelectSingleNode("//link[@rel='canonical']");
         var href = link?.GetAttributeValue("href", string.Empty);
         return string.IsNullOrEmpty(href) ? null : HtmlEntity.DeEntitize(href);
+    }
+
+    /// <summary>Reads "NN%" hire-rate text into a <see cref="PercentageDecimal"/>; unparseable → null.</summary>
+    private static PercentageDecimal? ParsePercent(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var match = UpworkTextPatterns.Percent.Match(text);
+        if (!match.Success
+            || !decimal.TryParse(
+                match.Groups["n"].Value.Replace(',', '.'),
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var value)
+            || value is < 0 or > 100)
+        {
+            return null;
+        }
+
+        return PercentageDecimal.From(PlainDecimal.From(value));
     }
 
     private static long StableHash(string value)
