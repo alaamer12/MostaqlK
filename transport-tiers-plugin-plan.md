@@ -1,7 +1,7 @@
 # MostaqlK 4-Tier Transport Plugin Architecture (`Requests` / `Cffi` / `Custom` / `Auto`) — Master `ladder` + `/typing` + `/api-design-patterns` Implementation Plan
 
 > **Status:** Ready for execution (Agent #2 handoff specification — **plan only, zero source edits made yet**)
-> **Base Branch:** `canary-all-mobile` (`162fdb6`, `.NET 11` `net11.0`, 124 commits ahead of `canary-all`) → create feature branch `feat/transport-tiers-plugin`
+> **Base Branch:** `canary-all` (`6492ec9`, `.NET 11` `net11.0`) → create worktree branch `refactor/ladder` (earlier `canary-all-mobile` note is obsolete — that channel is retired)
 > **Companion Parallel Branch:** `feat/ff-scale-fc-matrix` (Agent #1 — `ff-fc-platform-matrix-plan.md`)
 > **Standards Enforced:** **`ladder`** (Fixed Tiers `13`, Attempt & Escalation `11`, Guard Clauses `04`, State/Dispatch Matrix `08`, Pure `decide`/Thin `interpret` `22`, Shadows/Totality/Golden Matrix/Mutation `15`, `ladder_audit.py`), **`/typing`** (3-tier `Primitives` / `Brands` / `Shapes`, zero raw CLR leaks), **`/api-design-patterns`** (OWASP API7/API10 upstream hardening, 3-tier HTTP retry matrix, Admin `TransportsApiModule`), **`/architecture`** (`plugin/`, `seams/`, `error/`, `db/`, `testing/`, `gates/`), **`/clean-architecture`**, **`/bugfree`**.
 
@@ -9,11 +9,11 @@
 
 ## 0. Parallel-Agent Ownership & Non-Negotiable Constraints
 
-Two agents run in parallel off **`canary-all-mobile` (`162fdb6`)**. Respect the disjoint ownership boundary:
+Two agents run in parallel off **`canary-all` (`6492ec9`)**. Respect the disjoint ownership boundary:
 
 | Agent & Branch | Exclusive File Ownership | Shared Additive Touchpoints (Minimal Only!) |
 |---|---|---|
-| **Agent #2 (`feat/transport-tiers-plugin`) — THIS PLAN** | `packages/MostaqlK.Types/Brands/TransportBrands.cs`<br>`packages/MostaqlK.Types/Shapes/TransportShapes.cs`<br>`packages/MostaqlK.Foundation/Infrastructure/Http/TransportErrors.cs`<br>`capabilities/MostaqlK.Capabilities/Core/Transport/**`<br>`capabilities/MostaqlK.Capabilities/Core/Business/HttpFailurePolicy.cs`<br>`runtime/MostaqlK.Runtime/Infrastructure/Http/**`<br>`runtime/MostaqlK.Runtime/Infrastructure/Database/Schema/TransportStateSchemaModule.cs`<br>`sources/MostaqlK.Sources.{Mostaql,Nafezly}/*Fetcher.cs`<br>`apps/admin/src/MostaqlK.Admin/Api/Platform/TransportsApiModule.cs`<br>`apps/admin/Dockerfile` (`net11.0` fix)<br>`apps/{admin,desktop,mobile}/Platforms/**` (`ICffiHttpEngine` adapters)<br>`apps/admin/tools/ParserTests/{TransportPluginGate,TransportVendorImportWallGate}.cs`<br>`docs/decisions/transport-tiers-plugin-architecture.md`, `docs/architecture/plugin-architecture.md`, `docs/architecture/transport-ladder-rules.json` | `ISourceDescriptor.cs` (add `TransportRequirement Transport { get; }`)<br>`MostaqlSource.cs` / `NafezlySource.cs` (declare `Transport` property only)<br>`PublicAPI.Unshipped.txt` (append-only)<br>`docs/architecture/{seams,error,db,gates}-architecture.md`, `docs/TYPES_CATALOG.md` |
+| **Agent #2 (`refactor/ladder`) — THIS PLAN** | `packages/MostaqlK.Types/Brands/TransportBrands.cs`<br>`packages/MostaqlK.Types/Shapes/TransportShapes.cs`<br>`packages/MostaqlK.Foundation/Infrastructure/Http/TransportErrors.cs`<br>`capabilities/MostaqlK.Capabilities/Core/Transport/**`<br>`capabilities/MostaqlK.Capabilities/Core/Business/HttpFailurePolicy.cs`<br>`runtime/MostaqlK.Runtime/Infrastructure/Http/**`<br>`runtime/MostaqlK.Runtime/Infrastructure/Database/Schema/TransportStateSchemaModule.cs`<br>`sources/MostaqlK.Sources.{Mostaql,Nafezly}/*Fetcher.cs`<br>`apps/admin/src/MostaqlK.Admin/Api/Platform/TransportsApiModule.cs`<br>`apps/admin/Dockerfile` (`net11.0` fix)<br>`apps/{admin,desktop,mobile}/Platforms/**` (`ICffiHttpEngine` adapters)<br>`apps/admin/tools/ParserTests/{TransportPluginGate,TransportVendorImportWallGate}.cs`<br>`docs/decisions/transport-tiers-plugin-architecture.md`, `docs/architecture/plugin-architecture.md`, `docs/architecture/transport-ladder-rules.json` | `ISourceDescriptor.cs` (add `TransportRequirement Transport { get; }`)<br>`MostaqlSource.cs` / `NafezlySource.cs` (declare `Transport` property only)<br>`PublicAPI.Unshipped.txt` (append-only)<br>`docs/architecture/{seams,error,db,gates}-architecture.md`, `docs/TYPES_CATALOG.md` |
 | **Agent #1 (`feat/ff-scale-fc-matrix`) — `ff-fc-platform-matrix-plan.md`** | `Core/FeatureFlags/**`, `Core/Capabilities/**`, `Core/Terminology/**`, `Core/Layers/**`, `AdminFeatureFlagSchemaModule.cs`, `FlagsApiModule.cs`, `apps/telegram/**`, `docs/feature-flags/**` | `PublicAPI.Unshipped.txt` (append-only), `MostaqlSource.cs`/`NafezlySource.cs` (`Attachments` manifest fix only) |
 
 **Hard Repo Gate Constraints (Do Not Violate):**
@@ -190,4 +190,4 @@ CREATE TABLE IF NOT EXISTS source_transport_state (
 - [ ] **Phase 4:** Host `ICffiHttpEngine` adapters, migrate `MostaqlFetcher` (cached token attempt 1!) & `NafezlyFetcher` (`RetryAfter.Date` + CF signal), smart `EnrichmentWorker` retries, `TransportsApiModule`.
 - [ ] **Phase 5:** Synthetic `Custom` plugin proof + `UpworkSource` hook-in.
 - [ ] **Phase 6:** `ladder_audit.py` exit `0`, Golden Matrix + reachability + cross-tier conflict + shuffle + mutation checks, Ring 2–4 tests, `TransportPluginGate`, `TransportVendorImportWallGate`.
-- [ ] **Phase 7:** Full `quality-gate.ps1 -Quick` + clean merge with `feat/ff-scale-fc-matrix` on `canary-all-mobile`.
+- [ ] **Phase 7:** Full `quality-gate.ps1 -Quick` + clean merge with `feat/ff-scale-fc-matrix` on `canary-all`.
