@@ -111,6 +111,15 @@ public sealed class ProjectDetails
     /// pipeline.py's <c>mismatches</c> list), kept for drift detection.
     /// </summary>
     public List<FieldMismatch> Mismatches { get; set; } = [];
+
+    /// <summary>
+    /// Lossless source-declared attribute facts scraped from this project's pages
+    /// (ADR-0022, core v15). Persisted to <c>project_attributes</c> alongside the
+    /// canonical columns; empty when the source exposes nothing beyond the
+    /// canonical fields. Never a partial list presented as complete — parsers
+    /// only append facts they actually observed.
+    /// </summary>
+    public List<ScrapedAttributeValue> Attributes { get; set; } = [];
 }
 
 /// <summary>Resolved value plus provenance for a single meta-row field. See <see cref="ProjectDetails.FieldProvenance"/>.</summary>

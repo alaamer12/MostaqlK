@@ -266,6 +266,7 @@ public static class NafezlyDetailParser
             EnrichedAt = status == EnrichmentStatus.Enriched ? now : null,
             FieldProvenance = fields,
             Mismatches = mismatches,
+            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields),
         };
     }
 

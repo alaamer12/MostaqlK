@@ -379,6 +379,14 @@ public sealed class ProjectRepository : IProjectRepository
                 details.Attachments,
                 cancellationToken).ConfigureAwait(false);
 
+            await ReplaceAttributesCoreAsync(
+                connection,
+                transaction,
+                internalId,
+                internalOwnerId,
+                details,
+                cancellationToken).ConfigureAwait(false);
+
             if (ownedTransaction is not null)
             {
                 await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -517,6 +525,142 @@ public sealed class ProjectRepository : IProjectRepository
             insertFtsCommand.Parameters.AddWithValue("@skills", skillsText);
             await insertFtsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Replaces the project's and owner's v15 attribute rows (ADR-0022) inside the
+    /// caller's transaction. Definitions self-heal via <c>INSERT OR IGNORE</c>;
+    /// value rows are delete-then-insert so a degraded re-parse that observes
+    /// fewer facts never leaves stale attributes behind. Owner attributes are
+    /// only written when the owners row already exists (EnrichmentWorker upserts
+    /// the owner first; direct repository callers may not have).
+    /// </summary>
+    private static async Task ReplaceAttributesCoreAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        long internalProjectId,
+        long? internalOwnerId,
+        ProjectDetails details,
+        CancellationToken cancellationToken)
+    {
+        string capturedAt = CanonicalTimestamp.NowUtcIso();
+        string sourceId = details.Source.ToString();
+
+        using (var deleteCommand = connection.CreateCommand())
+        {
+            deleteCommand.Transaction = transaction;
+            deleteCommand.CommandText = "DELETE FROM project_attributes WHERE project_id = @project_id;";
+            deleteCommand.Parameters.AddWithValue("@project_id", internalProjectId);
+            await deleteCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (ScrapedAttributeValue attribute in details.Attributes)
+        {
+            await UpsertAttributeDefinitionAsync(connection, transaction, sourceId, attribute, cancellationToken).ConfigureAwait(false);
+            await InsertProjectAttributeAsync(connection, transaction, internalProjectId, attribute, capturedAt, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (internalOwnerId is null || details.Owner.Attributes.Count == 0)
+        {
+            return;
+        }
+
+        using (var existsCommand = connection.CreateCommand())
+        {
+            existsCommand.Transaction = transaction;
+            existsCommand.CommandText = "SELECT 1 FROM owners WHERE source_id = @source_id AND owner_id = @owner_id LIMIT 1;";
+            existsCommand.Parameters.AddWithValue("@source_id", details.Owner.Source.ToString());
+            existsCommand.Parameters.AddWithValue("@owner_id", internalOwnerId.Value);
+            if (await existsCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+            {
+                return;
+            }
+        }
+
+        using (var deleteOwnerCommand = connection.CreateCommand())
+        {
+            deleteOwnerCommand.Transaction = transaction;
+            deleteOwnerCommand.CommandText = "DELETE FROM owner_attributes WHERE source_id = @source_id AND owner_id = @owner_id;";
+            deleteOwnerCommand.Parameters.AddWithValue("@source_id", details.Owner.Source.ToString());
+            deleteOwnerCommand.Parameters.AddWithValue("@owner_id", internalOwnerId.Value);
+            await deleteOwnerCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (ScrapedAttributeValue attribute in details.Owner.Attributes)
+        {
+            await UpsertAttributeDefinitionAsync(connection, transaction, details.Owner.Source.ToString(), attribute, cancellationToken).ConfigureAwait(false);
+            using var insertCommand = connection.CreateCommand();
+            insertCommand.Transaction = transaction;
+            insertCommand.CommandText = """
+                INSERT INTO owner_attributes
+                    (source_id, owner_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit, captured_at_utc)
+                VALUES
+                    (@source_id, @owner_id, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit, @captured_at_utc);
+                """;
+            insertCommand.Parameters.AddWithValue("@source_id", details.Owner.Source.ToString());
+            insertCommand.Parameters.AddWithValue("@owner_id", internalOwnerId.Value);
+            AddAttributeParameters(insertCommand, attribute, capturedAt);
+            await insertCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task UpsertAttributeDefinitionAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        string sourceId,
+        ScrapedAttributeValue attribute,
+        CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT OR IGNORE INTO source_attribute_definitions
+                (source_id, attribute_key, section, label, value_kind, unit)
+            VALUES
+                (@source_id, @attribute_key, @section, NULL, @value_kind, @unit);
+            """;
+        command.Parameters.AddWithValue("@source_id", sourceId);
+        command.Parameters.AddWithValue("@attribute_key", attribute.Key.ToString());
+        command.Parameters.AddWithValue("@section", attribute.Section.ToWire().Value);
+        command.Parameters.AddWithValue("@value_kind", attribute.ValueKind.ToWire().Value);
+        command.Parameters.AddWithValue("@unit", attribute.Unit is null ? DBNull.Value : attribute.Unit.Value.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task InsertProjectAttributeAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        long internalProjectId,
+        ScrapedAttributeValue attribute,
+        string capturedAt,
+        CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO project_attributes
+                (project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit, captured_at_utc)
+            VALUES
+                (@project_id, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit, @captured_at_utc);
+            """;
+        command.Parameters.AddWithValue("@project_id", internalProjectId);
+        AddAttributeParameters(command, attribute, capturedAt);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void AddAttributeParameters(
+        SqliteCommand command,
+        ScrapedAttributeValue attribute,
+        string capturedAt)
+    {
+        command.Parameters.AddWithValue("@attribute_key", attribute.Key.ToString());
+        command.Parameters.AddWithValue("@section", attribute.Section.ToWire().Value);
+        command.Parameters.AddWithValue("@ordinal", attribute.Ordinal.Value);
+        command.Parameters.AddWithValue("@raw_value", attribute.RawValue is null ? DBNull.Value : attribute.RawValue.Value.Value);
+        command.Parameters.AddWithValue("@normalized_value", attribute.NormalizedValue is null ? DBNull.Value : attribute.NormalizedValue.Value.Value);
+        command.Parameters.AddWithValue("@value_kind", attribute.ValueKind.ToWire().Value);
+        command.Parameters.AddWithValue("@unit", attribute.Unit is null ? DBNull.Value : attribute.Unit.Value.Value);
+        command.Parameters.AddWithValue("@captured_at_utc", capturedAt);
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Set-based known-state query failure surfaced as Result.Err")]

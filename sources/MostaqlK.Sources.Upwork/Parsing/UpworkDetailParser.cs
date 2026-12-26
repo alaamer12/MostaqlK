@@ -99,6 +99,7 @@ public static class UpworkDetailParser
             EnrichedAt = now,
             FieldProvenance = fields,
             Mismatches = mismatches,
+            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields),
         };
 
         return details;

@@ -1,4 +1,4 @@
-﻿using HtmlAgilityPack;
+using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Primitives;
@@ -299,6 +299,7 @@ public static class DetailParser
             EnrichedAt = enrichmentStatus == EnrichmentStatus.Enriched ? now : null,
             FieldProvenance = fields,
             Mismatches = mismatches,
+            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields),
         };
     }
 

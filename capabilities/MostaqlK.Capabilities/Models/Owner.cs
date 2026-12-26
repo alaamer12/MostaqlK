@@ -30,4 +30,12 @@ public sealed class Owner
     public NonNegativeInt? OpenProjectsCount { get; set; }
     public NonNegativeInt? InProgressProjectsCount { get; set; }
     public NonNegativeInt? OngoingCommunicationsCount { get; set; }
+
+    /// <summary>
+    /// Lossless source-declared owner facts beyond the canonical stat columns
+    /// (ADR-0022, core v15) — badges, verification flags, extra counters shown
+    /// on the source but with no dedicated column. Persisted to
+    /// <c>owner_attributes</c>; empty when nothing extra was observed.
+    /// </summary>
+    public List<ScrapedAttributeValue> Attributes { get; set; } = [];
 }

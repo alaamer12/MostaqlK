@@ -1863,3 +1863,39 @@ static MostaqlK.Types.Shapes.TransportRequirement.operator ==(MostaqlK.Types.Sha
 ~override MostaqlK.Types.Brands.TransportCostUnits.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.TransportPluginKey.Equals(object obj) -> bool
 static MostaqlK.Types.Shapes.TransportRequirement.Requests.get -> MostaqlK.Types.Shapes.TransportRequirement!
+MostaqlK.Types.Brands.AttributeKey
+MostaqlK.Types.Brands.AttributeKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.AttributeKey.AttributeKey() -> void
+MostaqlK.Types.Brands.AttributeKey.Equals(MostaqlK.Types.Brands.AttributeKey other) -> bool
+MostaqlK.Types.Brands.AttributeKey.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.AttributeKeyJsonConverter
+MostaqlK.Types.Brands.AttributeKeyJsonConverter.AttributeKeyJsonConverter() -> void
+MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKind.Budget = 2 -> MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKind.Client = 3 -> MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKind.Detail = 6 -> MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKind.Listing = 1 -> MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKind.Meta = 5 -> MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKind.Other = 7 -> MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKind.Requirements = 4 -> MostaqlK.Types.Brands.AttributeSectionKind
+MostaqlK.Types.Brands.AttributeSectionKindExtensions
+MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKind.Boolean = 6 -> MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKind.Count = 3 -> MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKind.Date = 5 -> MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKind.Decimal = 4 -> MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKind.Money = 2 -> MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKind.Reference = 7 -> MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKind.Text = 1 -> MostaqlK.Types.Brands.AttributeValueKind
+MostaqlK.Types.Brands.AttributeValueKindExtensions
+override MostaqlK.Types.Brands.AttributeKey.GetHashCode() -> int
+override MostaqlK.Types.Brands.AttributeKey.ToString() -> string!
+static MostaqlK.Types.Brands.AttributeKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.AttributeKey
+static MostaqlK.Types.Brands.AttributeKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.AttributeKey key) -> bool
+static MostaqlK.Types.Brands.AttributeKey.operator !=(MostaqlK.Types.Brands.AttributeKey left, MostaqlK.Types.Brands.AttributeKey right) -> bool
+static MostaqlK.Types.Brands.AttributeKey.operator ==(MostaqlK.Types.Brands.AttributeKey left, MostaqlK.Types.Brands.AttributeKey right) -> bool
+static MostaqlK.Types.Brands.AttributeSectionKindExtensions.ToWire(this MostaqlK.Types.Brands.AttributeSectionKind kind) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.AttributeSectionKindExtensions.TryParseWire(MostaqlK.Types.Primitives.PlainString wire, out MostaqlK.Types.Brands.AttributeSectionKind kind) -> bool
+static MostaqlK.Types.Brands.AttributeValueKindExtensions.ToWire(this MostaqlK.Types.Brands.AttributeValueKind kind) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.AttributeValueKindExtensions.TryParseWire(MostaqlK.Types.Primitives.PlainString wire, out MostaqlK.Types.Brands.AttributeValueKind kind) -> bool
+~override MostaqlK.Types.Brands.AttributeKey.Equals(object obj) -> bool
