@@ -19,6 +19,7 @@ public static class PlatformApiModuleSupport
     public static readonly IReadOnlySet<string> ProjectFields = new HashSet<string>(StringComparer.Ordinal)
     {
         "projectId", "sourceId", "siteProjectId", "title", "url", "publishedAtUtc",
+        "canonicalUrlPattern",
         "description", "categorySlug", "budgetText", "budgetMin", "budgetMax",
         "currencyIso", "currencyPlacement", "proposalCount", "proposalCountText",
         "durationText", "ownerRating", "skills", "firstEnrichedAtUtc",
@@ -176,6 +177,9 @@ public static class PlatformApiModuleSupport
             ["siteProjectId"] = row.SiteProjectId.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["title"] = row.Title,
             ["url"] = row.Url,
+            // The row's source canonical-path grammar, so consumers holding no source
+            // assemblies can re-verify the URL is canonical rather than a fetch shortcut.
+            ["canonicalUrlPattern"] = ResolveUrlPattern(row.SourceId, sources),
             ["publishedAtUtc"] = row.EnrichedAtUtc ?? row.DiscoveredAtUtc,
             ["description"] = row.Description,
             ["categorySlug"] = skills.Count > 0 ? skills[0] : null,
@@ -219,6 +223,17 @@ public static class PlatformApiModuleSupport
 
         return ("USD", "suffix");
     }
+
+    /// <summary>
+    /// The canonical project-path pattern of the row's source descriptor; the default
+    /// <c>/project/{id}-{slug}</c> grammar when the source is unknown to this host.
+    /// </summary>
+    private static string ResolveUrlPattern(string sourceId, SourceRegistry sources) =>
+        SourceId.TryFrom(PlainString.From(sourceId), out var id)
+        && sources.TryGet(id, out var descriptor).Value
+            ? descriptor.CanonicalProjectUrlPattern.AsPlain().Value
+            : CanonicalProjectUrlPattern.DefaultSource.Value;
+
     private static PlatformApiProblem InvalidPageSizeProblem() =>
         PlatformApiErrors.BadRequest("API-004", "Invalid page size",
             $"{V1ApiRoutes.Query.MaxPageSize} must be an integer between 1 and {PlatformFeedStore.MaxPageSize}.");

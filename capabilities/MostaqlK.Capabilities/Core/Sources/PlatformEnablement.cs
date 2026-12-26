@@ -1,4 +1,5 @@
 using MostaqlK.Core.Authority;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -42,28 +43,40 @@ public sealed class PlatformEnablement
     private readonly ISettingsRepository _settings;
     private readonly SourceRegistry _registry;
     private readonly IAuthorityBus? _authorityBus;
+    private readonly ISourcesFeatureFacade? _sources;
     private readonly Lock _syncLock = new();
 
     public PlatformEnablement(
         ISettingsRepository settings,
         SourceRegistry registry,
-        IAuthorityBus? authorityBus = null)
+        IAuthorityBus? authorityBus = null,
+        ISourcesFeatureFacade? sources = null)
     {
         _settings = settings;
         _registry = registry;
         _authorityBus = authorityBus;
+        _sources = sources;
     }
 
     /// <summary>Every registered platform id, in registry order — the rows the settings switcher renders.</summary>
     public IReadOnlyList<SourceId> AllSources => _registry.All.Select(descriptor => descriptor.Id).ToList();
 
+    /// <summary>
+    /// Effective enablement: the user's switch AND the ops rollout flag
+    /// (<c>rel.sources.{id}.enabled</c> under the <c>ops.sources.module</c> ceiling).
+    /// A source whose rollout flag is off reads disabled everywhere — settings rows,
+    /// pipelines, and API surfaces — without writing to the user's disabled set.
+    /// </summary>
     public PlainBool IsEnabled(SourceId source)
     {
         lock (_syncLock)
         {
-            return PlainBool.From(!ReadDisabled().Contains(source));
+            return PlainBool.From(!ReadDisabled().Contains(source) && IsRolloutEnabled(source));
         }
     }
+
+    private bool IsRolloutEnabled(SourceId source) =>
+        _sources?.IsSourceEnabled(source).Value ?? true;
 
     /// <summary>The single enabled platform when the user has one left, else null.</summary>
     public SourceId? LockedSource
@@ -92,7 +105,14 @@ public sealed class PlatformEnablement
 
             if (!enabled.Value && !disabled.Contains(source))
             {
-                if (disabled.Count >= AllSources.Count - 1)
+                // The invariant counts EFFECTIVE enablement: a rollout-flagged-off source
+                // cannot satisfy "at least one platform stays enabled", so disabling the
+                // last rollout-live source is refused even when the disabled set looks sparse.
+                var effectiveRemaining = AllSources.Count(candidate =>
+                    candidate != source
+                    && !disabled.Contains(candidate)
+                    && IsRolloutEnabled(candidate));
+                if (effectiveRemaining < 1)
                 {
                     return new PlatformEnablementResult(PlainBool.False, ReasonLastEnabledPlatform);
                 }

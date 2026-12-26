@@ -1638,3 +1638,21 @@ static MostaqlK.Types.Brands.ReleaseChannelExtensions.ToWire(this MostaqlK.Types
 static MostaqlK.Types.Brands.ReleaseChannelExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.ReleaseChannel channel) -> bool
 ~override MostaqlK.Types.Brands.BucketSubjectKey.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.FlagRuleId.Equals(object obj) -> bool
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.CanonicalProjectUrlPattern() -> void
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Default.get -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.DefaultSource.get -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Equals(MostaqlK.Types.Brands.CanonicalProjectUrlPattern other) -> bool
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.CanonicalProjectUrlPattern
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.CanonicalProjectUrlPattern.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> bool
+MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter
+MostaqlK.Types.Brands.CanonicalProjectUrlPatternJsonConverter.CanonicalProjectUrlPatternJsonConverter() -> void
+static MostaqlK.Types.Brands.CanonicalProjectUrl.From(MostaqlK.Types.Primitives.PlainString input, MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern) -> MostaqlK.Types.Brands.CanonicalProjectUrl
+static MostaqlK.Types.Brands.CanonicalProjectUrl.TryFrom(MostaqlK.Types.Primitives.PlainString input, MostaqlK.Types.Brands.CanonicalProjectUrlPattern pattern, out MostaqlK.Types.Brands.CanonicalProjectUrl url) -> bool
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.operator !=(MostaqlK.Types.Brands.CanonicalProjectUrlPattern left, MostaqlK.Types.Brands.CanonicalProjectUrlPattern right) -> bool
+static MostaqlK.Types.Brands.CanonicalProjectUrlPattern.operator ==(MostaqlK.Types.Brands.CanonicalProjectUrlPattern left, MostaqlK.Types.Brands.CanonicalProjectUrlPattern right) -> bool
+override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.GetHashCode() -> int
+override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.ToString() -> string!
+~override MostaqlK.Types.Brands.CanonicalProjectUrlPattern.Equals(object obj) -> bool

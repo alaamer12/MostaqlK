@@ -21,7 +21,7 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
     private static readonly IReadOnlySet<string> SourceFields = new HashSet<string>(StringComparer.Ordinal)
     {
         "sourceId", "displayName", "displayNameEn", "currencyIso", "currencyPlacement",
-        "capabilities", "lexicon",
+        "capabilities", "lexicon", "canonicalUrlPattern",
     };
 
     /// <inheritdoc />
@@ -118,6 +118,7 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
             ["currencyPlacement"] = descriptor.CurrencyPlacement == CurrencyPlacement.Prefix ? "prefix" : "suffix",
             ["capabilities"] = capabilities,
             ["lexicon"] = lexicon,
+            ["canonicalUrlPattern"] = descriptor.CanonicalProjectUrlPattern.AsPlain().Value,
         };
     }
 

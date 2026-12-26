@@ -14,7 +14,7 @@ base_ref: d7753b8
 change_ref: ba6f65f
 cleanup_ticket:
 parent:
-flag_source: FeatureFlags.PlatformApiV1 (packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs); target AdminFlags.PlatformApiV1 + ff_definitions row served via FlagsApiModule to telegram/web
+flag_source: AdminFlags.OpsPlatformApiV1 (apps/admin/src/MostaqlK.Admin/FeatureFlags/AdminFlags.cs) + ff_definitions row served via FlagsApiModule to telegram/web
 safe_default: on
 ---
 
@@ -79,7 +79,7 @@ closed response for the whole group — not per-endpoint.
 
 | # | Kind | Location | Anchor | State when OFF | Close action | Reopen action |
 |---|------|----------|--------|----------------|--------------|---------------|
-| 1 | config | `packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs` | `PlatformApiV1` | gated | constant migrates to `AdminFlags` | n/a |
+| 1 | config | `apps/admin/src/MostaqlK.Admin/FeatureFlags/AdminFlags.cs` | `OpsPlatformApiV1` | gated | admin-owned catalog definition | n/a |
 | 2 | api | `apps/admin/src/MostaqlK.Admin/Api/Platform/PlatformApiEndpoints.cs` | `MapPlatformApiV1` | gated | group chokepoint returns closed response | n/a |
 | 3 | api | `apps/admin/src/MostaqlK.Admin/Program.cs` | `MapPlatformApiV1()` | gated | endpoint mapping stays; chokepoint enforces | n/a |
 | 4 | api | `apps/telegram/Infrastructure/PlatformApi/PlatformApiHttpClient.cs` | `PlatformApiResult` | gated | typed transient error; retry with backoff | n/a |

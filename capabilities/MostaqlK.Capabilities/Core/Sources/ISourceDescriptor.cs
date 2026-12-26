@@ -295,6 +295,17 @@ public interface ISourceDescriptor
     /// </summary>
     public IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>> ParseFacetSelection(QueryString? queryParams);
 
+    /// <summary>
+    /// The canonical project-page URL grammar this source serves, as a regex source with a
+    /// named <c>slug</c> group — the shape <see cref="BuildCanonicalProjectUrl"/> emits and the
+    /// only shape allowed into storage for this source. Defaults to the
+    /// <c>/project/{id}-{slug}</c> grammar the original sources share; a source whose site
+    /// addresses projects differently (e.g. <c>/jobs/{slug}_~{id}</c>) overrides it here and
+    /// builds its canonical addresses against the same pattern, so validators holding no
+    /// source assemblies can still tell canonical from fetch-shortcut URLs.
+    /// </summary>
+    public CanonicalProjectUrlPattern CanonicalProjectUrlPattern => CanonicalProjectUrlPattern.Default;
+
     /// <summary>The projects-listing URL this source polls, with the source-shaped query appended.</summary>
     public HttpUrl BuildListingUrl(QueryString? queryParams);
 

@@ -161,6 +161,7 @@ public sealed class Program
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<IPlatformApiFeatureFacade, PlatformApiFeatureFacade>();
+        builder.Services.AddSingleton<ISourcesFeatureFacade, SourcesFeatureFacade>();
         var runtimeSettingsState = new AdminRuntimeSettingsState(settingsRepository);
         builder.Services.AddSingleton(runtimeSettingsState);
         // An explicitly configured worker count is operator intent and outranks the value the

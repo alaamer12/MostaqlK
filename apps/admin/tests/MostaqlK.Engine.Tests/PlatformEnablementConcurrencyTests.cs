@@ -1,3 +1,4 @@
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
@@ -39,4 +40,29 @@ public sealed class PlatformEnablementConcurrencyTests
         Assert.Equal(1, registry.All.Count(descriptor => enablement.IsEnabled(descriptor.Id).Value));
     }
 
+    [Fact]
+    public void Rollout_flag_off_reads_disabled_and_counts_against_the_last_enabled_invariant()
+    {
+        var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
+        var settings = new MemorySettingsRepository(TimeSpan.FromMilliseconds(25));
+        // nafezly's rel.sources.* rollout is off; mostaql's is on.
+        var facade = new FakeSourcesFacade(static id => id != NafezlySource.Instance.Id);
+        var enablement = new PlatformEnablement(settings, registry, sources: facade);
+
+        Assert.True(enablement.IsEnabled(MostaqlSource.Instance.Id).Value);
+        Assert.False(enablement.IsEnabled(NafezlySource.Instance.Id).Value);
+
+        // Disabling mostaql would leave zero EFFECTIVE enabled sources (nafezly is
+        // rollout-off even though it is absent from the user's disabled set).
+        var result = enablement.TrySetEnabled(MostaqlSource.Instance.Id, PlainBool.False);
+        Assert.False(result.Applied.Value);
+        Assert.Equal(PlatformEnablement.ReasonLastEnabledPlatform, result.ReasonKey);
+    }
+
+    private sealed class FakeSourcesFacade(Func<SourceId, bool> isEnabled) : ISourcesFeatureFacade
+    {
+        public PlainBool IsSourcesModuleEnabled => PlainBool.True;
+
+        public PlainBool IsSourceEnabled(SourceId source) => PlainBool.From(isEnabled(source));
+    }
 }

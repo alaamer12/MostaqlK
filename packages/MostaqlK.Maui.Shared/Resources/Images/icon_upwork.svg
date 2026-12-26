@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- Upwork mark: two interlocking ring segments (the "U" monogram the brand uses),
+       fill-only geometry for the MAUI Resizetizer SVG pipeline. The square brand
+       background is intentionally NOT baked here — tiles paint it live from
+       descriptor.Brands so the icon follows theme/morph repaints. -->
+  <path fill="#FFFFFF" d="M 12 14 A 12 12 0 0 1 24 10 A 12 12 0 0 1 36 14 L 36 22 A 7 7 0 0 0 29 18.5 L 29 14 L 24 14 L 24 18.5 A 7 7 0 0 0 17 22 L 17 26 A 9 9 0 0 1 12 22 Z"/>
+  <path fill="#FFFFFF" d="M 36 26 A 12 12 0 0 1 24 34 A 12 12 0 0 1 12 30 L 12 22 A 7 7 0 0 0 19 25.5 L 19 30 L 24 30 L 24 25.5 A 7 7 0 0 0 31 22 L 31 18 A 9 9 0 0 1 36 22 Z"/>
+</svg>

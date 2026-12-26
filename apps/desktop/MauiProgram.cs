@@ -28,6 +28,7 @@ using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Sources.Upwork;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
@@ -183,6 +184,9 @@ public static class MauiProgram
         // below this block changes.
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
+        // Desktop-canary only: Upwork mounts here as the OCP proof for rel.sources.upwork.enabled.
+        // Mobile/Admin/Telegram do not mount it — the rollout flag stays Desktop-Canary scoped.
+        builder.Services.AddUpworkSource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
         // Index of every per-source contribution (settings sections, pages) built from the DI

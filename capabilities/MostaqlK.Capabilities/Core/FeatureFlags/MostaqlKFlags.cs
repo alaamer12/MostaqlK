@@ -27,6 +27,12 @@ public static class MostaqlKFlags
     // owner: platform · type: ops · review-by: 2027-06-01
     public static FeatureFlagKey OpsDiagnosticsParityMetrics { get; } = Key("ops.diagnostics.parity_metrics.enabled");
 
+    // owner: platform · type: release · review-by: 2027-06-01
+    public static FeatureFlagKey RelSourcesMostaql { get; } = Key("rel.sources.mostaql.enabled");
+
+    // owner: platform · type: release · review-by: 2027-06-01
+    public static FeatureFlagKey RelSourcesNafezly { get; } = Key("rel.sources.nafezly.enabled");
+
     // owner: platform · type: release · review-by: 2027-06-01 · cleanup: SRC-101
     public static FeatureFlagKey RelSourcesUpwork { get; } = Key("rel.sources.upwork.enabled");
 
@@ -35,12 +41,13 @@ public static class MostaqlKFlags
         FlagType type,
         PlainBool safeDefault,
         FeatureFlagKey? parent = null,
-        NonEmptyString? cleanupTicket = null) =>
+        NonEmptyString? cleanupTicket = null,
+        FlagStatus? status = null) =>
         new(
             key,
             type,
             FlagMode.SoftGate,
-            type == FlagType.Release ? FlagStatus.RollingOut : FlagStatus.On,
+            status ?? (type == FlagType.Release ? FlagStatus.RollingOut : FlagStatus.On),
             parent,
             NonEmptyString.From(PlainString.From("platform")),
             safeDefault,
@@ -55,6 +62,10 @@ public static class MostaqlKFlags
         Def(OpsPersonalizationModule, FlagType.Ops, PlainBool.True),
         Def(OpsAnalyticsBidHistory, FlagType.Ops, PlainBool.True),
         Def(OpsDiagnosticsParityMetrics, FlagType.Ops, PlainBool.True),
+        Def(RelSourcesMostaql, FlagType.Release, PlainBool.True, OpsSourcesModule,
+            status: FlagStatus.On),
+        Def(RelSourcesNafezly, FlagType.Release, PlainBool.True, OpsSourcesModule,
+            status: FlagStatus.On),
         Def(RelSourcesUpwork, FlagType.Release, PlainBool.False, OpsSourcesModule,
             NonEmptyString.From(PlainString.From("SRC-101"))),
     ];

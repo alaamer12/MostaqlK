@@ -119,6 +119,15 @@ public sealed class TelegramBotSchemaModule : ISchemaModule
             ON telegram_subscriber_queries (query_id, chat_id);
         """;
 
+    private const string MigrationV3Sql = """
+        -- Per-source canonical URL grammar (regex source) captured at ingest, so reads
+        -- re-validate stored URLs against the SAME pattern the source declared — sources
+        -- whose canonical shape is not /project/{id}-{slug} (e.g. /jobs/{slug}_~{id})
+        -- would otherwise fail the default-pattern check and be silently dropped.
+        -- NULL = the default pattern, matching every pre-v3 row.
+        ALTER TABLE telegram_cached_projects ADD COLUMN url_pattern TEXT NULL;
+        """;
+
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
         new SchemaMigration(
@@ -131,11 +140,16 @@ public sealed class TelegramBotSchemaModule : ISchemaModule
             NonEmptyString.From(PlainString.From("telegram_bot_saved_queries")),
             NonEmptyString.From(PlainString.From(MigrationV2Sql)),
             EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV2Sql))),
+        new SchemaMigration(
+            PositiveInt.From(PlainInt.From(3)),
+            NonEmptyString.From(PlainString.From("telegram_bot_url_pattern")),
+            NonEmptyString.From(PlainString.From(MigrationV3Sql)),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV3Sql))),
     ]);
 
     public SchemaModuleId ModuleId => BotModuleId;
 
-    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(2));
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(3));
 
     public IReadOnlyList<SchemaModuleId> DependsOn { get; } = [];
 

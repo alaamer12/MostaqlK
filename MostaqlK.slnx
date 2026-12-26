@@ -12,6 +12,7 @@
   <Folder Name="/sources/">
     <Project Path="sources/MostaqlK.Sources.Mostaql/MostaqlK.Sources.Mostaql.csproj" />
     <Project Path="sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj" />
+    <Project Path="sources/MostaqlK.Sources.Upwork/MostaqlK.Sources.Upwork.csproj" />
   </Folder>
   <Folder Name="/apps/">
     <Project Path="apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj" />

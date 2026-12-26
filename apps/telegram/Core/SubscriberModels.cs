@@ -93,7 +93,13 @@ public sealed record CachedProject(
     string? OwnerRating,
     CanonicalProjectUrl Url,
     string? PublishedAtUtc,
-    IReadOnlyList<string> Skills);
+    IReadOnlyList<string> Skills,
+    /// <summary>
+    /// The source's canonical-path pattern (regex source) this URL was validated against —
+    /// persisted so reads re-verify with the SAME grammar, not the default one. Null means the
+    /// default <c>/project/{id}-{slug}</c> shape.
+    /// </summary>
+    string? UrlPattern = null);
 
 /// <summary>Delivery ledger row states (telegram_delivery_ledger.status).</summary>
 public enum DeliveryStatus

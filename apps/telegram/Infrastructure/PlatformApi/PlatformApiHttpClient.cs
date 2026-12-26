@@ -340,8 +340,22 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
 
     private static CachedProject? ToCachedProject(ProjectSummaryDto dto)
     {
-        if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Url)
-            || !CanonicalProjectUrl.TryFrom(PlainString.From(dto.Url), out var url))
+        if (string.IsNullOrWhiteSpace(dto.Title) || string.IsNullOrWhiteSpace(dto.Url))
+        {
+            return null;
+        }
+
+        // The item's own source declares its canonical-path grammar on the wire; an absent or
+        // malformed pattern falls back to the /project/{id}-{slug} default both original
+        // sources share, so pre-pattern payloads keep validating exactly as before.
+        var urlPattern = CanonicalProjectUrlPattern.TryFrom(
+            PlainString.From(dto.CanonicalUrlPattern ?? string.Empty), out var parsedPattern)
+            ? parsedPattern
+            : CanonicalProjectUrlPattern.Default;
+        var urlPatternWire = urlPattern == CanonicalProjectUrlPattern.Default
+            ? null
+            : urlPattern.AsPlain().Value;
+        if (!CanonicalProjectUrl.TryFrom(PlainString.From(dto.Url), urlPattern, out var url))
         {
             return null;
         }
@@ -373,7 +387,8 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
                 .Select(skill => Cap(Sanitize(skill)))
                 .OfType<string>()
                 .Where(skill => skill.Length > 0)
-                .ToArray());
+                .ToArray(),
+            urlPatternWire);
     }
 
     /// <summary>Caps a sanitized field at <see cref="MaxFieldChars"/> UTF-16 units.</summary>
@@ -395,6 +410,7 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         public string? SiteProjectId { get; set; }
         public string? Title { get; set; }
         public string? Url { get; set; }
+        public string? CanonicalUrlPattern { get; set; }
         public string? PublishedAtUtc { get; set; }
         public string? Description { get; set; }
         public string? CategorySlug { get; set; }

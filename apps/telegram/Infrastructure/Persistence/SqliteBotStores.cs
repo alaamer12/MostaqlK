@@ -38,15 +38,16 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                     INSERT INTO telegram_cached_projects
                         (source_id, site_project_id, title, description, category_slug,
                          budget_text, budget_min, budget_max, currency_iso, proposal_count,
-                         duration_text, owner_rating, url, published_at_utc, cached_at_utc)
+                         duration_text, owner_rating, url, published_at_utc, cached_at_utc,
+                         url_pattern)
                     VALUES ($src, $pid, $title, $desc, $cat, $btext, $bmin, $bmax, $cur,
-                            $props, $dur, $owner, $url, $pub, $now)
+                            $props, $dur, $owner, $url, $pub, $now, $urlp)
                     ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                         title = $title, description = $desc, category_slug = $cat,
                         budget_text = $btext, budget_min = $bmin, budget_max = $bmax,
                         currency_iso = $cur, proposal_count = $props, duration_text = $dur,
                         owner_rating = $owner, url = $url, published_at_utc = $pub,
-                        cached_at_utc = $now;
+                        cached_at_utc = $now, url_pattern = $urlp;
                     """;
                 upsert.Parameters.AddWithValue("$src", sourceWire);
                 upsert.Parameters.AddWithValue("$pid", StorageText.Sanitize(project.SiteProjectId));
@@ -62,6 +63,7 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
                 upsert.Parameters.AddWithValue("$owner", (object?)StorageText.Sanitize(project.OwnerRating) ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$url", project.Url.ToString());
                 upsert.Parameters.AddWithValue("$pub", (object?)StorageText.Sanitize(project.PublishedAtUtc) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$urlp", (object?)StorageText.Sanitize(project.UrlPattern) ?? DBNull.Value);
                 upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
                 await upsert.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -320,7 +322,8 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT title, description, category_slug, budget_text, budget_min, budget_max,
-                   currency_iso, proposal_count, duration_text, owner_rating, url, published_at_utc
+                   currency_iso, proposal_count, duration_text, owner_rating, url, published_at_utc,
+                   url_pattern
             FROM telegram_cached_projects
             WHERE source_id = $src AND site_project_id = $pid;
             """;
@@ -348,8 +351,15 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             }
         }
 
+        // Re-validate with the pattern captured at ingest: a source whose canonical shape is
+        // not /project/{id}-{slug} stores its own grammar in url_pattern (NULL = default).
+        var storedPatternWire = await ReadStringOrNullAsync(reader, 12, cancellationToken);
+        var urlPattern = CanonicalProjectUrlPattern.TryFrom(
+            PlainString.From(storedPatternWire ?? string.Empty), out var parsedPattern)
+            ? parsedPattern
+            : CanonicalProjectUrlPattern.Default;
         if (!SourceId.TryFrom(PlainString.From(sourceWire), out var sourceId)
-            || !CanonicalProjectUrl.TryFrom(PlainString.From(reader.GetString(10)), out var url))
+            || !CanonicalProjectUrl.TryFrom(PlainString.From(reader.GetString(10)), urlPattern, out var url))
         {
             return null;
         }
@@ -379,7 +389,8 @@ public sealed class SqliteBotStores(SqliteConnectionFactory factory)
             ownerRating,
             url,
             publishedAtUtc,
-            skills);
+            skills,
+            storedPatternWire);
     }
 
     private static async Task<string?> ReadStringOrNullAsync(

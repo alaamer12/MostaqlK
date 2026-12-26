@@ -14,7 +14,7 @@ base_ref: d7753b8
 change_ref: ba6f65f
 cleanup_ticket:
 parent:
-flag_source: FeatureFlags.CoreBidHistory (packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs); target MostaqlKFlags.BidHistoryEnabled + admin ff_definitions row
+flag_source: MostaqlKFlags.OpsAnalyticsBidHistory (capabilities/MostaqlK.Capabilities/Core/FeatureFlags/MostaqlKFlags.cs) + admin ff_definitions row
 safe_default: on
 ---
 
@@ -84,11 +84,11 @@ UI, skips bidder enrichment, and marks dependent `/fc` capabilities
 
 | # | Kind | Location | Anchor | State when OFF | Close action | Reopen action |
 |---|------|----------|--------|----------------|--------------|---------------|
-| 1 | config | `packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs` | `CoreBidHistory` | gated | none (constant migrates to `MostaqlKFlags`) | n/a |
-| 2 | config | `packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureGates.cs` | `CanUseBidHistory` | gated | facade reroutes through `EvaluateEffective` | n/a |
-| 3 | job | `runtime/MostaqlK.Runtime/Services/Pipeline/WorkerPool/EnrichmentWorker.cs` | `CoreBidHistory` | gated | worker checks facade before bidder enrichment | n/a |
-| 4 | api | `apps/admin/src/MostaqlK.Admin/Ingestion/AdminIngestionStore.cs` | `CoreBidHistory` | gated | admin ingestion skips bid payloads (`recordBidHistory`) | n/a |
-| 5 | ui | `packages/MostaqlK.Maui.Shared/Features/Settings/ViewModels/SettingsViewModel.cs` | `CoreBidHistory` | gated | settings surface hides bid-history rows | n/a |
+| 1 | config | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/MostaqlKFlags.cs` | `OpsAnalyticsBidHistory` | gated | catalog definition | n/a |
+| 2 | config | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/FeatureGates.cs` | `CanUseBidHistory` | gated | facade reads `OpsAnalyticsBidHistory` | n/a |
+| 3 | job | `runtime/MostaqlK.Runtime/Services/Pipeline/WorkerPool/EnrichmentWorker.cs` | `OpsAnalyticsBidHistory` | gated | worker skips bidder enrichment | n/a |
+| 4 | api | `apps/admin/src/MostaqlK.Admin/Ingestion/AdminIngestionStore.cs` | `CanUseBidHistory` | gated | admin ingestion skips bid payloads (`recordBidHistory`) | n/a |
+| 5 | ui | `packages/MostaqlK.Maui.Shared/Features/Settings/ViewModels/SettingsViewModel.cs` | `BidderProfilesCapability` | gated | `/fc` gate via `CapabilityFlagBindings` | n/a |
 | 6 | db | `runtime/MostaqlK.Runtime/Infrastructure/Database/Migrations/` | `user_bids` | unchanged | data retained | n/a |
 | 7 | test | `apps/admin/tests/MostaqlK.Engine.Tests/FeatureFlagsTests.cs` | `CoreBidHistory` | gated | tests pin OFF/ON behavior | n/a |
 

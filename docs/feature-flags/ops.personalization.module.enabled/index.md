@@ -14,7 +14,7 @@ base_ref: d7753b8
 change_ref: ba6f65f
 cleanup_ticket:
 parent:
-flag_source: FeatureFlags.CorePersonalization (packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs); target MostaqlKFlags.PersonalizationEnabled + admin ff_definitions row
+flag_source: MostaqlKFlags.OpsPersonalizationModule (capabilities/MostaqlK.Capabilities/Core/FeatureFlags/MostaqlKFlags.cs) + admin ff_definitions row
 safe_default: on
 ---
 
@@ -50,10 +50,9 @@ or bid-history analytics (`ops.analytics.bid_history.enabled`).
 
 ## Design notes
 
-- Legacy key `core.personalization` (`FeatureFlags.CorePersonalization`) is a
-  flat `lite` constant defaulting `true`; `scale` migration renames to
-  `ops.personalization.module.enabled` and routes evaluation through
-  `CapabilityEvaluator.EvaluateEffective`.
+- Canonical key `ops.personalization.module.enabled` lives in `MostaqlKFlags`;
+  the legacy `core.personalization` alias dual-reads via `LegacyAliases`
+  during the migration window, then is removed one release later.
 - Consumers today: `FeatureGates.CanUsePersonalization`,
   `runtime/.../Pipeline/ProfileCrawlRunner.cs`,
   `packages/MostaqlK.Maui.Shared/.../SettingsViewModel.cs` (settings rows for
@@ -79,10 +78,10 @@ rows, and marks profile-derived `/fc` capabilities `DisabledByFlag` or
 
 | # | Kind | Location | Anchor | State when OFF | Close action | Reopen action |
 |---|------|----------|--------|----------------|--------------|---------------|
-| 1 | config | `packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs` | `CorePersonalization` | gated | constant migrates to `MostaqlKFlags` | n/a |
-| 2 | config | `packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureGates.cs` | `CanUsePersonalization` | gated | facade reroutes through `EvaluateEffective` | n/a |
-| 3 | job | `runtime/MostaqlK.Runtime/Services/Pipeline/ProfileCrawlRunner.cs` | `CorePersonalization` | gated | skip profile crawl pass | n/a |
-| 4 | ui | `packages/MostaqlK.Maui.Shared/Features/Settings/ViewModels/SettingsViewModel.cs` | `CorePersonalization` | gated | hide personalization settings rows | n/a |
+| 1 | config | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/MostaqlKFlags.cs` | `OpsPersonalizationModule` | gated | catalog definition | n/a |
+| 2 | config | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/FeatureGates.cs` | `CanUsePersonalization` | gated | facade reads `OpsPersonalizationModule` | n/a |
+| 3 | job | `runtime/MostaqlK.Runtime/Services/Pipeline/ProfileCrawlRunner.cs` | `OpsPersonalizationModule` | gated | skip profile crawl pass | n/a |
+| 4 | ui | `packages/MostaqlK.Maui.Shared/Features/Settings/ViewModels/SettingsViewModel.cs` | `SniperScoringCapability` | gated | `/fc` gate via `CapabilityFlagBindings` | n/a |
 | 5 | db | `runtime/MostaqlK.Runtime/Infrastructure/Database/Migrations/` | `user_profile` | unchanged | data retained | n/a |
 | 6 | test | `apps/admin/tests/MostaqlK.Engine.Tests/FeatureFlagsTests.cs` | `CorePersonalization` | gated | tests pin OFF/ON | n/a |
 

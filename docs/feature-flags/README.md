@@ -27,16 +27,18 @@ one release cycle after every host ships canonical-key builds.
 <!-- ff-registry:start -->
 | Key | Title | Type | Mode | Status | Parent | Platforms | Owner | Review by | Cleanup ticket | Dossier |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ops.analytics.bid_history.enabled | Bid history & competitor analysis kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | — |
+| ops.analytics.bid_history.enabled | Bid history & competitor analysis kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.analytics.bid_history.enabled/index.md) |
 | ops.diagnostics.parity_metrics.enabled | Passive parity/drift metrics emission | ops | soft-gate | on | — | all | platform | 2027-06-24 | — | — |
-| ops.mobile.background_polling.enabled | Mobile background polling kill switch | ops | soft-gate | on | — | mobile | mobile | 2027-06-24 | — | — |
-| ops.personalization.module.enabled | Profile & personalization module kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | — |
-| ops.platform_api.v1.enabled | Platform API v1 group kill switch | ops | soft-gate | on | — | admin,telegram,web | admin | 2027-06-24 | — | — |
-| ops.sources.module.enabled | Monitored-sources module master kill switch | ops | soft-gate | on | — | all | platform | 2027-06-24 | — | — |
+| ops.mobile.background_polling.enabled | Mobile background polling kill switch | ops | soft-gate | on | — | mobile | mobile | 2027-06-24 | — | [dossier](ops.mobile.background_polling.enabled/index.md) |
+| ops.personalization.module.enabled | Profile & personalization module kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.personalization.module.enabled/index.md) |
+| ops.platform_api.v1.enabled | Platform API v1 group kill switch | ops | soft-gate | on | — | admin,telegram,web | admin | 2027-06-24 | — | [dossier](ops.platform_api.v1.enabled/index.md) |
+| ops.sources.module.enabled | Monitored-sources module master kill switch | ops | soft-gate | on | — | desktop,mobile,admin,telegram,web | platform | 2027-06-24 | — | [dossier](ops.sources.module.enabled/index.md) |
 | ops.telegram.delivery.enabled | Bot delivery worker kill switch | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-24 | — | — |
 | ops.telegram.module.enabled | Telegram bot module master kill switch | ops | soft-gate | on | — | telegram | telegram | 2027-06-24 | — | — |
 | ops.telegram.signups.enabled | /start onboarding for unknown chats | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-24 | — | — |
-| rel.sources.upwork.enabled | Upwork source rollout (Desktop-Canary reference) | release | soft-gate | draft | ops.sources.module.enabled | desktop | platform | 2027-02-24 | SRC-101 | — |
+| rel.sources.mostaql.enabled | Mostaql source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-102 | [dossier](rel.sources.mostaql.enabled/index.md) |
+| rel.sources.nafezly.enabled | Nafezly source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-103 | [dossier](rel.sources.nafezly.enabled/index.md) |
+| rel.sources.upwork.enabled | Upwork source rollout (Desktop-Canary reference) | release | soft-gate | draft | ops.sources.module.enabled | desktop | platform | 2027-02-24 | SRC-101 | [dossier](rel.sources.upwork.enabled/index.md) |
 | rel.telegram.delivery.digest_batching | Digest burst collapsing for alert delivery | release | soft-gate | off | ops.telegram.delivery.enabled | telegram | telegram | 2027-02-24 | TG-201 | — |
 | rel.telegram.queries.saved_queries | /filter saved-search feeds & query alerts | release | soft-gate | off | ops.telegram.module.enabled | telegram | telegram | 2027-02-24 | TG-203 | — |
 | rel.telegram.transport.webhook_mode | Signed webhook transport mode | release | soft-gate | off | ops.telegram.module.enabled | telegram | telegram | 2027-02-24 | TG-202 | — |

@@ -138,23 +138,122 @@ public readonly record struct UrlSlug
 }
 
 /// <summary>
-/// Tier 2 canonical project-page URL: an absolute HTTP/HTTPS URI whose path is
-/// <c>/project/{numeric-id}-{slug}</c> — the only shape both monitored sites serve for a
-/// project detail page. A slugless <c>/project/{id}</c> is a fetch shortcut the sites
-/// redirect, never the canonical address, so creation refuses it. Host-agnostic: which
-/// site a URL belongs to is the source descriptor's business, not this brand's.
+/// Tier 2 canonical project-path pattern: the regular-expression source a source module
+/// declares for the ONE URL shape its site serves as a project detail page, with a named
+/// <c>slug</c> group isolating the slug segment (e.g. Mostaql/Nafezly
+/// <c>^/project/(?:\d+)-(?<slug>[^/?#]+)/?$</c>, Upwork
+/// <c>^/jobs/(?&lt;slug&gt;[^/?#]+?)_~\d+/?$</c>). The pattern is module data carried on
+/// <c>ISourceDescriptor</c> and projected through the Platform API, so consumers that hold
+/// no source assemblies (Telegram) can still verify a stored URL is the site's canonical
+/// address rather than a slugless fetch shortcut. The default is the
+/// <c>/project/{id}-{slug}</c> grammar both original sources share.
+/// </summary>
+[JsonConverter(typeof(CanonicalProjectUrlPatternJsonConverter))]
+public readonly record struct CanonicalProjectUrlPattern
+{
+    private const string DefaultPatternSource = @"^/project/(?:\d+)-(?<slug>[^/?#]+)/?$";
+
+    private static readonly NonEmptyString BrandLabel =
+        NonEmptyString.From(PlainString.From("canonical project URL pattern"));
+
+    private readonly NonEmptyString _primitive;
+    private CanonicalProjectUrlPattern(NonEmptyString primitive) => _primitive = primitive;
+
+    /// <summary>Underlying Tier 1 <see cref="NonEmptyString"/> primitive (the regex source).</summary>
+    public NonEmptyString Primitive => _primitive;
+
+    /// <summary>Plain-string view for boundary output (the regex source itself).</summary>
+    public PlainString AsPlain() => _primitive.AsPlain();
+
+    /// <summary>The <c>/project/{id}-{slug}</c> grammar shared by the original sources.</summary>
+    public static CanonicalProjectUrlPattern Default { get; } =
+        new(NonEmptyString.From(PlainString.From(DefaultPatternSource)));
+
+    /// <summary>Regex source of <see cref="Default"/>, for wire projection.</summary>
+    public static PlainString DefaultSource => PlainString.From(DefaultPatternSource);
+
+    /// <summary>Creation point from <see cref="PlainString"/>; refuses empty or non-compiling patterns.</summary>
+    public static CanonicalProjectUrlPattern From(PlainString input)
+    {
+        if (!TryFrom(input, out var pattern))
+        {
+            throw new ArgumentException($"Invalid {BrandLabel} '{input}'.", nameof(input));
+        }
+
+        return pattern;
+    }
+
+    /// <summary>
+    /// Attempts to parse <paramref name="input"/> into a usable path pattern: non-blank,
+    /// compilable as a regular expression, and carrying a named <c>slug</c> capture group.
+    /// </summary>
+    public static bool TryFrom(PlainString input, out CanonicalProjectUrlPattern pattern)
+    {
+        pattern = default;
+        if (!BrandCreationHelper.TryParseTrimmedNonEmpty(input, out NonEmptyString nonEmpty)
+            || !nonEmpty.Value.Contains("(?<slug", StringComparison.Ordinal)
+            || !TryCompile(nonEmpty.Value, out _))
+        {
+            return false;
+        }
+
+        pattern = new CanonicalProjectUrlPattern(nonEmpty);
+        return true;
+    }
+
+    /// <summary>
+    /// Matches <paramref name="absolutePath"/> against this pattern and returns the captured
+    /// <c>slug</c> segment, or <see langword="false"/> when the path is not canonical for
+    /// the declaring source. Total over the input.
+    /// </summary>
+    internal bool TryExtractSlug(PlainString absolutePath, out PlainString slug)
+    {
+        slug = PlainString.From(string.Empty);
+        if (!TryCompile(_primitive.Value, out var regex))
+        {
+            return false;
+        }
+
+        var match = regex.Match(absolutePath.Value);
+        if (!match.Success)
+        {
+            return false;
+        }
+
+        slug = PlainString.From(match.Groups["slug"].Value);
+        return slug.Value.Length > 0;
+    }
+
+    private static bool TryCompile(string source, out Regex regex)
+    {
+        try
+        {
+            regex = new Regex(source, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            return true;
+        }
+        catch (ArgumentException) // RegexParseException derives from ArgumentException
+        {
+            regex = null!;
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    public override string ToString() => _primitive.ToString();
+}
+
+/// <summary>
+/// Tier 2 canonical project-page URL: an absolute HTTP/HTTPS URI whose path matches the
+/// canonical-path pattern of the source it belongs to — <c>/project/{numeric-id}-{slug}</c>
+/// for the original sources, a per-source grammar (e.g. Upwork <c>/jobs/{slug}_~{id}</c>)
+/// carried on <c>ISourceDescriptor.CanonicalProjectUrlPattern</c>. A slugless fetch shortcut
+/// is never the canonical address, so creation refuses it. Host-agnostic: which site a URL
+/// belongs to is the source descriptor's business, not this brand's.
 /// </summary>
 [JsonConverter(typeof(CanonicalProjectUrlJsonConverter))]
 public readonly record struct CanonicalProjectUrl
 {
     private static readonly NonEmptyString BrandLabel = NonEmptyString.From(PlainString.From("canonical project URL"));
-
-    // /project/{digits}-{slug}[/][?query][#fragment] — the slug group is validated by
-    // UrlSlugRules after the regex isolates the segment, so charset rules live once.
-    private static readonly Regex CanonicalPath = new(
-        @"^/project/(?:\d+)-(?<slug>[^/?#]+)/?$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
 
     private readonly NonEmptyString _primitive;
     private CanonicalProjectUrl(NonEmptyString primitive) => _primitive = primitive;
@@ -165,10 +264,17 @@ public readonly record struct CanonicalProjectUrl
     /// <summary>Plain-string view for formatting/persistence boundaries.</summary>
     public PlainString AsPlain() => _primitive.AsPlain();
 
-    /// <summary>Creation point from <see cref="PlainString"/>.</summary>
-    public static CanonicalProjectUrl From(PlainString input)
+    /// <summary>Creation point from <see cref="PlainString"/> under the default path pattern.</summary>
+    public static CanonicalProjectUrl From(PlainString input) =>
+        From(input, CanonicalProjectUrlPattern.Default);
+
+    /// <summary>
+    /// Creation point from <see cref="PlainString"/> validated against
+    /// <paramref name="pattern"/> — the declaring source's canonical path grammar.
+    /// </summary>
+    public static CanonicalProjectUrl From(PlainString input, CanonicalProjectUrlPattern pattern)
     {
-        if (!TryFrom(input, out CanonicalProjectUrl url))
+        if (!TryFrom(input, pattern, out CanonicalProjectUrl url))
         {
             throw new ArgumentException($"Invalid {BrandLabel} '{input}'.", nameof(input));
         }
@@ -177,25 +283,29 @@ public readonly record struct CanonicalProjectUrl
     }
 
     /// <summary>
-    /// Attempts to parse an absolute HTTP/HTTPS URL in canonical project shape.
-    /// Total over the input: malformed URIs, non-http schemes, unpaired surrogates,
-    /// and slugless or mistyped paths all return false.
+    /// Attempts to parse an absolute HTTP/HTTPS URL in canonical project shape under the
+    /// default <c>/project/{id}-{slug}</c> pattern. Total over the input: malformed URIs,
+    /// non-http schemes, unpaired surrogates, and slugless or mistyped paths all return
+    /// false.
     /// </summary>
-    public static bool TryFrom(PlainString input, out CanonicalProjectUrl url)
+    public static bool TryFrom(PlainString input, out CanonicalProjectUrl url) =>
+        TryFrom(input, CanonicalProjectUrlPattern.Default, out url);
+
+    /// <summary>
+    /// Attempts to parse an absolute HTTP/HTTPS URL whose path matches
+    /// <paramref name="pattern"/> and whose captured <c>slug</c> segment satisfies the
+    /// shared slug charset rules. Total over the input.
+    /// </summary>
+    public static bool TryFrom(PlainString input, CanonicalProjectUrlPattern pattern, out CanonicalProjectUrl url)
     {
         url = default;
         if (!BrandCreationHelper.TryParseTrimmedNonEmpty(input, out NonEmptyString nonEmpty)
             || !BrandCreationHelper.IsWellFormedUtf16(nonEmpty.AsPlain()).Value
             || !Uri.TryCreate(nonEmpty.Value, UriKind.Absolute, out Uri? uri)
             || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
-                && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)))
-        {
-            return false;
-        }
-
-        var match = CanonicalPath.Match(uri.AbsolutePath);
-        if (!match.Success
-            || !UrlSlugRules.TryParse(PlainString.From(match.Groups["slug"].Value), out _))
+                && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
+            || !pattern.TryExtractSlug(PlainString.From(uri.AbsolutePath), out var slug)
+            || !UrlSlugRules.TryParse(slug, out _))
         {
             return false;
         }
@@ -205,9 +315,9 @@ public readonly record struct CanonicalProjectUrl
     }
 
     /// <summary>
-    /// Builds the canonical URL for a project from its parts: <c>{siteRoot}/project/{id}-{slug}</c>.
-    /// The single construction point for canonical addresses — callers never concatenate
-    /// the path themselves.
+    /// Builds the canonical URL for a project from its parts under the default
+    /// <c>/project/{id}-{slug}</c> grammar: <c>{siteRoot}/project/{id}-{slug}</c>.
+    /// Sources with a different canonical shape build theirs inside their own module.
     /// </summary>
     public static CanonicalProjectUrl FromParts(PlainString siteRoot, SiteProjectId siteProjectId, UrlSlug slug)
     {
@@ -224,6 +334,13 @@ public sealed class UrlSlugJsonConverter : CanonicalBrandJsonConverter<UrlSlug>
 {
     protected override UrlSlug ParseFromJson(PlainString raw) => UrlSlug.From(raw);
     protected override PlainString ToWire(UrlSlug value) => value.Primitive.AsPlain();
+}
+
+/// <summary><see cref="JsonConverter{T}"/> serializing <see cref="CanonicalProjectUrlPattern"/> as a JSON string.</summary>
+public sealed class CanonicalProjectUrlPatternJsonConverter : CanonicalBrandJsonConverter<CanonicalProjectUrlPattern>
+{
+    protected override CanonicalProjectUrlPattern ParseFromJson(PlainString raw) => CanonicalProjectUrlPattern.From(raw);
+    protected override PlainString ToWire(CanonicalProjectUrlPattern value) => value.AsPlain();
 }
 
 /// <summary><see cref="JsonConverter{T}"/> serializing <see cref="CanonicalProjectUrl"/> as a JSON string.</summary>
