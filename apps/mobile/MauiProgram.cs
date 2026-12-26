@@ -156,14 +156,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<Microsoft.Maui.Storage.IPreferences>(FilePreferences.Default);
         builder.Services.AddSingleton<Microsoft.Maui.Networking.IConnectivity>(_ => Microsoft.Maui.Networking.Connectivity.Current);
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
-        builder.Services.AddSingleton<HttpClient>(sp =>
-        {
-            var registry = sp.GetRequiredService<SourceRegistry>();
-            var factory = sp.GetRequiredService<IHttpClientPolicyFactory>();
-            return registry.TryGet(SourceId.LegacyDefaultSource, out var descriptor).Value
-                ? factory.Create(descriptor)
-                : factory.CreateNeutral();
-        });
+        builder.Services.AddSingleton<HttpClient>(sp => SharedSourceHttpClient.Create(
+            sp.GetRequiredService<SourceRegistry>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>()));
         builder.Services.AddSingleton(SqliteConnectionFactory.ForApplicationDatabase(AppPaths.DataDirectory));
         builder.Services.AddSingleton<SourceReadiness>();
 

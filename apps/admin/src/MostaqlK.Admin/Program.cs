@@ -195,14 +195,9 @@ public sealed class Program
         builder.Services.AddSingleton<ICookieStoreProvider, CookieStoreProvider>();
         builder.Services.AddSingleton<SourceReadiness>();
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
-        builder.Services.AddSingleton<HttpClient>(sp =>
-        {
-            var registry = sp.GetRequiredService<SourceRegistry>();
-            var factory = sp.GetRequiredService<IHttpClientPolicyFactory>();
-            return registry.TryGet(SourceId.LegacyDefaultSource, out var descriptor).Value
-                ? factory.Create(descriptor)
-                : factory.CreateNeutral();
-        });
+        builder.Services.AddSingleton<HttpClient>(sp => SharedSourceHttpClient.Create(
+            sp.GetRequiredService<SourceRegistry>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>()));
         // Transport ladder Cffi rung: Loxifi.CurlImpersonate (curl-impersonate) in-process on
         // linux-x64 — the spike-locked engine (ADR §4). IsAvailable probes for the native .so the
         // package drops beside the assembly; absent → Auto degrades to Requests (TR-003).

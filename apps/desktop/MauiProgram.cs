@@ -172,14 +172,9 @@ public static class MauiProgram
         // mostaql policy is seeded with the exact Chrome/126 + Accept + Accept-Language the app sent
         // before, so the bot-filter behavior is unchanged (see MostaqlSource for the full rationale).
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
-        builder.Services.AddSingleton<HttpClient>(sp =>
-        {
-            var registry = sp.GetRequiredService<SourceRegistry>();
-            var factory = sp.GetRequiredService<IHttpClientPolicyFactory>();
-            return registry.TryGet(SourceId.LegacyDefaultSource, out var descriptor).Value
-                ? factory.Create(descriptor)
-                : factory.CreateNeutral();
-        });
+        builder.Services.AddSingleton<HttpClient>(sp => SharedSourceHttpClient.Create(
+            sp.GetRequiredService<SourceRegistry>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>()));
         builder.Services.AddSingleton(SqliteConnectionFactory.ForApplicationDatabase(AppPaths.DataDirectory));
         builder.Services.AddSingleton<SourceReadiness>();
         // Platform-specific WAF token mints are registered by the MAUI host BEFORE AddMostaqlSource()
