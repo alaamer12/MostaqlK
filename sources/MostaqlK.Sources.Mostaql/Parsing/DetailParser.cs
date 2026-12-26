@@ -299,7 +299,9 @@ public static class DetailParser
             EnrichedAt = enrichmentStatus == EnrichmentStatus.Enriched ? now : null,
             FieldProvenance = fields,
             Mismatches = mismatches,
-            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields),
+            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields)
+                .Concat(ScrapedAttributeValueFactory.FromMetaTags(ExtractMetaTags(root)))
+                .ToList(),
         };
     }
 
@@ -373,6 +375,26 @@ public static class DetailParser
     /// <c>h2</c>/styled div used to make the whole parse throw <see cref="ParseErrors.MissingTitle"/>
     /// even though the title was plainly available in the document head.
     /// </summary>
+    private static IEnumerable<(string Key, string? Content)> ExtractMetaTags(HtmlNode root)
+    {
+        var nodes = root.SelectNodes("//meta[@content]");
+        if (nodes is null)
+        {
+            yield break;
+        }
+
+        foreach (var node in nodes)
+        {
+            var key = node.GetAttributeValue("property", string.Empty);
+            if (key.Length == 0)
+            {
+                key = node.GetAttributeValue("name", string.Empty);
+            }
+
+            yield return (key, node.GetAttributeValue("content", string.Empty));
+        }
+    }
+
     private static string ExtractTitle(HtmlNode root)
     {
         // 1. Structural: The main project header inside the details section.

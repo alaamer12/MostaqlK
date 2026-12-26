@@ -80,10 +80,25 @@ public sealed class MobileBackendWiringE2ETests
     }
 
     // ------------------------------------------------------------------
-    // E2E-01 — v13 → v14 upgrade and fresh bootstrap produce identical schema
+    // E2E-01 — historical upgrade and fresh bootstrap produce identical schema
     // ------------------------------------------------------------------
     [Fact]
     public async Task SchemaV14_UpgradeFromV13_AndFreshBootstrap_MatchExactly()
+    {
+        await AssertUpgradeMatchesBootstrapAsync(fromVersion: 13);
+    }
+
+    /// <summary>
+    /// v15 (ADR-0022 attribute tables) must apply cleanly on top of a real v14
+    /// database and converge to the same schema a fresh bootstrap produces.
+    /// </summary>
+    [Fact]
+    public async Task SchemaV15_UpgradeFromV14_AndFreshBootstrap_MatchExactly()
+    {
+        await AssertUpgradeMatchesBootstrapAsync(fromVersion: 14);
+    }
+
+    private static async Task AssertUpgradeMatchesBootstrapAsync(int fromVersion)
     {
         // Fresh bootstrap path (what a new install gets).
         using var fresh = TestDatabase.Core();
@@ -93,14 +108,15 @@ public sealed class MobileBackendWiringE2ETests
             freshObjects = SchemaObjects(connection);
         }
 
-        // Upgrade path: replay migration scripts 0001..0013 on an empty database — the real
-        // historical chain — stamp user_version back to 13, then run the real EnsureSchema,
-        // the same call app boot makes, which applies 0014_core_3nf_normalization.
+        // Upgrade path: replay the real historical migration chain through
+        // <paramref name="fromVersion"/> on an empty database, stamp
+        // user_version back, then run the real EnsureSchema — the same call app
+        // boot makes — which applies every migration after it.
         string upgradedPath = Path.Combine(
-            Path.GetTempPath(), $"mostaqlk-e2e-v13-{Guid.NewGuid():N}.db");
+            Path.GetTempPath(), $"mostaqlk-e2e-v{fromVersion}-{Guid.NewGuid():N}.db");
         try
         {
-            await BuildV13DatabaseAsync(upgradedPath);
+            await BuildDatabaseAtVersionAsync(upgradedPath, fromVersion);
             var upgradedFactory = new SqliteConnectionFactory(
                 FilePathBrand.From(PlainString.From(upgradedPath)), ensureSchema: false);
             HashSet<string> upgradedObjects;
@@ -116,7 +132,7 @@ public sealed class MobileBackendWiringE2ETests
                 using var fkCommand = connection.CreateCommand();
                 fkCommand.CommandText = "PRAGMA foreign_key_check;";
                 using var reader = fkCommand.ExecuteReader();
-                Assert.False(reader.HasRows, "foreign_key_check reported violations after v13→v14 upgrade.");
+                Assert.False(reader.HasRows, $"foreign_key_check reported violations after v{fromVersion} upgrade.");
             }
 
             Assert.Equal(SqliteConnectionFactory.CurrentSchemaVersion, userVersion);
@@ -126,6 +142,9 @@ public sealed class MobileBackendWiringE2ETests
                 " | Only-in-upgrade: " + string.Join(", ", upgradedObjects.Except(freshObjects, StringComparer.Ordinal)));
             Assert.Contains("table|project_read_state", freshObjects);
             Assert.Contains("table|user_profile_missing_fields", freshObjects);
+            Assert.Contains("table|project_attributes", freshObjects);
+            Assert.Contains("table|owner_attributes", freshObjects);
+            Assert.Contains("table|source_attribute_definitions", freshObjects);
         }
         finally
         {
@@ -142,10 +161,11 @@ public sealed class MobileBackendWiringE2ETests
     }
 
     /// <summary>
-    /// Replays the numbered migration scripts through v13 on an empty database so the upgrade
-    /// path under test is the real historical chain, not a hand-trimmed bootstrap copy.
+    /// Replays the numbered migration scripts through <paramref name="version"/> on an
+    /// empty database so the upgrade path under test is the real historical chain,
+    /// not a hand-trimmed bootstrap copy.
     /// </summary>
-    private static async Task BuildV13DatabaseAsync(string dbPath)
+    private static async Task BuildDatabaseAtVersionAsync(string dbPath, int version)
     {
         if (File.Exists(dbPath))
         {
@@ -157,7 +177,7 @@ public sealed class MobileBackendWiringE2ETests
             new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString());
         await connection.OpenAsync().ConfigureAwait(false);
         foreach (var step in module.Migrations
-                     .Where(m => m.Version.Value <= 13)
+                     .Where(m => m.Version.Value <= version)
                      .OrderBy(m => m.Version.Value))
         {
             using var command = connection.CreateCommand();
@@ -167,7 +187,7 @@ public sealed class MobileBackendWiringE2ETests
 
         using (var versionCommand = connection.CreateCommand())
         {
-            versionCommand.CommandText = "PRAGMA user_version = 13;";
+            versionCommand.CommandText = $"PRAGMA user_version = {version};";
             await versionCommand.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
     }

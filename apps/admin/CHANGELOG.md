@@ -20,6 +20,27 @@ and this project adheres to
 
 ### Added
 
+- Lossless source-attribute layer (core schema v15, ADR-0022):
+  `source_attribute_definitions` + `project_attributes` + `owner_attributes`
+  pure-3NF tables, `AttributeKey`/`AttributeSectionKind`/`AttributeValueKind`
+  brands, atomic repository writes inside `UpsertDetailsAsync`, read-back on
+  `GetDetailsAsync`/`GetAllDetailsAsync`, `attributes`/`ownerAttributes` fields
+  on the Platform API v1 project resources, generic `SchemaSections` rendering
+  on Desktop/Mobile details, and parser emission from `FieldProvenance` +
+  `og:`/`twitter:`/`description`/`author` meta tags across mostaql, nafezly,
+  and upwork.
+- Upwork detail enrichment via the embedded Nuxt SSR payload
+  (`__NUXT_DATA__` → `vuex.jobDetails.job`/`buyer`): devalue resolver
+  (`UpworkNuxtData`), payload→`ProjectDetails` mapper
+  (`UpworkNuxtJobDetails`) covering budget/engagement/client-activity/
+  segmentation/qualification facts as typed attributes, honest `Failed`
+  downgrade when required columns are absent, and DOM-heuristic fallback for
+  payload-less pages. `UpworkFetcher` migrated onto `SourceTransportPipeline`
+  (Auto→Cffi on DataDome).
+- Elharefa source module (`sources/MostaqlK.Sources.Elharefa`): public JSON-API
+  source — `jobs-sitemap.xml` listing + `find-by-permalink` detail, 10-hex id
+  encoding, lossless attribute emission, icon/banner assets; mounted on
+  desktop/mobile/admin behind `rel.sources.elharefa.enabled`.
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): `Requests`/`Cffi`/
   `Custom`/`Auto` tiers resolved per source through `ISourceDescriptor.Transport`,

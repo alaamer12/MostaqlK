@@ -174,6 +174,23 @@ internal static class RowMaps
     }
 
     /// <summary>
+    /// One <c>project_attributes</c>/<c>owner_attributes</c> value row (v15, ADR-0022).
+    /// <see cref="project_id"/> is only populated by the batch projection in
+    /// <c>GetAllDetailsAsync</c> (per-project queries filter by id instead).
+    /// </summary>
+    internal sealed class AttributeValueRow
+    {
+        public long project_id { get; set; }
+        public string attribute_key { get; set; } = string.Empty;
+        public string section { get; set; } = string.Empty;
+        public int ordinal { get; set; }
+        public string? raw_value { get; set; }
+        public string? normalized_value { get; set; }
+        public string value_kind { get; set; } = string.Empty;
+        public string? unit { get; set; }
+    }
+
+    /// <summary>
     /// FTS5 rank-ordered projection used by <c>FtsQueryService.SearchAsync</c>. Carries the
     /// row's <c>source_id</c> so composite identity resolves like the other readers
     /// (band-subtracted site id + Source), with the query itself scoped to one source.
@@ -403,4 +420,28 @@ internal static class RowMaps
 
     private static PercentageDecimal? ToPercentage(double? value) =>
         value is { } v && PercentageDecimal.TryFrom(PlainDecimal.From((decimal)v), out var result) ? result : null;
+
+    /// <summary>
+    /// Maps one v15 attribute row back to <see cref="ScrapedAttributeValue"/>. Rows whose
+    /// key/section/value-kind fail brand validation are dropped — the write path only stores
+    /// validated brands, so a malformed row indicates storage corruption, not user data.
+    /// </summary>
+    internal static ScrapedAttributeValue? ToAttribute(this AttributeValueRow row)
+    {
+        if (!AttributeKey.TryFrom(PlainString.From(row.attribute_key), out var key)
+            || !AttributeSectionKindExtensions.TryParseWire(PlainString.From(row.section), out var section)
+            || !AttributeValueKindExtensions.TryParseWire(PlainString.From(row.value_kind), out var valueKind))
+        {
+            return null;
+        }
+
+        return new ScrapedAttributeValue(
+            key,
+            section,
+            valueKind,
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, row.ordinal))),
+            string.IsNullOrEmpty(row.raw_value) ? null : PlainString.From(row.raw_value),
+            string.IsNullOrEmpty(row.normalized_value) ? null : PlainString.From(row.normalized_value),
+            string.IsNullOrEmpty(row.unit) ? null : PlainString.From(row.unit));
+    }
 }

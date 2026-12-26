@@ -1,0 +1,18 @@
+{
+  "url": "synthetic - hand-built __NUXT_DATA__ devalue payload",
+  "method": "generated fixture: flat devalue array flattened from a nested jobDetails tree by index-reference emitter",
+  "captured_utc": "2026-12-26T00:00:00+00:00",
+  "http_status": 200,
+  "byte_size": 2847,
+  "sha256": "0165d061670d50068f3702341a84dc475ad2f91110f046e052870b99646fe130",
+  "fixture_kind": "structure-only synthetic payload",
+  "provenance": "Hand-authored minimal Nuxt SSR payload modeled on the live upwork.com jobDetails shape captured 2026-12-26 (vuex.jobDetails.{job,seo,buyer}); every value is synthetic - no real project, client, or personal data.",
+  "scrubbing": "All strings are placeholders; ids are sequential zeros; no upstream content copied.",
+  "why_synthetic_not_excerpt": "The devalue index graph cannot be region-sliced without breaking references; a full live capture is ~1MB. The minimal graph exercises every resolver branch (wrapper tags, nested maps, empty lists, nulls, bools, numbers) at 3KB.",
+  "selector_targets": [
+    "__NUXT_DATA__",
+    "vuex.jobDetails.job",
+    "vuex.jobDetails.buyer",
+    "vuex.jobDetails.seo"
+  ]
+}

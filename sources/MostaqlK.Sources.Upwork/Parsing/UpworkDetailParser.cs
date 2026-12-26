@@ -32,6 +32,15 @@ public static class UpworkDetailParser
         doc.LoadHtml(html.Value);
         var root = doc.DocumentNode;
 
+        // Modern Upwork pages render all job/client facts from the embedded Nuxt
+        // payload; the anonymous DOM carries no client card. Prefer the payload
+        // path and fall back to DOM heuristics for older/stripped pages.
+        var nuxt = UpworkNuxtJobDetails.TryBuild(projectId, html.Value, doc, clock);
+        if (nuxt is not null)
+        {
+            return nuxt;
+        }
+
         var fields = new Dictionary<FieldKey, FieldResolution>();
         var mismatches = new List<FieldMismatch>();
 
@@ -74,6 +83,11 @@ public static class UpworkDetailParser
         }
 
         var now = UtcTimestamp.Now(clock);
+        // Same honest contract as the Nuxt path and mostaql: Enriched is claimed
+        // only when every repository-required column has a value. The DOM
+        // fallback never resolves delivery_days/renewal_period, so it can never
+        // satisfy the contract and always downgrades to Failed.
+        var domEnriched = false;
         var details = new ProjectDetails
         {
             ProjectId = projectId,
@@ -84,7 +98,10 @@ public static class UpworkDetailParser
             Description = PlainString.From(description),
             Budget = ScrapedText.Budget(PlainString.From(budgetText)),
             ProjectType = ScrapedText.ProjectType(PlainString.From(projectType)),
-            ProjectStatus = ScrapedText.ProjectStatus(null),
+            // A fully-rendered public job page is itself the open-state evidence: Upwork
+            // drops closed/awarded posts from search and they stop resolving (see
+            // UpworkStates). There is no on-page status badge to scrape.
+            ProjectStatus = ScrapedText.ProjectStatus(UpworkStates.Open),
             ClientMeta = ScrapedText.ClientMeta(PlainString.From(clientCard.Meta)),
             PublishTimeNumber = publishNumber,
             PublishTimeText = PlainString.From(publishText),
@@ -94,12 +111,14 @@ public static class UpworkDetailParser
             Owner = owner,
             Attachments = [],
             Bidders = [],
-            EnrichmentStatus = EnrichmentStatus.Enriched,
+            EnrichmentStatus = domEnriched ? EnrichmentStatus.Enriched : EnrichmentStatus.Failed,
             DiscoveredAt = now,
-            EnrichedAt = now,
+            EnrichedAt = domEnriched ? now : null,
             FieldProvenance = fields,
             Mismatches = mismatches,
-            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields),
+            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields)
+                .Concat(ScrapedAttributeValueFactory.FromMetaTags(ExtractMetaTags(root)))
+                .ToList(),
         };
 
         return details;
@@ -111,6 +130,26 @@ public static class UpworkDetailParser
             string.IsNullOrWhiteSpace(value) ? null : PlainString.From(value),
             string.IsNullOrWhiteSpace(value) ? ExtractionPath.Unknown : path,
             UnitIntervalDouble.One);
+    }
+
+    private static IEnumerable<(string Key, string? Content)> ExtractMetaTags(HtmlNode root)
+    {
+        var nodes = root.SelectNodes("//meta[@content]");
+        if (nodes is null)
+        {
+            yield break;
+        }
+
+        foreach (var node in nodes)
+        {
+            var key = node.GetAttributeValue("property", string.Empty);
+            if (key.Length == 0)
+            {
+                key = node.GetAttributeValue("name", string.Empty);
+            }
+
+            yield return (key, node.GetAttributeValue("content", string.Empty));
+        }
     }
 
     private static string ExtractTitle(HtmlNode root)

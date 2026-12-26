@@ -188,8 +188,12 @@ public static class UpworkListingParser
     }
 
     /// <summary>
-    /// Upwork job ids sit after the literal <c>_~</c> separator in <c>/jobs/{slug}_~{id}</c>.
-    /// The fetch shortcut <c>/jobs/~{id}</c> uses a bare <c>~</c> and is handled as a fallback.
+    /// Upwork job ids sit after the literal <c>_~</c> separator in <c>/jobs/{slug}_~{wire}</c>.
+    /// The wire form is 21 digits — a constant <c>"02"</c> shard prefix + the 19-digit job
+    /// uid (live-verified 2026-12-26) — which overflows <see cref="long"/> as a whole, so the
+    /// site-local id is the trailing 19 digits (the uid the site's own
+    /// <c>data-ev-job-uid</c> attributes carry). The fetch shortcut <c>/jobs/~{wire}</c>
+    /// uses a bare <c>~</c> and is handled as a fallback.
     /// </summary>
     private static long ExtractProjectIdFromUrl(string url)
     {
@@ -199,22 +203,38 @@ public static class UpworkListingParser
         }
 
         var match = ProjectIdRegex.Match(url);
-        if (match.Success && long.TryParse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var matchedId))
+        if (match.Success && TryParseWireId(match.Groups[1].Value, out var matchedId))
         {
             return matchedId;
         }
 
-        // Fallback: /jobs/~{id} fetch shortcut.
+        // Fallback: /jobs/~{wire} fetch shortcut.
         var tilde = url.IndexOf("/~", StringComparison.Ordinal);
         if (tilde >= 0)
         {
             var digits = new string(url[(tilde + 2)..].TakeWhile(char.IsDigit).ToArray());
-            if (long.TryParse(digits, System.Globalization.CultureInfo.InvariantCulture, out var shortcutId))
+            if (TryParseWireId(digits, out var shortcutId))
             {
                 return shortcutId;
             }
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Reduces a <c>_~</c>/<c>~</c> wire id to the site-local uid: the trailing 19 digits.
+    /// Shorter runs parse as-is (defensive — every observed wire id is 21 digits).
+    /// </summary>
+    private static bool TryParseWireId(string digits, out long id)
+    {
+        id = 0;
+        if (digits.Length > 19)
+        {
+            digits = digits[^19..];
+        }
+
+        return long.TryParse(digits, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out id) && id > 0;
     }
 }

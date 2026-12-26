@@ -98,6 +98,41 @@ public static class ScrapedAttributeValueFactory
     }
 
     /// <summary>
+    /// Creates a boolean-kind attribute from a scraped flag; the raw form is the
+    /// source's own token when supplied, otherwise <c>"true"</c>/<c>"false"</c>.
+    /// </summary>
+    public static ScrapedAttributeValue? Boolean(
+        string key,
+        AttributeSectionKind section,
+        bool? value,
+        string? rawValue = null,
+        int ordinal = 0)
+    {
+        if (value is null && string.IsNullOrWhiteSpace(rawValue))
+        {
+            return null;
+        }
+
+        var raw = !string.IsNullOrWhiteSpace(rawValue)
+            ? rawValue
+            : value is true ? "true" : "false";
+        var normalized = value is true ? "true" : value is false ? "false" : rawValue;
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+
+        return new ScrapedAttributeValue(
+            AttributeKey.From(PlainString.From(SanitizeKey(key))),
+            section,
+            AttributeValueKind.Boolean,
+            NonNegativeInt.From(PlainInt.From(ordinal)),
+            PlainString.From(raw),
+            PlainString.From(normalized),
+            null);
+    }
+
+    /// <summary>
     /// Canonical <see cref="FieldKey"/> members that already have dedicated
     /// <c>projects</c>/<c>owners</c> columns — excluded from attribute emission so
     /// the attribute layer only carries facts without a canonical home (ADR-0022).
@@ -106,6 +141,11 @@ public static class ScrapedAttributeValueFactory
     {
         "title", "description", "budget", "project_type", "renewal_period",
         "duration", "project_status", "published_date", "proposal_count", "skills",
+        // Owner-card and executor facts have dedicated owners./projects. columns —
+        // emitting them as project attributes would double-render the same fact.
+        "owner_name", "registration_date", "hire_rate", "open_projects_count",
+        "in_progress_count", "ongoing_conversations", "executor_name",
+        "completed_projects_count",
     };
 
     /// <summary>
@@ -144,12 +184,67 @@ public static class ScrapedAttributeValueFactory
         return attributes;
     }
 
+    /// <summary>
+    /// Converts a detail page's metadata tags into <see cref="AttributeSectionKind.Meta"/>
+    /// attributes — the lossless capture for facts with no canonical column (ADR-0022).
+    /// Only content-bearing social/descriptive tags are kept (<c>og:*</c>,
+    /// <c>twitter:*</c>, <c>description</c>, <c>author</c>); chrome tags like
+    /// <c>viewport</c>/<c>X-UA-Compatible</c> are page plumbing, not project data.
+    /// Keys are namespaced <c>meta_</c> + sanitized tag name so they can never
+    /// collide with canonical field keys.
+    /// </summary>
+    public static List<ScrapedAttributeValue> FromMetaTags(IEnumerable<(string Key, string? Content)> tags)
+    {
+        var attributes = new List<ScrapedAttributeValue>();
+        var ordinal = 0;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, content) in tags)
+        {
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            var normalizedKey = LowercaseString.FromNormalized(PlainString.From(key.Trim())).Value;
+            if (!normalizedKey.StartsWith("og:", StringComparison.Ordinal)
+                && !normalizedKey.StartsWith("twitter:", StringComparison.Ordinal)
+                && normalizedKey is not ("description" or "author"))
+            {
+                continue;
+            }
+
+            var attribute = Text(
+                $"meta_{normalizedKey}",
+                AttributeSectionKind.Meta,
+                content.Trim(),
+                content.Trim(),
+                ordinal: ordinal++);
+            if (attribute is not null && seen.Add(attribute.Key.ToString()))
+            {
+                attributes.Add(attribute);
+            }
+        }
+
+        return attributes;
+    }
+
     /// <summary>Reduces arbitrary scraped labels to the <c>snake_case</c> attribute-key alphabet.</summary>
     private static string SanitizeKey(string key)
     {
-        var builder = new System.Text.StringBuilder(key.Length);
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return "attribute";
+        }
+
+        var lowered = LowercaseString.FromNormalized(PlainString.From(key.Trim())).Value;
+        var builder = new System.Text.StringBuilder(lowered.Length);
         var pendingSeparator = false;
-        foreach (var ch in key.Trim().ToLowerInvariant())
+        foreach (var ch in lowered)
         {
             if (ch is >= 'a' and <= 'z' or >= '0' and <= '9')
             {

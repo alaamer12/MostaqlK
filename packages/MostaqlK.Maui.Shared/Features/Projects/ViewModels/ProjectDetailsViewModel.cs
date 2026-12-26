@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Formatting;
+using MostaqlK.Core.Languages;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -591,6 +592,17 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     public bool HasSchemaSections => SchemaSections.Count > 0;
 
     /// <summary>
+    /// The v15 lossless attribute layer (ADR-0022): every scraped fact without a canonical
+    /// column, grouped by <see cref="AttributeSectionKind"/> wire name. Project and owner
+    /// attributes share a group when their section kind matches — the section is semantic,
+    /// not per-entity. Empty ⇒ the generic block renders nothing extra.
+    /// </summary>
+    public IReadOnlyList<DetailSectionGroupBinding> AttributeSections { get; private set; } = [];
+
+    /// <summary>Whether the project carries any persisted attribute rows.</summary>
+    public bool HasAttributeSections => AttributeSections.Count > 0;
+
+    /// <summary>
     /// Real UI read of <see cref="SourceCapabilities.HasExecutorInfo"/> (contract §1): the executor
     /// affordance is present iff the active source's capability says so AND the row carries a name.
     /// The layout binds section visibility to this so an absent capability never renders empty.
@@ -937,11 +949,14 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         {
             MetaSections = [];
             SchemaSections = [];
+            AttributeSections = [];
             DecisionFacts = [];
             OwnerStats = [];
             OnPropertyChanged(nameof(MetaSections));
             OnPropertyChanged(nameof(SchemaSections));
+            OnPropertyChanged(nameof(AttributeSections));
             OnPropertyChanged(nameof(HasSchemaSections));
+            OnPropertyChanged(nameof(HasAttributeSections));
             OnPropertyChanged(nameof(DecisionFacts));
             OnPropertyChanged(nameof(HasDecisionFacts));
             OnPropertyChanged(nameof(OwnerStats));
@@ -968,11 +983,28 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
                     r.IsMoney.Value)).ToList()))
             .ToList();
 
+        // v15 attribute layer: grouped by section kind, appended to the generic block so
+        // both hosts render it through the same schema-driven path (ADR-0022).
+        AttributeSections = details.Attributes
+            .Concat(details.Owner.Attributes)
+            .GroupBy(a => a.Section.ToWire().Value, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new DetailSectionGroupBinding(
+                $"attr.{g.Key}",
+                AttributeSectionTitle(g.Key),
+                g.OrderBy(a => a.Ordinal.Value)
+                    .ThenBy(a => a.Key.ToString(), StringComparer.Ordinal)
+                    .Select(AttributeRow)
+                    .ToList()))
+            .ToList();
+
         // Windows renders the project + owner sections specially (decision strip / owner card);
-        // only the remaining generic groups (nafezly's executor block, any future section) go through
-        // the generic schema block. Filtered by section id — schema data, never a source id.
+        // only the remaining generic groups (nafezly's executor block, attribute sections, any
+        // future section) go through the generic schema block. Filtered by section id — schema
+        // data, never a source id.
         SchemaSections = MetaSections
             .Where(g => g.Section is not ("project" or "owner"))
+            .Concat(AttributeSections)
             .ToList();
 
         // The owner card's inline stat cells = the owner-section rows minus the identity fields.
@@ -986,10 +1018,63 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(MetaSections));
         OnPropertyChanged(nameof(SchemaSections));
+        OnPropertyChanged(nameof(AttributeSections));
         OnPropertyChanged(nameof(HasSchemaSections));
+        OnPropertyChanged(nameof(HasAttributeSections));
         OnPropertyChanged(nameof(OwnerStats));
         OnPropertyChanged(nameof(HasOwnerStats));
         OnPropertyChanged(nameof(ShowOwnerCard));
+    }
+
+    /// <summary>
+    /// One attribute value as a schema row: label resolved through the shared <c>field.*</c>
+    /// dictionary when the key matches a canonical field name, humanized snake_case otherwise;
+    /// display prefers the normalized value and appends the unit when present.
+    /// </summary>
+    private static DetailMetaRowBinding AttributeRow(ScrapedAttributeValue attribute)
+    {
+        var value = attribute.NormalizedValue ?? attribute.RawValue;
+        var display = attribute.Unit is { } unit && value is { } v
+            ? $"{v.Value} {unit.Value}"
+            : value?.Value ?? string.Empty;
+        return new DetailMetaRowBinding(
+            attribute.Key.ToString(),
+            $"attr.{attribute.Section.ToWire().Value}",
+            attribute.Ordinal.Value,
+            AttributeFieldLabel(attribute.Key.ToString()),
+            display,
+            false);
+    }
+
+    /// <summary>
+    /// Arabic label for an attribute key: the <c>field.{key}</c> dictionary entry when one
+    /// exists (provenance-derived keys ARE canonical field names), else a humanized key so a
+    /// source-specific attribute never renders blank or raw snake_case.
+    /// </summary>
+    private static string AttributeFieldLabel(string key)
+    {
+        var labelKey = LabelKey.From(PlainString.From($"field.{key}"));
+        var resolved = LanguageDictionaryService.Default.ResolveLabel(labelKey, LanguageTag.Arabic);
+        return string.Equals(resolved.Value, labelKey.ToString(), StringComparison.Ordinal)
+            ? HumanizeKey(key)
+            : resolved.Value;
+    }
+
+    /// <summary>Arabic header for an attribute section wire name, with humanized fallback.</summary>
+    private static string AttributeSectionTitle(string wire)
+    {
+        var labelKey = LabelKey.From(PlainString.From($"attrsection.{wire}"));
+        var resolved = LanguageDictionaryService.Default.ResolveLabel(labelKey, LanguageTag.Arabic);
+        return string.Equals(resolved.Value, labelKey.ToString(), StringComparison.Ordinal)
+            ? HumanizeKey(wire)
+            : resolved.Value;
+    }
+
+    /// <summary>snake_case → "Title Case" fallback for keys/sections with no dictionary entry.</summary>
+    private static string HumanizeKey(string key)
+    {
+        var parts = key.Split('_', StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(' ', parts.Select(p => p.Length == 0 ? p : char.ToUpperInvariant(p[0]) + p[1..]));
     }
 
     /// <summary>

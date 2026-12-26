@@ -151,7 +151,10 @@ public sealed class ProjectsApiModule(
         }
 
         var skills = await feed.GetProjectSkillsAsync(row.InternalProjectId, cancellationToken).ConfigureAwait(false);
-        var projected = PlatformApiModuleSupport.ProjectSummaryJson(row, skills, detail: true, sources);
+        var attributes = await feed.GetProjectAttributesAsync(row.InternalProjectId, cancellationToken).ConfigureAwait(false);
+        var ownerAttributes = await feed.GetOwnerAttributesAsync(row.InternalProjectId, cancellationToken).ConfigureAwait(false);
+        var projected = PlatformApiModuleSupport.ProjectSummaryJson(
+            row, skills, detail: true, sources, attributes, ownerAttributes);
         var masked = PlatformApiModuleSupport.Masked(projected, string.Empty, mask);
         return PlatformApiModuleSupport.Json(masked);
     }

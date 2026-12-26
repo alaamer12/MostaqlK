@@ -837,6 +837,44 @@ public sealed class ProjectRepository : IProjectRepository
                 details.Attachments.Add(assetRow.ToAsset());
             }
 
+            // v15 attribute layer (ADR-0022): project facts plus the owner's, resolved
+            // through the internal owner id the projects row already carries.
+            var attributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                new CommandDefinition("""
+                    SELECT attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit
+                    FROM project_attributes
+                    WHERE project_id = @project_id
+                    ORDER BY attribute_key, ordinal;
+                    """,
+                    new { project_id = internalId }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            foreach (var attributeRow in attributeRows)
+            {
+                if (attributeRow.ToAttribute() is { } attribute)
+                {
+                    details.Attributes.Add(attribute);
+                }
+            }
+
+            if (detailsRow?.owner_id is > 0)
+            {
+                var ownerAttributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                    new CommandDefinition("""
+                        SELECT attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit
+                        FROM owner_attributes
+                        WHERE source_id = @source_id AND owner_id = @owner_id
+                        ORDER BY attribute_key, ordinal;
+                        """,
+                        new { source_id = detailsRow.source_id, owner_id = detailsRow.owner_id.Value },
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+                foreach (var attributeRow in ownerAttributeRows)
+                {
+                    if (attributeRow.ToAttribute() is { } attribute)
+                    {
+                        details.Owner.Attributes.Add(attribute);
+                    }
+                }
+            }
+
             return Result<ProjectDetails?>.Ok(details);
         }
         catch (SqliteException ex)
@@ -1425,6 +1463,44 @@ public sealed class ProjectRepository : IProjectRepository
                     if (projectMap.TryGetValue(asset.ProjectId.Primitive.Value, out var details))
                     {
                         details.Attachments.Add(asset);
+                    }
+                }
+
+                // v15 attribute layer (ADR-0022), batch-loaded: project rows key on
+                // project_id directly; owner rows resolve through each project's
+                // (source_id, owner_id) pair, so an owner's attributes land on every
+                // project that owner posted.
+                var attributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                    new CommandDefinition("""
+                        SELECT project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit
+                        FROM project_attributes
+                        ORDER BY project_id, attribute_key, ordinal;
+                        """, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                foreach (var attributeRow in attributeRows)
+                {
+                    if (attributeRow.ToAttribute() is { } attribute
+                        && projectMap.TryGetValue(attributeRow.project_id, out var details))
+                    {
+                        details.Attributes.Add(attribute);
+                    }
+                }
+
+                var ownerAttributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                    new CommandDefinition("""
+                        SELECT p.project_id, a.attribute_key, a.section, a.ordinal,
+                               a.raw_value, a.normalized_value, a.value_kind, a.unit
+                        FROM owner_attributes a
+                        JOIN projects p ON p.owner_id = a.owner_id AND p.source_id = a.source_id
+                        ORDER BY p.project_id, a.attribute_key, a.ordinal;
+                        """, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                var seenOwnerAttributes = new HashSet<(long ProjectId, string Key, int Ordinal)>();
+                foreach (var attributeRow in ownerAttributeRows)
+                {
+                    if (attributeRow.ToAttribute() is { } attribute
+                        && projectMap.TryGetValue(attributeRow.project_id, out var details)
+                        && seenOwnerAttributes.Add((attributeRow.project_id, attributeRow.attribute_key, attributeRow.ordinal)))
+                    {
+                        details.Owner.Attributes.Add(attribute);
                     }
                 }
             }

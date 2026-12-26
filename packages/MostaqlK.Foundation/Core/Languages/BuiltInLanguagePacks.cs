@@ -170,6 +170,14 @@ public static class BuiltInLanguagePacks
             [LabelKey.From(PlainString.From("section.owner"))] = Ne("Project Owner"),
             [LabelKey.From(PlainString.From("section.executor"))] = Ne("Executor Info"),
 
+            [LabelKey.From(PlainString.From("attrsection.listing"))] = Ne("Listing Facts"),
+            [LabelKey.From(PlainString.From("attrsection.budget"))] = Ne("Budget & Pricing"),
+            [LabelKey.From(PlainString.From("attrsection.client"))] = Ne("Client Facts"),
+            [LabelKey.From(PlainString.From("attrsection.requirements"))] = Ne("Requirements"),
+            [LabelKey.From(PlainString.From("attrsection.meta"))] = Ne("Page Metadata"),
+            [LabelKey.From(PlainString.From("attrsection.detail"))] = Ne("Additional Details"),
+            [LabelKey.From(PlainString.From("attrsection.other"))] = Ne("Other"),
+
             [LabelKey.From(PlainString.From("cap.market_pulse"))] = Ne("Market Pulse & Overview"),
             [LabelKey.From(PlainString.From("cap.award_outcomes"))] = Ne("Award & Closure Outcomes"),
             [LabelKey.From(PlainString.From("cap.bid_velocity"))] = Ne("Bid Velocity & Competition"),
@@ -357,6 +365,14 @@ public static class BuiltInLanguagePacks
             [LabelKey.From(PlainString.From("section.attachments"))] = Ne("المرفقات"),
             [LabelKey.From(PlainString.From("section.owner"))] = Ne("صاحب المشروع"),
             [LabelKey.From(PlainString.From("section.executor"))] = Ne("معلومات المنفذ"),
+
+            [LabelKey.From(PlainString.From("attrsection.listing"))] = Ne("بيانات بطاقة العرض"),
+            [LabelKey.From(PlainString.From("attrsection.budget"))] = Ne("الميزانية والتسعير"),
+            [LabelKey.From(PlainString.From("attrsection.client"))] = Ne("بيانات العميل"),
+            [LabelKey.From(PlainString.From("attrsection.requirements"))] = Ne("المتطلبات"),
+            [LabelKey.From(PlainString.From("attrsection.meta"))] = Ne("بيانات الصفحة"),
+            [LabelKey.From(PlainString.From("attrsection.detail"))] = Ne("تفاصيل إضافية"),
+            [LabelKey.From(PlainString.From("attrsection.other"))] = Ne("أخرى"),
 
             [LabelKey.From(PlainString.From("cap.market_pulse"))] = Ne("نبض السوق والملخص"),
             [LabelKey.From(PlainString.From("cap.award_outcomes"))] = Ne("نتائج الترسية والإغلاق"),

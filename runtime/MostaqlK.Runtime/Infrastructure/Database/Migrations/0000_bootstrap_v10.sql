@@ -277,3 +277,52 @@ BEGIN
         ELSE 1
     END;
 END;
+
+-- v15 (ADR-0022): lossless full-parse 3NF attribute store. Mirrors
+-- 0015_full_parse_3nf_attributes.sql — fresh databases receive the bootstrap
+-- schema with every migration recorded as applied, so the bootstrap must carry
+-- the current shape.
+CREATE TABLE IF NOT EXISTS source_attribute_definitions (
+    source_id   TEXT NOT NULL,
+    attribute_key TEXT NOT NULL,
+    section     TEXT NOT NULL,
+    label       TEXT,
+    value_kind  TEXT NOT NULL,
+    unit        TEXT,
+    PRIMARY KEY (source_id, attribute_key)
+);
+
+CREATE TABLE IF NOT EXISTS project_attributes (
+    project_id      INTEGER NOT NULL,
+    attribute_key   TEXT NOT NULL,
+    section         TEXT NOT NULL,
+    ordinal         INTEGER NOT NULL DEFAULT 0,
+    raw_value       TEXT,
+    normalized_value TEXT,
+    value_kind      TEXT NOT NULL,
+    unit            TEXT,
+    captured_at_utc TEXT NOT NULL,
+    PRIMARY KEY (project_id, attribute_key, ordinal),
+    FOREIGN KEY (project_id) REFERENCES projects (project_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS ix_project_attributes_key
+    ON project_attributes (attribute_key, section);
+
+CREATE TABLE IF NOT EXISTS owner_attributes (
+    source_id       TEXT NOT NULL,
+    owner_id        INTEGER NOT NULL,
+    attribute_key   TEXT NOT NULL,
+    section         TEXT NOT NULL,
+    ordinal         INTEGER NOT NULL DEFAULT 0,
+    raw_value       TEXT,
+    normalized_value TEXT,
+    value_kind      TEXT NOT NULL,
+    unit            TEXT,
+    captured_at_utc TEXT NOT NULL,
+    PRIMARY KEY (source_id, owner_id, attribute_key, ordinal),
+    FOREIGN KEY (source_id, owner_id) REFERENCES owners (source_id, owner_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS ix_owner_attributes_key
+    ON owner_attributes (attribute_key, section);

@@ -99,3 +99,6 @@ apps/web/.env
 
 # Local DocFX / synthetic run artifacts
 docs/docfx/api
+
+# full-ingest-e2e run artifacts (db, captures, logs)
+.debugging/instruments/full-ingest-e2e/out/
