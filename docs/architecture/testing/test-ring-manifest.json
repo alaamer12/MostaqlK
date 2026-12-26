@@ -17,6 +17,8 @@
     "apps/admin/tests/MostaqlK.Admin.Tests/EnrichmentRequestTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/EntitlementAuthorityContractTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/ExportFaultTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/FlagsApiModuleTests.cs": "R3",
+    "apps/admin/tests/MostaqlK.Admin.Tests/IFeatureFlagSourceContractTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/HangfireExecutionTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/HealthTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Admin.Tests/HostSecurityTests.cs": "R3",
@@ -75,6 +77,7 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/FilePreferencesRecoveryTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/FilePreferencesTestStubs.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.Engine.Tests/HardeningTests.cs": "R2",
+    "apps/admin/tests/MostaqlK.Engine.Tests/LocalFlagSnapshotCacheTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/InteractionLoggerRotationTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/LanguageAndMultiscriptStressTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/LanguageDictionaryTests.cs": "R1",
@@ -108,12 +111,14 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/TransportStateStoreTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/TransportTestStubs.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.Engine.Tests/TypingBrandsTests.cs": "R1",
+    "apps/admin/tests/MostaqlK.Engine.Tests/UpworkRolloutTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/TypingPrimitivesTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/WinnabilityEngineTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/WorkerPoolRetentionTests.cs": "R2",
     "apps/admin/tests/MostaqlK.TestSupport/Clocks/StubClock.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeDashboardService.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeExportService.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeFeatureFlagSource.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakePipelineCoordinator.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeSourceDiscovery.cs": "SUPPORT",
     "apps/admin/tests/MostaqlK.TestSupport/Fakes/FakeSourceEnrichment.cs": "SUPPORT",
@@ -225,8 +230,8 @@
         10
       ],
       "R3": [
-        17,
-        30
+        22,
+        42
       ]
     },
     "apps/admin/tests/MostaqlK.E2E": {
@@ -237,8 +242,8 @@
     },
     "apps/admin/tests/MostaqlK.Engine.Tests": {
       "R1": [
-        17,
-        30
+        22,
+        41
       ],
       "R2": [
         12,

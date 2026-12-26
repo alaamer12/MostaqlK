@@ -591,6 +591,52 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
     }
 
     [Fact]
+    public async Task FlagOff_404_IsByteIdentical_ToUnknownRoute()
+    {
+        // /ff non-negotiable: an OFF surface must be indistinguishable from a route
+        // that never existed — same status, same problem body, same content type.
+        // Baseline is an unknown /api/v1 route while the flag is ON (status-code-pages
+        // 404); the kill-switch must produce the identical bytes, not a flavored 404.
+        var unknown = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/never-existed-route"));
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        var unknownBody = await unknown.Content.ReadAsStringAsync();
+        var unknownContentType = unknown.Content.Headers.ContentType?.ToString();
+
+        const string env = "MOSTAQLK_FF_PLATFORM_API_V1";
+        var previous = Environment.GetEnvironmentVariable(env);
+        Environment.SetEnvironmentVariable(env, "false");
+        try
+        {
+            var flagOff = await Client.SendAsync(Authed(HttpMethod.Get, "/api/v1/projects"));
+            Assert.Equal(HttpStatusCode.NotFound, flagOff.StatusCode);
+            var flagOffBody = await flagOff.Content.ReadAsStringAsync();
+
+            // Byte-identity modulo the two per-request fields every problem carries:
+            // `instance` echoes the request path and `traceId` is a fresh GUID — an
+            // attacker must not be able to distinguish OFF-surface from no-route by
+            // any other byte.
+            static JsonElement Normalize(string body)
+            {
+                using var doc = JsonDocument.Parse(body);
+                var clone = doc.RootElement.Clone();
+                var dict = clone.EnumerateObject()
+                    .Where(p => p.Name is not ("instance" or "traceId"))
+                    .ToDictionary(p => p.Name, p => p.Value.GetRawText());
+                return JsonDocument.Parse(JsonSerializer.Serialize(dict)).RootElement.Clone();
+            }
+
+            Assert.Equal(
+                Normalize(unknownBody).GetRawText(),
+                Normalize(flagOffBody).GetRawText());
+            Assert.Equal(unknownContentType, flagOff.Content.Headers.ContentType?.ToString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(env, previous);
+        }
+    }
+
+    [Fact]
     public async Task AdminFlagRoutes_ConsumerKeys_NeverReachAdministratorPolicy()
     {
         // The /api/v1/admin group is cookie-Administrator only: a valid consumer key —

@@ -244,6 +244,59 @@ public sealed class FeatureFlagsTests
     }
 
     [Fact]
+    public void Authority_bus_override_reloads_evaluation_without_restart()
+    {
+        var bus = new MostaqlK.Runtime.Authority.InProcessAuthorityBus();
+        using var evaluator = new RuntimeFeatureFlagEvaluator(
+            FeatureSurface.TelegramBot,
+            TestFlags.Catalog,
+            authorityBus: bus,
+            readEnv: static _ => null);
+
+        Assert.True(evaluator.IsEnabled(TestFlags.TelegramBotDelivery).Value);
+
+        bus.Publish(new MostaqlK.Core.Authority.FeatureFlagOverridden(
+            TestFlags.TelegramBotDelivery, PlainBool.False));
+        var denied = evaluator.Evaluate(TestFlags.TelegramBotDelivery);
+        Assert.False(denied.Value.Value);
+        Assert.Equal(FlagDecisionOrigin.Override, denied.Origin);
+
+        bus.Publish(new MostaqlK.Core.Authority.FeatureFlagOverrideCleared(TestFlags.TelegramBotDelivery));
+        Assert.True(evaluator.IsEnabled(TestFlags.TelegramBotDelivery).Value);
+    }
+
+    [Fact]
+    public void Authority_bus_parent_kill_cascades_to_descendants_live()
+    {
+        var bus = new MostaqlK.Runtime.Authority.InProcessAuthorityBus();
+        var parent = FeatureFlagKey.From(PlainString.From("ops.telegram.module.enabled"));
+        using var evaluator = new RuntimeFeatureFlagEvaluator(
+            FeatureSurface.TelegramBot,
+            TestFlags.Catalog,
+            authorityBus: bus,
+            readEnv: static _ => null);
+
+        Assert.True(evaluator.IsEnabled(TestFlags.TelegramBotDelivery).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.TelegramNewSignups).Value);
+
+        // Operator kills the module flag: every descendant must fail closed through
+        // the ancestor ceiling on the very next evaluation — no restart, no refresh.
+        bus.Publish(new MostaqlK.Core.Authority.FeatureFlagOverridden(parent, PlainBool.False));
+
+        Assert.False(evaluator.IsEnabled(parent).Value);
+        var delivery = evaluator.Evaluate(TestFlags.TelegramBotDelivery);
+        Assert.False(delivery.Value.Value);
+        Assert.Equal(FlagDecisionOrigin.AncestorCeiling, delivery.Origin);
+        var signups = evaluator.Evaluate(TestFlags.TelegramNewSignups);
+        Assert.False(signups.Value.Value);
+        Assert.Equal(FlagDecisionOrigin.AncestorCeiling, signups.Origin);
+
+        bus.Publish(new MostaqlK.Core.Authority.FeatureFlagOverrideCleared(parent));
+        Assert.True(evaluator.IsEnabled(TestFlags.TelegramBotDelivery).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.TelegramNewSignups).Value);
+    }
+
+    [Fact]
     public async Task Profile_crawl_runner_skips_profile_read_when_personalization_flag_is_off()
     {
         var profileRead = new ProbeSourceProfileRead();
