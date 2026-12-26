@@ -11,6 +11,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Features.Flags;
 
 namespace MostaqlK.Background;
 
@@ -115,7 +116,7 @@ public static class BgAppRefresh
             var services = IPlatformApplication.Current?.Services;
             var flags = services?.GetService<IFeatureFlagEvaluator>();
             var settings = services?.GetService<ISettingsRepository>();
-            if ((flags is not null && !flags.IsEnabled(FeatureFlags.MobileBackgroundPolling).Value)
+            if ((flags is not null && !flags.IsEnabled(MobileFlags.OpsMobileBackgroundPolling).Value)
                 || (settings?.GetGlobal(SettingsKeys.MobileBackgroundUserStopped, false) ?? false))
             {
                 complete(true);

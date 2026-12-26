@@ -21,6 +21,7 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
+using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
@@ -195,9 +196,11 @@ public static class MauiProgram
         // One isolated cookie jar + one namespaced settings store per registered source.
         builder.Services.AddSingleton<ICookieJarProvider, CookieJarProvider>();
         builder.Services.AddSingleton<ISettingsRepository, FilePreferencesSettingsRepository>();
-        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new FeatureFlagEvaluator(
+        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new RuntimeFeatureFlagEvaluator(
             FeatureSurface.MauiDesktop,
-            sp.GetRequiredService<ISettingsRepository>()));
+            MostaqlKFlags.Catalog,
+            authorityBus: sp.GetService<IAuthorityBus>(),
+            settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<FeatureGates>();
         builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
         // Which platforms are switched on, and the at-least-one-enabled invariant. One instance for

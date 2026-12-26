@@ -256,13 +256,13 @@ internal static partial class MobileContractsGate
         string iosControllerText = File.Exists(iosController) ? File.ReadAllText(iosController) : string.Empty;
         string androidController = RepoPaths.MobilePath(root, "Platforms", "Android", "Background", "AndroidBackgroundPollController.cs");
         string androidControllerText = File.Exists(androidController) ? File.ReadAllText(androidController) : string.Empty;
-        check("mobile-contracts: IosBackgroundPollController cancels BGTaskScheduler on Stop and both controllers enforce MobileBackgroundPolling flag",
+        check("mobile-contracts: IosBackgroundPollController cancels BGTaskScheduler on Stop and both controllers enforce the mobile background-polling flag",
             File.Exists(iosController)
             && iosControllerText.Contains("BGTaskScheduler.Shared.Cancel", StringComparison.Ordinal)
-            && iosControllerText.Contains("FeatureFlags.MobileBackgroundPolling", StringComparison.Ordinal)
+            && iosControllerText.Contains("MobileFlags.OpsMobileBackgroundPolling", StringComparison.Ordinal)
             && File.Exists(androidController)
-            && androidControllerText.Contains("FeatureFlags.MobileBackgroundPolling", StringComparison.Ordinal)
-            && bgRefreshText.Contains("FeatureFlags.MobileBackgroundPolling", StringComparison.Ordinal),
+            && androidControllerText.Contains("MobileFlags.OpsMobileBackgroundPolling", StringComparison.Ordinal)
+            && bgRefreshText.Contains("MobileFlags.OpsMobileBackgroundPolling", StringComparison.Ordinal),
             iosController);
     }
 

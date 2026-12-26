@@ -265,13 +265,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsAttachmentsSupported => AttachmentsCapability.IsUsable.Value;
 
     /// <summary>Combined /fc and /ff availability of bidder profiles for the active source.</summary>
-    public FeatureAvailability BidderProfilesCapability => EvaluateCapability(CapabilityCatalog.BidderProfiles, FeatureFlags.CoreBidHistory);
+    public FeatureAvailability BidderProfilesCapability => EvaluateCapability(CapabilityCatalog.BidderProfiles, MostaqlKFlags.OpsAnalyticsBidHistory);
 
     /// <summary>Whether bidder profiles are usable for the active source under active feature flags.</summary>
     public bool IsBidderProfilesAvailable => BidderProfilesCapability.IsUsable.Value;
 
     /// <summary>Combined /fc and /ff availability of sniper personalization scoring for the active source.</summary>
-    public FeatureAvailability SniperScoringCapability => EvaluateCapability(CapabilityCatalog.SniperScoring, FeatureFlags.CorePersonalization);
+    public FeatureAvailability SniperScoringCapability => EvaluateCapability(CapabilityCatalog.SniperScoring, MostaqlKFlags.OpsPersonalizationModule);
 
     /// <summary>Availability of packaged services catalog for the active source.</summary>
     public FeatureAvailability CatalogServicesCapability => EvaluateCapability(CapabilityCatalog.CatalogServices);

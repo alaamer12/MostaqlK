@@ -6,6 +6,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Features.Flags;
 
 namespace MostaqlK.Platforms.iOS.Background;
 
@@ -63,7 +64,7 @@ public sealed class IosBackgroundPollController : IMobileBackgroundPollControlle
     {
         try
         {
-            var flagEnabled = _featureFlags is null || _featureFlags.IsEnabled(FeatureFlags.MobileBackgroundPolling).Value;
+            var flagEnabled = _featureFlags is null || _featureFlags.IsEnabled(MobileFlags.OpsMobileBackgroundPolling).Value;
             if (!flagEnabled || IsUserStopped.Value)
             {
                 BGTaskScheduler.Shared.Cancel(BgAppRefresh.TaskIdentifier.Value);

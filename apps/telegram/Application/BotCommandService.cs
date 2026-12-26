@@ -6,6 +6,7 @@ using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Telegram.FeatureFlags;
 
 namespace MostaqlK.Telegram.Application;
 
@@ -56,7 +57,7 @@ public sealed class BotCommandService(
         }
 
         var existing = await subscribers.GetAsync(chatId, cancellationToken);
-        if (existing is null && !flags.IsEnabled(FeatureFlags.TelegramNewSignups).Value)
+        if (existing is null && !flags.IsEnabled(TelegramFlags.OpsTelegramSignups).Value)
         {
             // telegram.new_signups OFF: first contact gets the TG-008 notice and
             // no subscriber row is created; existing subscribers are unaffected.
@@ -79,7 +80,7 @@ public sealed class BotCommandService(
 
         // /filter is flag-gated: OFF maps to Unknown so the menu entry never half-works.
         if (command == TelegramBotCommand.Filter
-            && !flags.IsEnabled(FeatureFlags.TelegramSavedQueries).Value)
+            && !flags.IsEnabled(TelegramFlags.RelTelegramSavedQueries).Value)
         {
             command = TelegramBotCommand.Unknown;
         }

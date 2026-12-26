@@ -9,6 +9,8 @@ using MostaqlK.Telegram.Hosting;
 using MostaqlK.Telegram.Infrastructure.Persistence;
 using MostaqlK.Telegram.Infrastructure.PlatformApi;
 using MostaqlK.Telegram.Infrastructure.Telegram;
+using MostaqlK.Runtime.Features.Flags;
+using MostaqlK.Telegram.FeatureFlags;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -32,9 +34,9 @@ MostaqlK.Core.Platform.ChannelIdentity.SetHostChannel(
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton(TimeProvider.System);
 
-// ---- /ff: lite-tier flags for the TelegramBot surface (env: MOSTAQLK_FF_*) ----
-builder.Services.AddSingleton<IFeatureFlagEvaluator>(
-    new FeatureFlagEvaluator(FeatureSurface.TelegramBot));
+// ---- /ff: scale-tier flags for the TelegramBot surface (env: MOSTAQLK_FF_*) ----
+builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp =>
+    new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog));
 
 // ---- persistence: telegram.sv1.db via the shared schema-module runner ----
 builder.Services.AddSingleton(_ => TelegramDatabase.CreateFactory(options.DataRoot));

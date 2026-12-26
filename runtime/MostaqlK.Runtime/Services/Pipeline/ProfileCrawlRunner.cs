@@ -123,12 +123,12 @@ public sealed class ProfileCrawlRunner
 
     private bool FeatureEnabled()
     {
-        if (_featureFlags is not null && !_featureFlags.IsEnabled(FeatureFlags.CorePersonalization).Value)
+        if (_featureFlags is not null && !_featureFlags.IsEnabled(MostaqlKFlags.OpsPersonalizationModule).Value)
         {
             InteractionLogger.Mark(
                 PlainString.From("ProfileCrawl.DisabledByFlag"),
                 PlainString.From("S"),
-                new { source = _read!.Source.ToString(), flag = FeatureFlags.CorePersonalization.ToString() });
+                new { source = _read!.Source.ToString(), flag = MostaqlKFlags.OpsPersonalizationModule.ToString() });
             return false;
         }
 

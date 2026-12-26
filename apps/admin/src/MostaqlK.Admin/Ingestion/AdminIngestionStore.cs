@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using MostaqlK.Admin.Contracts;
+using MostaqlK.Admin.FeatureFlags;
 using MostaqlK.Core;
 using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Conventions;
@@ -12,6 +13,7 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
@@ -69,7 +71,7 @@ public sealed class AdminIngestionStore
             new OwnerRepository(connectionFactory, registry),
             new PerformerRepository(connectionFactory),
             new ProjectBidderRepository(connectionFactory),
-            new FeatureFlagEvaluator(FeatureSurface.AdminWeb),
+            new RuntimeFeatureFlagEvaluator(FeatureSurface.AdminWeb, AdminFlags.Catalog),
             driftLogger)
     {
     }
@@ -1707,7 +1709,7 @@ public sealed class AdminIngestionStore
         EnsureOk(biddersResult);
 
         var observedIso = CanonicalTimestamp.FormatUtc(UtcInstant.From(observedAtUtc));
-        var recordBidHistory = _featureFlags.IsEnabled(FeatureFlags.CoreBidHistory).Value;
+        var recordBidHistory = _featureFlags.IsEnabled(MostaqlKFlags.OpsAnalyticsBidHistory).Value;
         foreach (var bidder in details.Bidders)
         {
             if (recordBidHistory)

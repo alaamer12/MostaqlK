@@ -4,6 +4,7 @@ using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Features.Flags;
 
 namespace MostaqlK;
 
@@ -36,7 +37,7 @@ public partial class App
             _ = RequestIosNotificationAuthAsync(iosSender);
         }
 
-        // Route through the controller so FeatureFlags.MobileBackgroundPolling and
+        // Route through the controller so MobileFlags.OpsMobileBackgroundPolling and
         // MobileBackgroundUserStopped are honored uniformly with every other sync path.
         _services.GetService<MostaqlK.Services.Background.IMobileBackgroundPollController>()?.EnsureSynced();
     }

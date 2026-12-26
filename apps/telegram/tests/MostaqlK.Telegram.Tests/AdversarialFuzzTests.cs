@@ -8,6 +8,8 @@ using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Infrastructure.Persistence;
 using MostaqlK.Telegram.Infrastructure.PlatformApi;
+using MostaqlK.Runtime.Features.Flags;
+using MostaqlK.Telegram.FeatureFlags;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -579,14 +581,14 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
     }
 
     private static readonly IReadOnlyDictionary<FeatureFlagKey, PlainBool> SavedQueriesOn =
-        new Dictionary<FeatureFlagKey, PlainBool> { [FeatureFlags.TelegramSavedQueries] = PlainBool.True };
+        new Dictionary<FeatureFlagKey, PlainBool> { [TelegramFlags.RelTelegramSavedQueries] = PlainBool.True };
 
     private BotCommandService NewCommandService(FakeTransport transport, FuzzPlatformApi api,
         bool savedQueries = false) =>
         new(new SqliteSubscriberRepository(_factory),
             new SqliteSubscriberQueryRepository(_factory, new SqliteSubscriberRepository(_factory)),
             api, transport,
-            new FeatureFlagEvaluator(FeatureSurface.TelegramBot,
+            new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog,
                 runtimeOverrides: savedQueries ? SavedQueriesOn : null));
 
     [Fact]
@@ -727,7 +729,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
         var stores = new SqliteBotStores(_factory);
         var api = new SeqPlatformApi();
         var options = new TelegramOptions { MaxFeedPagesPerCycle = 3 };
-        var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
+        var flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog);
         var subscribers = new SqliteSubscriberRepository(_factory);
         var queries = new SqliteSubscriberQueryRepository(_factory, subscribers);
         var sync = new FeedSyncService(api, stores, stores, stores, queries, flags, options);

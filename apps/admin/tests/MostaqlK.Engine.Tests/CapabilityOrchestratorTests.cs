@@ -207,11 +207,11 @@ public sealed class CapabilityOrchestratorTests
     {
         ISourceDescriptor[] allSources = [MostaqlSource.Instance, NafezlySource.Instance];
 
-        var enabledEvaluator = new FeatureFlagEvaluator(
+        var enabledEvaluator = TestFlags.Create(
             surface,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreBidHistory] = PlainBool.True,
+                [TestFlags.CoreBidHistory] = PlainBool.True,
             },
             readEnv: static _ => null);
 
@@ -220,16 +220,16 @@ public sealed class CapabilityOrchestratorTests
             CapabilityCatalog.BidderProfiles,
             allSources,
             enabledEvaluator,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             surface);
         Assert.Equal(CapabilityCoverageMode.Partial, whenEnabled.CoverageMode);
         Assert.Single(whenEnabled.SupportedSources);
 
-        var disabledEvaluator = new FeatureFlagEvaluator(
+        var disabledEvaluator = TestFlags.Create(
             surface,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreBidHistory] = PlainBool.False,
+                [TestFlags.CoreBidHistory] = PlainBool.False,
             },
             readEnv: static _ => null);
 
@@ -238,7 +238,7 @@ public sealed class CapabilityOrchestratorTests
             CapabilityCatalog.BidderProfiles,
             allSources,
             disabledEvaluator,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             surface);
         Assert.Equal(CapabilityCoverageMode.Unavailable, whenDisabled.CoverageMode);
         Assert.Empty(whenDisabled.SupportedSources);

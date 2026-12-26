@@ -15,6 +15,7 @@ using MostaqlK.Admin.Api;
 using MostaqlK.Admin.Api.Platform;
 using MostaqlK.Admin.Components;
 using MostaqlK.Admin.Configuration;
+using MostaqlK.Admin.FeatureFlags;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Hangfire;
 using MostaqlK.Admin.Health;
@@ -33,6 +34,7 @@ using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
+using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
@@ -146,15 +148,18 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, AdminIngestionSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminAnalyticsSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminPlatformApiSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, AdminFeatureFlagSchemaModule>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
             schemaModules: sp.GetServices<ISchemaModule>()));
         var settingsRepository = new JsonSettingsRepository(options.SettingsPath);
         builder.Services.AddSingleton<ISettingsRepository>(settingsRepository);
-        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new FeatureFlagEvaluator(
+        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new RuntimeFeatureFlagEvaluator(
             FeatureSurface.AdminWeb,
-            sp.GetRequiredService<ISettingsRepository>()));
+            AdminFlags.Catalog,
+            authorityBus: sp.GetService<IAuthorityBus>(),
+            settings: sp.GetRequiredService<ISettingsRepository>()));
         var runtimeSettingsState = new AdminRuntimeSettingsState(settingsRepository);
         builder.Services.AddSingleton(runtimeSettingsState);
         // An explicitly configured worker count is operator intent and outranks the value the
@@ -328,6 +333,8 @@ public sealed class Program
         builder.Services.AddSingleton<IPlatformApiModule, CategoriesApiModule>();
         builder.Services.AddSingleton<IPlatformApiModule, SkillsApiModule>();
         builder.Services.AddSingleton<IPlatformApiModule, SavedQueriesApiModule>();
+        builder.Services.AddSingleton<SqliteFeatureFlagRepository>();
+        builder.Services.AddSingleton<IPlatformApiModule, FlagsApiModule>();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.UnmappedMemberHandling =
                 System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);
@@ -478,6 +485,12 @@ public sealed class Program
         app.UseAntiforgery();
         app.MapAdminAnalyticsEndpoints();
         app.MapPlatformApiV1();
+        // /ff operator surface: Administrator-policy flag registry + kill-switch overrides.
+        var adminFlagsGroup = app.MapGroup("/api/v1/admin").RequireAuthorization("Administrator");
+        foreach (var flagsModule in app.Services.GetServices<IPlatformApiModule>().OfType<FlagsApiModule>())
+        {
+            flagsModule.MapAdminEndpoints(adminFlagsGroup);
+        }
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-live", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "admin-ready", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });
         app.MapHealthChecks("/health/enrichment", new HealthCheckOptions { Predicate = registration => string.Equals(registration.Name, "enrichment-backlog", StringComparison.Ordinal), ResponseWriter = StructuredHealthResponseWriter.WriteAsync });

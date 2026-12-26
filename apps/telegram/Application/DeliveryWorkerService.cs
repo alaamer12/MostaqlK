@@ -3,6 +3,7 @@ using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
+using MostaqlK.Telegram.FeatureFlags;
 
 namespace MostaqlK.Telegram.Application;
 
@@ -28,7 +29,7 @@ public sealed class DeliveryWorkerService(
     {
         // telegram.bot_delivery OFF: zero sends; sync + ledger continue and the
         // backlog drains on re-enable (flag evaluated once per cycle — /ff chokepoint).
-        if (!flags.IsEnabled(FeatureFlags.TelegramBotDelivery).Value)
+        if (!flags.IsEnabled(TelegramFlags.OpsTelegramDelivery).Value)
         {
             return 0;
         }

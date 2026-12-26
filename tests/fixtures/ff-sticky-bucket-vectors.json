@@ -1,0 +1,66 @@
+{
+  "algorithm": "sha256-first8-be-mod-10000",
+  "material": "{flagKey}|{subject}",
+  "vectors": [
+    {
+      "flagKey": "ops.sources.module.enabled",
+      "subject": "install-0001",
+      "permille": 561
+    },
+    {
+      "flagKey": "ops.sources.module.enabled",
+      "subject": "install-0002",
+      "permille": 1347
+    },
+    {
+      "flagKey": "ops.sources.module.enabled",
+      "subject": "user-42",
+      "permille": 1899
+    },
+    {
+      "flagKey": "ops.personalization.module.enabled",
+      "subject": "install-0001",
+      "permille": 6512
+    },
+    {
+      "flagKey": "rel.sources.upwork.enabled",
+      "subject": "install-0001",
+      "permille": 5529
+    },
+    {
+      "flagKey": "rel.sources.upwork.enabled",
+      "subject": "install-0002",
+      "permille": 1261
+    },
+    {
+      "flagKey": "ops.telegram.delivery.enabled",
+      "subject": "chat-777",
+      "permille": 4665
+    },
+    {
+      "flagKey": "ops.analytics.bid_history.enabled",
+      "subject": "acct-abc",
+      "permille": 2184
+    },
+    {
+      "flagKey": "ops.mobile.background_polling.enabled",
+      "subject": "device-xyz",
+      "permille": 9894
+    },
+    {
+      "flagKey": "ops.platform_api.v1.enabled",
+      "subject": "consumer-tg",
+      "permille": 4179
+    },
+    {
+      "flagKey": "ops.diagnostics.parity_metrics.enabled",
+      "subject": "host-admin",
+      "permille": 8856
+    },
+    {
+      "flagKey": "rel.telegram.queries.saved_queries",
+      "subject": "chat-777",
+      "permille": 4890
+    }
+  ]
+}

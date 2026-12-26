@@ -5,7 +5,10 @@ namespace MostaqlK.Core.FeatureFlags;
 
 /// <summary>
 /// Domain facade over <see cref="IFeatureFlagEvaluator"/> so application surfaces query
-/// business-level feature gates rather than raw <see cref="FeatureFlags"/> constants.
+/// business-level feature gates rather than raw flag constants. Cross-surface
+/// product decisions live here; host-only decisions use the owning app's facade
+/// (<c>IMobileFeatureFacade</c>, <c>IPlatformApiFeatureFacade</c>,
+/// <c>ITelegramFeatureFacade</c>).
 /// </summary>
 public sealed class FeatureGates
 {
@@ -24,16 +27,13 @@ public sealed class FeatureGates
     public FeatureSurface Surface => _evaluator.Surface;
 
     /// <summary>Indicates whether profile and personalization features are enabled.</summary>
-    public PlainBool CanUsePersonalization => _evaluator.IsEnabled(FeatureFlags.CorePersonalization);
+    public PlainBool CanUsePersonalization => _evaluator.IsEnabled(MostaqlKFlags.OpsPersonalizationModule);
 
     /// <summary>Indicates whether bid history and competitor analysis features are enabled.</summary>
-    public PlainBool CanUseBidHistory => _evaluator.IsEnabled(FeatureFlags.CoreBidHistory);
+    public PlainBool CanUseBidHistory => _evaluator.IsEnabled(MostaqlKFlags.OpsAnalyticsBidHistory);
 
     /// <summary>Indicates whether passive parity/drift metrics emission is enabled.</summary>
-    public PlainBool CanEmitParityMetrics => _evaluator.IsEnabled(FeatureFlags.CoreParityMetrics);
-
-    /// <summary>Indicates whether mobile background polling (foreground service / periodic jobs) is enabled.</summary>
-    public PlainBool CanUseMobileBackgroundPolling => _evaluator.IsEnabled(FeatureFlags.MobileBackgroundPolling);
+    public PlainBool CanEmitParityMetrics => _evaluator.IsEnabled(MostaqlKFlags.OpsDiagnosticsParityMetrics);
 
     /// <summary>Evaluates an arbitrary <paramref name="key"/> against the underlying evaluator.</summary>
     public PlainBool IsEnabled(FeatureFlagKey key)

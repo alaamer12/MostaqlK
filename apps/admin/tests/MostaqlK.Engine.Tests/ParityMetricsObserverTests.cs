@@ -112,11 +112,11 @@ public sealed class ParityMetricsObserverTests
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), "mostaqlk-parity-test-" + Guid.NewGuid().ToString("N"));
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
-        var flags = new FeatureFlagEvaluator(
+        var flags = TestFlags.Create(
             FeatureSurface.AdminWeb,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreParityMetrics] = PlainBool.False,
+                [TestFlags.CoreParityMetrics] = PlainBool.False,
             });
 
         try

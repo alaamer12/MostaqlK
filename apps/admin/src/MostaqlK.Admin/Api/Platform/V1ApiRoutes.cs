@@ -20,6 +20,13 @@ public static class V1ApiRoutes
     public const string Queries = "/queries";
     public const string QuerySubscribers = "/queries/{queryId}/subscribers";
     public const string QueryProjects = "/queries/{queryId}/projects";
+    public const string FlagsEvaluate = "/flags/evaluate";
+
+    /// <summary>Routes under the Administrator-policy <c>/api/v1/admin</c> group.</summary>
+    public const string AdminFlags = "/flags";
+    public const string AdminFlagByKey = "/flags/{flagKey}";
+    public const string AdminFlagOverride = "/flags/{flagKey}:override";
+    public const string AdminFlagClearOverride = "/flags/{flagKey}:clearOverride";
 
     /// <summary>Builds the canonical <c>/api/v1/projects/{id}</c> path with an escaped segment.</summary>
     public static string ProjectDetail(string projectId) =>

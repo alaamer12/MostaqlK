@@ -19,6 +19,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Features.Flags;
 
 namespace MostaqlK.Background;
 
@@ -120,7 +121,7 @@ public class PollForegroundService : Service
         {
             var services = IPlatformApplication.Current?.Services;
             var flags = services?.GetService<IFeatureFlagEvaluator>();
-            if (flags is not null && !flags.IsEnabled(MostaqlK.Core.FeatureFlags.FeatureFlags.MobileBackgroundPolling).Value)
+            if (flags is not null && !flags.IsEnabled(MostaqlK.Core.FeatureFlags.MobileFlags.OpsMobileBackgroundPolling).Value)
             {
                 return;
             }

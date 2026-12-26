@@ -2,6 +2,7 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
+using MostaqlK.Telegram.FeatureFlags;
 
 namespace MostaqlK.Telegram.Application;
 
@@ -12,7 +13,7 @@ namespace MostaqlK.Telegram.Application;
 /// restart resumes exactly where it left off — no project is delivered twice
 /// (ledger PK is (chat_id, source_id, site_project_id) with INSERT OR IGNORE).
 /// <para>
-/// When <see cref="FeatureFlags.TelegramSavedQueries"/> is on, each distinct saved query
+/// When <see cref="TelegramFlags.RelTelegramSavedQueries"/> is on, each distinct saved query
 /// gets its own cursor (<c>query:{id}</c>) and feed (<c>/queries/{id}/projects</c>);
 /// matches enqueue for the subscribers HOLDING that query — the query IS the filter,
 /// so source/category prefs do not apply on this channel.
@@ -41,7 +42,7 @@ public sealed class FeedSyncService(
     public async Task<int> SyncOnceAsync(CancellationToken cancellationToken)
     {
         var (seen, _) = await SyncGlobalFeedAsync(cancellationToken);
-        if (flags.IsEnabled(FeatureFlags.TelegramSavedQueries).Value)
+        if (flags.IsEnabled(TelegramFlags.RelTelegramSavedQueries).Value)
         {
             seen += await SyncQueryFeedsAsync(cancellationToken);
         }

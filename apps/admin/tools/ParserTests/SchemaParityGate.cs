@@ -23,7 +23,7 @@ internal static class SchemaParityGate
 
     private static readonly HashSet<string> PlannedOrFlaggedTables = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Guarded under FeatureFlags.CoreBidHistory / CorePersonalization before repository wiring lands.
+        // Guarded under MostaqlKFlags.OpsAnalyticsBidHistory / OpsPersonalizationModule before repository wiring lands.
         "user_bids",
     };
 

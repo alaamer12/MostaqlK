@@ -5,6 +5,8 @@ using MostaqlK.Telegram.Application;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Infrastructure.Persistence;
+using MostaqlK.Runtime.Features.Flags;
+using MostaqlK.Telegram.FeatureFlags;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -42,11 +44,10 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         _api = new FakePlatformApi();
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
 
-        var flags = new FeatureFlagEvaluator(
-            FeatureSurface.TelegramBot,
+        var flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.TelegramSavedQueries] = PlainBool.True,
+                [TelegramFlags.RelTelegramSavedQueries] = PlainBool.True,
             });
         _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
         _sync = new FeedSyncService(_api, stores, stores, stores, subscriberQueries, flags, options);
@@ -369,7 +370,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         var chatId = Chat(9101);
         var subscribers = new SqliteSubscriberRepository(_factory);
         var stores = new SqliteBotStores(_factory);
-        var offFlags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
+        var offFlags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog);
         var sync = new FeedSyncService(_api, stores, stores, stores, _subscriberQueries, offFlags,
             new TelegramOptions { DeliveryBatchSize = 50 });
 

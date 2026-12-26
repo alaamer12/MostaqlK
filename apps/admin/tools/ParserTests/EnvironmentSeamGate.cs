@@ -13,7 +13,7 @@ namespace ParserTests;
 /// <item>admin host: <c>DotEnvLoader</c> + <c>IConfiguration</c> +
 /// <c>AdminEnvironment</c>.</item>
 /// <item>telegram host: <c>TelegramEnvironment</c>.</item>
-/// <item>flags: <c>FeatureFlagEvaluator</c> (reads via ProcessEnvironment).</item>
+/// <item>flags: <c>RuntimeFeatureFlagEvaluator</c> (reads via ProcessEnvironment).</item>
 /// <item>OS/platform boundaries (WebView2, bundle extraction, PATH) stay
 /// seams by nature — they manage process-level plumbing, not app config.</item>
 /// </list>

@@ -19,25 +19,25 @@ public sealed class FeatureAndCapabilityShorthandsTests
     public async Task Feature_flag_shortcuts_branch_on_enabled_disabled_runtime_env_and_settings()
     {
         var settings = new MemorySettingsRepository();
-        settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CoreParityMetrics), false);
+        settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CoreParityMetrics), false);
 
-        var envNamePersonalization = FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CorePersonalization);
-        var evaluator = new FeatureFlagEvaluator(
+        var envNamePersonalization = FeatureFlagKeyMapping.ToEnvironmentVariableName(TestFlags.CorePersonalization);
+        var evaluator = TestFlags.Create(
             FeatureSurface.MauiIos,
             settings: settings,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreBidHistory] = PlainBool.False,
+                [TestFlags.CoreBidHistory] = PlainBool.False,
             },
             readEnv: name => name == envNamePersonalization ? PlainString.From("on") : null);
 
         // ON via env var
         int syncCalls = 0;
-        evaluator.WhenEnabled(FeatureFlags.CorePersonalization, () => syncCalls++);
+        evaluator.WhenEnabled(TestFlags.CorePersonalization, () => syncCalls++);
         Assert.Equal(1, syncCalls);
 
         int asyncCalls = 0;
-        await evaluator.WhenEnabledAsync(FeatureFlags.CorePersonalization, () =>
+        await evaluator.WhenEnabledAsync(TestFlags.CorePersonalization, () =>
         {
             asyncCalls++;
             return Task.CompletedTask;
@@ -45,8 +45,8 @@ public sealed class FeatureAndCapabilityShorthandsTests
         Assert.Equal(1, asyncCalls);
 
         // OFF via runtime override
-        evaluator.WhenEnabled(FeatureFlags.CoreBidHistory, () => syncCalls++);
-        await evaluator.WhenEnabledAsync(FeatureFlags.CoreBidHistory, () =>
+        evaluator.WhenEnabled(TestFlags.CoreBidHistory, () => syncCalls++);
+        await evaluator.WhenEnabledAsync(TestFlags.CoreBidHistory, () =>
         {
             asyncCalls++;
             return Task.CompletedTask;
@@ -55,14 +55,14 @@ public sealed class FeatureAndCapabilityShorthandsTests
         Assert.Equal(1, asyncCalls);
 
         // OFF via settings fallback
-        evaluator.WhenEnabled(FeatureFlags.CoreParityMetrics, () => syncCalls++);
+        evaluator.WhenEnabled(TestFlags.CoreParityMetrics, () => syncCalls++);
         Assert.Equal(1, syncCalls);
 
         // Switch executes only selected branch
         int enabledBranchCalls = 0;
         int disabledBranchCalls = 0;
         string onResult = evaluator.Switch(
-            FeatureFlags.CorePersonalization,
+            TestFlags.CorePersonalization,
             onEnabled: () =>
             {
                 enabledBranchCalls++;
@@ -78,7 +78,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
         Assert.Equal(0, disabledBranchCalls);
 
         string offResult = evaluator.Switch(
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             onEnabled: () =>
             {
                 enabledBranchCalls++;
@@ -94,41 +94,41 @@ public sealed class FeatureAndCapabilityShorthandsTests
         Assert.Equal(1, disabledBranchCalls);
 
         // ValueOrDefault across ON and OFF
-        Assert.Equal(42, evaluator.ValueOrDefault(FeatureFlags.CorePersonalization, 42, 0));
-        Assert.Equal(0, evaluator.ValueOrDefault(FeatureFlags.CoreBidHistory, 42, 0));
-        Assert.Equal(0, evaluator.ValueOrDefault(FeatureFlags.CoreParityMetrics, 42, 0));
+        Assert.Equal(42, evaluator.ValueOrDefault(TestFlags.CorePersonalization, 42, 0));
+        Assert.Equal(0, evaluator.ValueOrDefault(TestFlags.CoreBidHistory, 42, 0));
+        Assert.Equal(0, evaluator.ValueOrDefault(TestFlags.CoreParityMetrics, 42, 0));
     }
 
     [Fact]
     public async Task Feature_flag_shortcuts_validate_arguments_and_uninitialized_keys()
     {
-        var evaluator = new FeatureFlagEvaluator(FeatureSurface.MauiDesktop, readEnv: static _ => null);
+        var evaluator = TestFlags.Create(FeatureSurface.MauiDesktop, readEnv: static _ => null);
 
         Assert.Throws<ArgumentNullException>(() =>
-            FeatureFlagShortcuts.WhenEnabled(null!, FeatureFlags.CorePersonalization, static () => { }));
+            FeatureFlagShortcuts.WhenEnabled(null!, TestFlags.CorePersonalization, static () => { }));
         Assert.Throws<ArgumentNullException>(() =>
-            evaluator.WhenEnabled(FeatureFlags.CorePersonalization, null!));
+            evaluator.WhenEnabled(TestFlags.CorePersonalization, null!));
         Assert.Throws<ArgumentException>(() =>
             evaluator.WhenEnabled(default, static () => { }));
 
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            FeatureFlagShortcuts.WhenEnabledAsync(null!, FeatureFlags.CorePersonalization, static () => Task.CompletedTask));
+            FeatureFlagShortcuts.WhenEnabledAsync(null!, TestFlags.CorePersonalization, static () => Task.CompletedTask));
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            evaluator.WhenEnabledAsync(FeatureFlags.CorePersonalization, null!));
+            evaluator.WhenEnabledAsync(TestFlags.CorePersonalization, null!));
         await Assert.ThrowsAsync<ArgumentException>(() =>
             evaluator.WhenEnabledAsync(default, static () => Task.CompletedTask));
 
         Assert.Throws<ArgumentNullException>(() =>
-            FeatureFlagShortcuts.Switch(null!, FeatureFlags.CorePersonalization, static () => 1, static () => 0));
+            FeatureFlagShortcuts.Switch(null!, TestFlags.CorePersonalization, static () => 1, static () => 0));
         Assert.Throws<ArgumentNullException>(() =>
-            evaluator.Switch(FeatureFlags.CorePersonalization, null!, static () => 0));
+            evaluator.Switch(TestFlags.CorePersonalization, null!, static () => 0));
         Assert.Throws<ArgumentNullException>(() =>
-            evaluator.Switch(FeatureFlags.CorePersonalization, static () => 1, null!));
+            evaluator.Switch(TestFlags.CorePersonalization, static () => 1, null!));
         Assert.Throws<ArgumentException>(() =>
             evaluator.Switch(default, static () => 1, static () => 0));
 
         Assert.Throws<ArgumentNullException>(() =>
-            FeatureFlagShortcuts.ValueOrDefault(null!, FeatureFlags.CorePersonalization, 1, 0));
+            FeatureFlagShortcuts.ValueOrDefault(null!, TestFlags.CorePersonalization, 1, 0));
         Assert.Throws<ArgumentException>(() =>
             evaluator.ValueOrDefault(default, 1, 0));
     }
@@ -141,25 +141,25 @@ public sealed class FeatureAndCapabilityShorthandsTests
     public void Feature_gates_exposes_surface_and_typed_flag_states_across_all_surfaces(FeatureSurface surface)
     {
         var settings = new MemorySettingsRepository();
-        settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CoreParityMetrics), false);
+        settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CoreParityMetrics), false);
 
-        var defaultEvaluator = new FeatureFlagEvaluator(surface, readEnv: static _ => null);
+        var defaultEvaluator = TestFlags.Create(surface, readEnv: static _ => null);
         var defaultGates = new FeatureGates(defaultEvaluator);
 
         Assert.Equal(surface, defaultGates.Surface);
         Assert.True(defaultGates.CanUsePersonalization.Value);
         Assert.True(defaultGates.CanUseBidHistory.Value);
         Assert.True(defaultGates.CanEmitParityMetrics.Value);
-        Assert.True(defaultGates.IsEnabled(FeatureFlags.CorePersonalization).Value);
+        Assert.True(defaultGates.IsEnabled(TestFlags.CorePersonalization).Value);
         Assert.False(defaultGates.IsEnabled(FeatureFlagKey.From(PlainString.From("core.unknown"))).Value);
 
-        var envBidHistory = FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreBidHistory);
-        var overriddenEvaluator = new FeatureFlagEvaluator(
+        var envBidHistory = FeatureFlagKeyMapping.ToEnvironmentVariableName(TestFlags.CoreBidHistory);
+        var overriddenEvaluator = TestFlags.Create(
             surface,
             settings: settings,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CorePersonalization] = PlainBool.False,
+                [TestFlags.CorePersonalization] = PlainBool.False,
             },
             readEnv: name => name == envBidHistory ? PlainString.From("0") : null);
         var overriddenGates = new FeatureGates(overriddenEvaluator);
@@ -168,7 +168,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
         Assert.False(overriddenGates.CanUsePersonalization.Value);
         Assert.False(overriddenGates.CanUseBidHistory.Value);
         Assert.False(overriddenGates.CanEmitParityMetrics.Value);
-        Assert.False(overriddenGates.IsEnabled(FeatureFlags.CorePersonalization).Value);
+        Assert.False(overriddenGates.IsEnabled(TestFlags.CorePersonalization).Value);
 
         Assert.Throws<ArgumentNullException>(() => new FeatureGates(null!));
         Assert.Throws<ArgumentException>(() => defaultGates.IsEnabled(default));
@@ -179,19 +179,19 @@ public sealed class FeatureAndCapabilityShorthandsTests
     {
         ISourceDescriptor[] bothSources = [MostaqlSource.Instance, NafezlySource.Instance];
 
-        var enabledFlags = new FeatureFlagEvaluator(
+        var enabledFlags = TestFlags.Create(
             FeatureSurface.MauiIos,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreBidHistory] = PlainBool.True,
+                [TestFlags.CoreBidHistory] = PlainBool.True,
             },
             readEnv: static _ => null);
 
-        var disabledFlags = new FeatureFlagEvaluator(
+        var disabledFlags = TestFlags.Create(
             FeatureSurface.MauiIos,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CoreBidHistory] = PlainBool.False,
+                [TestFlags.CoreBidHistory] = PlainBool.False,
             },
             readEnv: static _ => null);
 
@@ -200,7 +200,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
             bothSources,
             bothSources,
             CapabilityCatalog.MarketPulse,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             enabledFlags);
         Assert.Equal(FeatureAvailabilityStatus.Available, available.Status);
         Assert.True(available.IsUsable.Value);
@@ -218,7 +218,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
             bothSources,
             bothSources,
             CapabilityCatalog.BidderProfiles,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             enabledFlags);
         Assert.Equal(FeatureAvailabilityStatus.Partial, partial.Status);
         Assert.True(partial.IsUsable.Value);
@@ -235,7 +235,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
         FeatureAvailability unavailableSingle = FeatureAccess.Check(
             MostaqlSource.Instance,
             CapabilityCatalog.BidderProfiles,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             enabledFlags);
         Assert.Equal(FeatureAvailabilityStatus.UnavailableBySource, unavailableSingle.Status);
         Assert.False(unavailableSingle.IsUsable.Value);
@@ -252,7 +252,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
             [],
             bothSources,
             CapabilityCatalog.MarketPulse,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             enabledFlags);
         Assert.Equal(FeatureAvailabilityStatus.UnavailableBySource, unavailableEmpty.Status);
         Assert.False(unavailableEmpty.IsUsable.Value);
@@ -263,14 +263,14 @@ public sealed class FeatureAndCapabilityShorthandsTests
             bothSources,
             bothSources,
             CapabilityCatalog.MarketPulse,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             disabledFlags);
         Assert.Equal(FeatureAvailabilityStatus.DisabledByFlag, disabledSupported.Status);
         Assert.False(disabledSupported.IsUsable.Value);
-        Assert.Equal(FeatureFlags.CoreBidHistory, disabledSupported.GateFlag);
+        Assert.Equal(TestFlags.CoreBidHistory, disabledSupported.GateFlag);
         Assert.NotNull(disabledSupported.Reason);
         Assert.Equal(
-            $"flag:{FeatureFlags.CoreBidHistory}",
+            $"flag:{TestFlags.CoreBidHistory}",
             disabledSupported.Match(
                 available: static () => "ok",
                 partial: static _ => "partial",
@@ -280,7 +280,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
         FeatureAvailability disabledSingle = FeatureAccess.Check(
             NafezlySource.Instance,
             CapabilityCatalog.BidderProfiles,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             disabledFlags);
         Assert.Equal(FeatureAvailabilityStatus.DisabledByFlag, disabledSingle.Status);
         Assert.False(disabledSingle.IsUsable.Value);
@@ -289,7 +289,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
             [],
             bothSources,
             CapabilityCatalog.MarketPulse,
-            FeatureFlags.CoreBidHistory,
+            TestFlags.CoreBidHistory,
             disabledFlags);
         Assert.Equal(FeatureAvailabilityStatus.DisabledByFlag, disabledEmpty.Status);
 
@@ -447,8 +447,8 @@ public sealed class FeatureAndCapabilityShorthandsTests
             [MostaqlSource.Instance],
             allSources,
             CapabilityCatalog.CatalogServices,
-            FeatureFlags.CoreParityMetrics,
-            new FeatureFlagEvaluator(FeatureSurface.MauiDesktop, readEnv: static _ => null));
+            TestFlags.CoreParityMetrics,
+            TestFlags.Create(FeatureSurface.MauiDesktop, readEnv: static _ => null));
         Assert.Equal(FeatureAvailabilityStatus.UnavailableBySource, mostaqlServices.Status);
         Assert.False(mostaqlServices.IsUsable.Value);
         Assert.NotNull(mostaqlServices.Reason);
@@ -469,9 +469,9 @@ public sealed class FeatureAndCapabilityShorthandsTests
 
         // 3. AuthenticatedOnly capability (BidderPriceAndDuration) on Nafezly is usable when CoreBidHistory flag is ON.
         var settings = new MemorySettingsRepository();
-        settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization), false);
+        settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CorePersonalization), false);
 
-        var settingsDisabledEvaluator = new FeatureFlagEvaluator(
+        var settingsDisabledEvaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             settings: settings,
             readEnv: static _ => null);
@@ -479,15 +479,15 @@ public sealed class FeatureAndCapabilityShorthandsTests
         FeatureAvailability sniperDisabledBySettings = FeatureAccess.Check(
             MostaqlSource.Instance,
             CapabilityCatalog.SniperScoring,
-            FeatureFlags.CorePersonalization,
+            TestFlags.CorePersonalization,
             settingsDisabledEvaluator);
         Assert.Equal(FeatureAvailabilityStatus.DisabledByFlag, sniperDisabledBySettings.Status);
         Assert.False(sniperDisabledBySettings.IsUsable.Value);
-        Assert.Equal(FeatureFlags.CorePersonalization, sniperDisabledBySettings.GateFlag);
+        Assert.Equal(TestFlags.CorePersonalization, sniperDisabledBySettings.GateFlag);
 
         // Environment variable overrides global settings fallback.
-        string envPersonalization = FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CorePersonalization).Value;
-        var envEnabledEvaluator = new FeatureFlagEvaluator(
+        string envPersonalization = FeatureFlagKeyMapping.ToEnvironmentVariableName(TestFlags.CorePersonalization).Value;
+        var envEnabledEvaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             settings: settings,
             readEnv: name => string.Equals(name.Value, envPersonalization, StringComparison.Ordinal) ? PlainString.From("on") : null);
@@ -496,18 +496,18 @@ public sealed class FeatureAndCapabilityShorthandsTests
             allSources,
             allSources,
             CapabilityCatalog.SniperScoring,
-            FeatureFlags.CorePersonalization,
+            TestFlags.CorePersonalization,
             envEnabledEvaluator);
         Assert.Equal(FeatureAvailabilityStatus.Available, sniperEnabledByEnv.Status);
         Assert.True(sniperEnabledByEnv.IsUsable.Value);
 
         // Runtime override takes highest precedence over both env var and settings.
-        var runtimeDisabledEvaluator = new FeatureFlagEvaluator(
+        var runtimeDisabledEvaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             settings: settings,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CorePersonalization] = PlainBool.False,
+                [TestFlags.CorePersonalization] = PlainBool.False,
             },
             readEnv: name => string.Equals(name.Value, envPersonalization, StringComparison.Ordinal) ? PlainString.From("on") : null);
 
@@ -515,7 +515,7 @@ public sealed class FeatureAndCapabilityShorthandsTests
             allSources,
             allSources,
             CapabilityCatalog.SniperScoring,
-            FeatureFlags.CorePersonalization,
+            TestFlags.CorePersonalization,
             runtimeDisabledEvaluator);
         Assert.Equal(FeatureAvailabilityStatus.DisabledByFlag, sniperDisabledByRuntime.Status);
         Assert.False(sniperDisabledByRuntime.IsUsable.Value);

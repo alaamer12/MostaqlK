@@ -197,12 +197,12 @@ public sealed class EnrichmentWorker
             return;
         }
 
-        if (_featureFlags is not null && !_featureFlags.IsEnabled(FeatureFlags.CoreBidHistory).Value)
+        if (_featureFlags is not null && !_featureFlags.IsEnabled(MostaqlKFlags.OpsAnalyticsBidHistory).Value)
         {
             InteractionLogger.Mark(
                 PlainString.From("EnrichmentWorker.BiddersDisabledByFlag"),
                 PlainString.From("S"),
-                new { projectId, flag = FeatureFlags.CoreBidHistory.ToString() });
+                new { projectId, flag = MostaqlKFlags.OpsAnalyticsBidHistory.ToString() });
             return;
         }
 

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using MostaqlK.Admin.FeatureFlags;
 using MostaqlK.Core.FeatureFlags;
 
 namespace MostaqlK.Admin.Api.Platform;
@@ -69,7 +70,7 @@ public static class PlatformApiRequestFilter
         }
 
         var flags = http.RequestServices.GetRequiredService<IFeatureFlagEvaluator>();
-        if (!flags.IsEnabled(FeatureFlags.PlatformApiV1).Value)
+        if (!flags.IsEnabled(AdminFlags.OpsPlatformApiV1).Value)
         {
             await PlatformApiProblemMapper.WriteAsync(http, ApiDisabledProblem())
                 .ConfigureAwait(false);

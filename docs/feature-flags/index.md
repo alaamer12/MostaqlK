@@ -38,29 +38,29 @@ Surfaces never call the evaluator directly: each host exposes a domain facade
 `IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`) so UI and business
 logic read capabilities, not flag keys.
 
-## Legacy `lite` constants (migration window)
+## Tier-owned catalogs
 
-Until Phase 2 lands the tier-owned catalogs, the compiled constants in
-`packages/MostaqlK.Foundation/Core/FeatureFlags/FeatureFlags.cs` remain the
-code-facing keys. Each dual-reads its canonical `scale` key first, then the
-legacy key, per the precedence chain above. Registry rows live in
-[`README.md`](README.md).
+Each host owns its flag keys in exactly one catalog; cross-surface product
+flags live in `capabilities/MostaqlK.Capabilities`. Call sites never see raw
+keys — they go through the domain facades (`ISourcesFeatureFacade`,
+`IPersonalizationFeatureFacade`, `IAnalyticsFeatureFacade`,
+`IMobileFeatureFacade`, `IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`).
 
-| Constant | Legacy key | Canonical `scale` key | Dossier |
-| -------- | ---------- | --------------------- | ------- |
-| `FeatureFlags.CorePersonalization` | `core.personalization` | `ops.personalization.module.enabled` | [dossier](ops.personalization.module.enabled/index.md) |
-| `FeatureFlags.CoreBidHistory` | `core.bid_history` | `ops.analytics.bid_history.enabled` | [dossier](ops.analytics.bid_history.enabled/index.md) |
-| `FeatureFlags.CoreParityMetrics` | `core.parity_metrics` | `ops.diagnostics.parity_metrics.enabled` | — |
-| `FeatureFlags.MobileBackgroundPolling` | `mobile.background_polling` | `ops.mobile.background_polling.enabled` | — |
-| `FeatureFlags.PlatformApiV1` | `platform.api_v1` | `ops.platform_api.v1.enabled` | [dossier](ops.platform_api.v1.enabled/index.md) |
-| `FeatureFlags.TelegramBotDelivery` | `telegram.bot_delivery` | `ops.telegram.delivery.enabled` | — |
-| `FeatureFlags.TelegramNewSignups` | `telegram.new_signups` | `ops.telegram.signups.enabled` | — |
-| `FeatureFlags.TelegramDigestBatching` | `telegram.digest_batching` | `rel.telegram.delivery.digest_batching` | — |
-| `FeatureFlags.TelegramWebhookMode` | `telegram.webhook_mode` | `rel.telegram.transport.webhook_mode` | — |
-| `FeatureFlags.TelegramSavedQueries` | `telegram.saved_queries` | `rel.telegram.queries.saved_queries` | — |
+| Catalog | Owning tier | Keys |
+| ------- | ----------- | ---- |
+| `MostaqlKFlags` | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/` | `ops.sources.module.enabled`, `ops.personalization.module.enabled`, `ops.analytics.bid_history.enabled`, `ops.diagnostics.parity_metrics.enabled`, `rel.sources.upwork.enabled` |
+| `MobileFlags` | `apps/mobile/Features/Flags/` | `ops.mobile.background_polling.enabled` |
+| `AdminFlags` | `apps/admin/src/MostaqlK.Admin/FeatureFlags/` | `ops.platform_api.v1.enabled` |
+| `TelegramFlags` | `apps/telegram/FeatureFlags/` | `ops.telegram.module.enabled`, `ops.telegram.delivery.enabled`, `ops.telegram.signups.enabled`, `rel.telegram.delivery.digest_batching`, `rel.telegram.transport.webhook_mode`, `rel.telegram.queries.saved_queries` |
 
-Legacy aliases are removed one release cycle after every host ships
-canonical-key builds (see the ADR's two-step migration).
+## Legacy `lite` aliases (migration window)
+
+`LegacyAliases` (Capabilities) dual-reads the 10 retired `lite` keys
+(`core.personalization`, `mobile.background_polling`, `platform.api_v1`,
+`telegram.*`) — env vars and `ff_*` settings stored under the legacy name
+still resolve when the canonical key is unset. Aliases are removed one
+release cycle after every host ships canonical-key builds (ADR two-step
+migration).
 
 ## Data Safety Rule
 

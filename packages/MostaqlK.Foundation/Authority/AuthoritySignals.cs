@@ -35,6 +35,13 @@ public readonly record struct SessionCookiesInvalidated(SourceId Source) : IAuth
 public readonly record struct FeatureFlagOverridden(FeatureFlagKey Flag, PlainBool IsEnabled) : IAuthoritySignal;
 
 /// <summary>
+/// Emitted when a scoped feature-flag override is cleared so evaluators drop the
+/// override and fall back to the normal precedence chain.
+/// </summary>
+/// <param name="Flag">Normalized feature flag key whose override was cleared.</param>
+public readonly record struct FeatureFlagOverrideCleared(FeatureFlagKey Flag) : IAuthoritySignal;
+
+/// <summary>
 /// Emitted whenever the effective background-polling state flips (in-app toggle, Android
 /// foreground-service Stop action, or any other <c>MobilePollingController</c> path) so chrome,
 /// home power card, and settings surfaces repaint immediately instead of waiting for a poll tick.

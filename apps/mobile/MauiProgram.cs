@@ -23,12 +23,14 @@ using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Features.Search.Views;
 using MostaqlK.Features.Settings;
+using MostaqlK.Features.Flags;
 using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.SearchIndex;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
+using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
@@ -185,9 +187,11 @@ public static class MauiProgram
 
         builder.Services.AddSingleton<ICookieJarProvider, CookieJarProvider>();
         builder.Services.AddSingleton<ISettingsRepository, FilePreferencesSettingsRepository>();
-        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new FeatureFlagEvaluator(
+        builder.Services.AddSingleton<IFeatureFlagEvaluator>(sp => new RuntimeFeatureFlagEvaluator(
             CurrentPlatform.Current == AppPlatform.iOS ? FeatureSurface.MauiIos : FeatureSurface.MauiAndroid,
-            sp.GetRequiredService<ISettingsRepository>()));
+            MobileFlags.Catalog,
+            authorityBus: sp.GetService<IAuthorityBus>(),
+            settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<FeatureGates>();
         builder.Services.AddSingleton<IAuthorityBus, InProcessAuthorityBus>();
         builder.Services.AddSingleton<PlatformEnablement>();

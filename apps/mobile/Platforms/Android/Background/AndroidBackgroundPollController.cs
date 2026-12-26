@@ -10,6 +10,7 @@ using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Primitives;
 using AndroidUri = Android.Net.Uri;
+using MostaqlK.Features.Flags;
 
 namespace MostaqlK.Platforms.Android.Background;
 
@@ -92,7 +93,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
 
         try
         {
-            var flagEnabled = _featureFlags is null || _featureFlags.IsEnabled(FeatureFlags.MobileBackgroundPolling).Value;
+            var flagEnabled = _featureFlags is null || _featureFlags.IsEnabled(MobileFlags.OpsMobileBackgroundPolling).Value;
             if (!flagEnabled || IsUserStopped.Value)
             {
                 MostaqlK.Background.PollForegroundService.StopService(context);

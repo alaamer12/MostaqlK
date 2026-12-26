@@ -17,43 +17,53 @@ public sealed class FeatureFlagsTests
     [InlineData(FeatureSurface.MauiAndroid)]
     [InlineData(FeatureSurface.MauiIos)]
     [InlineData(FeatureSurface.AdminWeb)]
-    public void Declared_flags_default_to_enabled_on_all_surfaces(FeatureSurface surface)
+    public void Ops_flags_default_to_enabled_on_all_surfaces(FeatureSurface surface)
     {
-        var evaluator = new FeatureFlagEvaluator(surface, readEnv: static _ => null);
+        var evaluator = TestFlags.Create(surface, readEnv: static _ => null);
 
         Assert.Equal(surface, evaluator.Surface);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CoreBidHistory).Value);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CoreParityMetrics).Value);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.MobileBackgroundPolling).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CoreBidHistory).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CoreParityMetrics).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.MobileBackgroundPolling).Value);
+    }
+
+    [Fact]
+    public void Release_flags_default_to_disabled()
+    {
+        var evaluator = TestFlags.Create(FeatureSurface.TelegramBot, readEnv: static _ => null);
+
+        Assert.False(evaluator.IsEnabled(TestFlags.TelegramDigestBatching).Value);
+        Assert.False(evaluator.IsEnabled(TestFlags.TelegramWebhookMode).Value);
+        Assert.False(evaluator.IsEnabled(TestFlags.TelegramSavedQueries).Value);
     }
 
     [Fact]
     public void Runtime_overrides_can_disable_and_enable_flags_and_win_precedence()
     {
         var settings = new MemorySettingsRepository();
-        settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization), true);
-        settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory), false);
+        settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CorePersonalization), true);
+        settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CoreBidHistory), false);
 
         var overrides = new Dictionary<FeatureFlagKey, PlainBool>
         {
-            [FeatureFlags.CorePersonalization] = PlainBool.False,
-            [FeatureFlags.CoreBidHistory] = PlainBool.True,
+            [TestFlags.CorePersonalization] = PlainBool.False,
+            [TestFlags.CoreBidHistory] = PlainBool.True,
         };
 
-        var evaluator = new FeatureFlagEvaluator(
+        var evaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             settings: settings,
             runtimeOverrides: overrides,
             readEnv: static name => name.Value switch
             {
-                "MOSTAQLK_FF_CORE_PERSONALIZATION" => PlainString.From("true"),
-                "MOSTAQLK_FF_CORE_BID_HISTORY" => PlainString.From("false"),
+                "MOSTAQLK_FF_OPS_PERSONALIZATION_MODULE_ENABLED" => PlainString.From("true"),
+                "MOSTAQLK_FF_OPS_ANALYTICS_BID_HISTORY_ENABLED" => PlainString.From("false"),
                 _ => null,
             });
 
-        Assert.False(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CoreBidHistory).Value);
+        Assert.False(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CoreBidHistory).Value);
     }
 
     [Theory]
@@ -68,14 +78,42 @@ public sealed class FeatureFlagsTests
     public void Environment_variable_overrides_settings_and_defaults(string rawValue, bool expected) // boundary: xUnit MemberData supplies raw literals
     {
         var settings = new MemorySettingsRepository();
-        settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization), !expected);
+        settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CorePersonalization), !expected);
 
-        var evaluator = new FeatureFlagEvaluator(
+        var evaluator = TestFlags.Create(
             FeatureSurface.AdminWeb,
             settings: settings,
-            readEnv: name => string.Equals(name.Value, "MOSTAQLK_FF_CORE_PERSONALIZATION", StringComparison.Ordinal) ? PlainString.From(rawValue) : null);
+            readEnv: name => string.Equals(name.Value, "MOSTAQLK_FF_OPS_PERSONALIZATION_MODULE_ENABLED", StringComparison.Ordinal) ? PlainString.From(rawValue) : null);
 
-        Assert.Equal(expected, evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
+        Assert.Equal(expected, evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+    }
+
+    [Fact]
+    public void Legacy_alias_env_variable_still_resolves_during_dual_read()
+    {
+        var evaluator = TestFlags.Create(
+            FeatureSurface.MauiDesktop,
+            readEnv: name => string.Equals(name.Value, "MOSTAQLK_FF_CORE_PERSONALIZATION", StringComparison.Ordinal)
+                ? PlainString.From("false")
+                : null);
+
+        Assert.False(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+    }
+
+    [Fact]
+    public void Legacy_alias_key_maps_to_canonical_evaluation()
+    {
+        var legacyKey = FeatureFlagKey.From(PlainString.From("core.personalization"));
+        var evaluator = TestFlags.Create(
+            FeatureSurface.MauiDesktop,
+            runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
+            {
+                [legacyKey] = PlainBool.False,
+            },
+            readEnv: static _ => null);
+
+        Assert.False(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+        Assert.False(evaluator.IsEnabled(legacyKey).Value);
     }
 
     [Theory]
@@ -85,81 +123,98 @@ public sealed class FeatureFlagsTests
     [InlineData("   ")]
     public void Malformed_environment_variable_falls_back_to_safe_default(string malformedValue) // boundary: xUnit MemberData supplies raw literals
     {
-        var evaluator = new FeatureFlagEvaluator(
+        var evaluator = TestFlags.Create(
             FeatureSurface.MauiAndroid,
-            readEnv: name => string.Equals(name.Value, "MOSTAQLK_FF_CORE_PERSONALIZATION", StringComparison.Ordinal) ? PlainString.From(malformedValue) : null);
+            readEnv: name => string.Equals(name.Value, "MOSTAQLK_FF_OPS_PERSONALIZATION_MODULE_ENABLED", StringComparison.Ordinal) ? PlainString.From(malformedValue) : null);
 
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
-        Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("core.unknown_flag"))).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+        Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("ops.unknown_flag"))).Value);
     }
 
     [Fact]
     public void Settings_repository_overrides_default_when_present()
     {
         var settings = new MemorySettingsRepository();
-        settings.SetGlobal(FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory), false);
+        settings.SetGlobal(FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CoreBidHistory), false);
 
-        var evaluator = new FeatureFlagEvaluator(
+        var evaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             settings: settings,
             readEnv: static _ => null);
 
-        Assert.False(evaluator.IsEnabled(FeatureFlags.CoreBidHistory).Value);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
+        Assert.False(evaluator.IsEnabled(TestFlags.CoreBidHistory).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
     }
 
     [Fact]
     public void Throwing_settings_provider_falls_back_to_safe_default()
     {
-        var evaluator = new FeatureFlagEvaluator(
+        var evaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             settings: new ThrowingSettingsRepository(),
             readEnv: static _ => null);
 
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CorePersonalization).Value);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CoreBidHistory).Value);
-        Assert.True(evaluator.IsEnabled(FeatureFlags.CoreParityMetrics).Value);
-        Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("core.unknown_flag"))).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CorePersonalization).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CoreBidHistory).Value);
+        Assert.True(evaluator.IsEnabled(TestFlags.CoreParityMetrics).Value);
+        Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("ops.nonexistent"))).Value);
     }
 
     [Fact]
     public void Unknown_flag_defaults_to_false()
     {
-        var evaluator = new FeatureFlagEvaluator(FeatureSurface.AdminWeb, readEnv: static _ => null);
+        var evaluator = TestFlags.Create(FeatureSurface.AdminWeb, readEnv: static _ => null);
 
-        Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("core.nonexistent"))).Value);
+        Assert.False(evaluator.IsEnabled(FeatureFlagKey.From(PlainString.From("ops.nonexistent"))).Value);
+        var result = evaluator.Evaluate(FeatureFlagKey.From(PlainString.From("ops.nonexistent")));
+        Assert.Equal(FlagDecisionOrigin.Unregistered, result.Origin);
     }
 
     [Fact]
     public void Uninitialized_flag_key_throws_argument_exception()
     {
-        var evaluator = new FeatureFlagEvaluator(FeatureSurface.MauiDesktop, readEnv: static _ => null);
+        var evaluator = TestFlags.Create(FeatureSurface.MauiDesktop, readEnv: static _ => null);
 
         Assert.Throws<ArgumentException>(() => evaluator.IsEnabled(default));
-        Assert.Throws<ArgumentException>(() => FeatureFlags.ToEnvironmentVariableName(default));
-        Assert.Throws<ArgumentException>(() => FeatureFlags.ToSettingsKey(default));
+        Assert.Throws<ArgumentException>(() => FeatureFlagKeyMapping.ToEnvironmentVariableName(default));
+        Assert.Throws<ArgumentException>(() => FeatureFlagKeyMapping.ToSettingsKey(default));
     }
 
     [Fact]
     public void Key_mapping_helpers_format_env_and_settings_keys()
     {
-        Assert.Equal("MOSTAQLK_FF_CORE_PERSONALIZATION", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CorePersonalization).Value);
-        Assert.Equal("MOSTAQLK_FF_CORE_BID_HISTORY", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreBidHistory).Value);
-        Assert.Equal("MOSTAQLK_FF_CORE_PARITY_METRICS", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.CoreParityMetrics).Value);
-        Assert.Equal("MOSTAQLK_FF_MOBILE_BACKGROUND_POLLING", FeatureFlags.ToEnvironmentVariableName(FeatureFlags.MobileBackgroundPolling).Value);
-        Assert.Equal("ff_core_personalization", FeatureFlags.ToSettingsKey(FeatureFlags.CorePersonalization).ToString());
-        Assert.Equal("ff_core_bid_history", FeatureFlags.ToSettingsKey(FeatureFlags.CoreBidHistory).ToString());
-        Assert.Equal("ff_core_parity_metrics", FeatureFlags.ToSettingsKey(FeatureFlags.CoreParityMetrics).ToString());
-        Assert.Equal("ff_mobile_background_polling", FeatureFlags.ToSettingsKey(FeatureFlags.MobileBackgroundPolling).ToString());
+        Assert.Equal("MOSTAQLK_FF_OPS_PERSONALIZATION_MODULE_ENABLED", FeatureFlagKeyMapping.ToEnvironmentVariableName(TestFlags.CorePersonalization).Value);
+        Assert.Equal("MOSTAQLK_FF_OPS_ANALYTICS_BID_HISTORY_ENABLED", FeatureFlagKeyMapping.ToEnvironmentVariableName(TestFlags.CoreBidHistory).Value);
+        Assert.Equal("MOSTAQLK_FF_OPS_DIAGNOSTICS_PARITY_METRICS_ENABLED", FeatureFlagKeyMapping.ToEnvironmentVariableName(TestFlags.CoreParityMetrics).Value);
+        Assert.Equal("MOSTAQLK_FF_OPS_MOBILE_BACKGROUND_POLLING_ENABLED", FeatureFlagKeyMapping.ToEnvironmentVariableName(TestFlags.MobileBackgroundPolling).Value);
+        Assert.Equal("ff_ops_personalization_module_enabled", FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CorePersonalization).ToString());
+        Assert.Equal("ff_ops_analytics_bid_history_enabled", FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CoreBidHistory).ToString());
+        Assert.Equal("ff_ops_diagnostics_parity_metrics_enabled", FeatureFlagKeyMapping.ToSettingsKey(TestFlags.CoreParityMetrics).ToString());
+        Assert.Equal("ff_ops_mobile_background_polling_enabled", FeatureFlagKeyMapping.ToSettingsKey(TestFlags.MobileBackgroundPolling).ToString());
     }
 
     [Fact]
     public void Key_mapping_helpers_normalize_hyphens_and_dots_to_underscores()
     {
-        FeatureFlagKey hyphenated = FeatureFlagKey.From(PlainString.From("core.foo-bar"));
+        FeatureFlagKey hyphenated = FeatureFlagKey.From(PlainString.From("ops.foo-bar"));
 
-        Assert.Equal("MOSTAQLK_FF_CORE_FOO_BAR", FeatureFlags.ToEnvironmentVariableName(hyphenated).Value);
-        Assert.Equal("ff_core_foo_bar", FeatureFlags.ToSettingsKey(hyphenated).ToString());
+        Assert.Equal("MOSTAQLK_FF_OPS_FOO_BAR", FeatureFlagKeyMapping.ToEnvironmentVariableName(hyphenated).Value);
+        Assert.Equal("ff_ops_foo_bar", FeatureFlagKeyMapping.ToSettingsKey(hyphenated).ToString());
+    }
+
+    [Fact]
+    public void Ancestor_ceiling_disables_child_when_parent_is_off()
+    {
+        var evaluator = TestFlags.Create(
+            FeatureSurface.TelegramBot,
+            runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
+            {
+                [FeatureFlagKey.From(PlainString.From("ops.telegram.module.enabled"))] = PlainBool.False,
+            },
+            readEnv: static _ => null);
+
+        Assert.False(evaluator.IsEnabled(TestFlags.TelegramBotDelivery).Value);
+        Assert.Equal(FlagDecisionOrigin.AncestorCeiling, evaluator.Evaluate(TestFlags.TelegramBotDelivery).Origin);
     }
 
     [Fact]
@@ -167,11 +222,11 @@ public sealed class FeatureFlagsTests
     {
         var profileRead = new ProbeSourceProfileRead();
         var snapshotRepo = new ProbeProfileSnapshotRepository();
-        var evaluator = new FeatureFlagEvaluator(
+        var evaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CorePersonalization] = PlainBool.False,
+                [TestFlags.CorePersonalization] = PlainBool.False,
             },
             readEnv: static _ => null);
         var runner = new ProfileCrawlRunner(
@@ -191,11 +246,11 @@ public sealed class FeatureFlagsTests
     {
         var profileRead = new ProbeSourceProfileRead();
         var snapshotRepo = new ProbeProfileSnapshotRepository();
-        var evaluator = new FeatureFlagEvaluator(
+        var evaluator = TestFlags.Create(
             FeatureSurface.MauiDesktop,
             runtimeOverrides: new Dictionary<FeatureFlagKey, PlainBool>
             {
-                [FeatureFlags.CorePersonalization] = PlainBool.True,
+                [TestFlags.CorePersonalization] = PlainBool.True,
             },
             readEnv: static _ => null);
         var runner = new ProfileCrawlRunner(

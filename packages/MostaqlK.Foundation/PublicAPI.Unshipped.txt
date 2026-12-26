@@ -194,20 +194,7 @@ MostaqlK.Core.ErrorOutcomeAttribute.ErrorOutcomeAttribute(MostaqlK.Core.ErrorOut
 MostaqlK.Core.ErrorOutcomeAttribute.Label.get -> string?
 MostaqlK.Core.ErrorOutcomeAttribute.Label.set -> void
 MostaqlK.Core.ErrorOutcomeAttribute.Outcome.get -> MostaqlK.Core.ErrorOutcome
-MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator
-MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.FeatureFlagEvaluator(MostaqlK.Types.Brands.FeatureSurface surface, MostaqlK.Core.Sources.ISettingsRepository? settings = null, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>? runtimeOverrides = null, System.Func<MostaqlK.Types.Primitives.NonEmptyString, MostaqlK.Types.Primitives.PlainString?>? readEnv = null) -> void
-MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureFlagEvaluator.Surface.get -> MostaqlK.Types.Brands.FeatureSurface
-MostaqlK.Core.FeatureFlags.FeatureFlags
 MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts
-MostaqlK.Core.FeatureFlags.FeatureGates
-MostaqlK.Core.FeatureFlags.FeatureGates.CanEmitParityMetrics.get -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureGates.CanUseBidHistory.get -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureGates.CanUseMobileBackgroundPolling.get -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureGates.CanUsePersonalization.get -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureGates.FeatureGates(MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator) -> void
-MostaqlK.Core.FeatureFlags.FeatureGates.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey key) -> MostaqlK.Types.Primitives.PlainBool
-MostaqlK.Core.FeatureFlags.FeatureGates.Surface.get -> MostaqlK.Types.Brands.FeatureSurface
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.IsEnabled(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator.Surface.get -> MostaqlK.Types.Brands.FeatureSurface
@@ -476,13 +463,6 @@ static MostaqlK.Core.Diagnostics.WatchdogPolicy.ShouldSpawnWatchdog(System.Colle
 static MostaqlK.Core.Diagnostics.WatchdogPolicy.TryParseWatchdogArgs(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>! args, out MostaqlK.Types.Primitives.PositiveInt targetPid) -> bool
 static MostaqlK.Core.DomainError.operator !=(MostaqlK.Core.DomainError? left, MostaqlK.Core.DomainError? right) -> bool
 static MostaqlK.Core.DomainError.operator ==(MostaqlK.Core.DomainError? left, MostaqlK.Core.DomainError? right) -> bool
-static MostaqlK.Core.FeatureFlags.FeatureFlags.CoreBidHistory.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.CoreParityMetrics.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.CorePersonalization.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.Defaults.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>!
-static MostaqlK.Core.FeatureFlags.FeatureFlags.MobileBackgroundPolling.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.ToEnvironmentVariableName(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.NonEmptyString
-static MostaqlK.Core.FeatureFlags.FeatureFlags.ToSettingsKey(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Brands.SettingKey
 static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.Switch<T>(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, System.Func<T>! onEnabled, System.Func<T>! onDisabled) -> T
 static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.ValueOrDefault<T>(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, T enabledValue, T disabledValue) -> T
 static MostaqlK.Core.FeatureFlags.FeatureFlagShortcuts.WhenEnabled(this MostaqlK.Core.FeatureFlags.IFeatureFlagEvaluator! evaluator, MostaqlK.Types.Brands.FeatureFlagKey flagKey, System.Action! action) -> void
@@ -723,12 +703,6 @@ static MostaqlK.Core.Primitives.PatchValue<T>.operator ==(MostaqlK.Core.Primitiv
 static MostaqlK.Core.Primitives.CrockfordBase32Id.Encode(long value) -> string!
 static MostaqlK.Core.Primitives.CrockfordBase32Id.EncodeToPlain(long value) -> MostaqlK.Types.Primitives.PlainString
 static MostaqlK.Core.Primitives.CrockfordBase32Id.TryDecode(MostaqlK.Types.Primitives.PlainString input, out long value) -> bool
-static MostaqlK.Core.FeatureFlags.FeatureFlags.PlatformApiV1.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramBotDelivery.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramDigestBatching.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramNewSignups.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramSavedQueries.get -> MostaqlK.Types.Brands.FeatureFlagKey
-static MostaqlK.Core.FeatureFlags.FeatureFlags.TelegramWebhookMode.get -> MostaqlK.Types.Brands.FeatureFlagKey
 MostaqlK.Core.Environment.EnvironmentBusiness
 MostaqlK.Core.Environment.EnvironmentCapabilities
 MostaqlK.Core.Environment.EnvironmentCapabilities.AllowLoopbackOrigins.get -> bool
@@ -919,3 +893,183 @@ static MostaqlK.Core.Environment.ProcessEnvironment.Get(string! name) -> string?
 static MostaqlK.Core.Environment.ProcessEnvironment.GetOrDefault(string! name, string! fallback) -> string!
 static MostaqlK.Core.Environment.ProcessEnvironment.IsSet(string! name) -> bool
 static MostaqlK.Core.Environment.ProcessEnvironment.OverrideReaderForTests(System.Func<string!, string?>? reader) -> void
+MostaqlK.Core.Authority.FeatureFlagOverrideCleared
+MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Deconstruct(out MostaqlK.Types.Brands.FeatureFlagKey Flag) -> void
+MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Equals(MostaqlK.Core.Authority.FeatureFlagOverrideCleared other) -> bool
+MostaqlK.Core.Authority.FeatureFlagOverrideCleared.FeatureFlagOverrideCleared() -> void
+MostaqlK.Core.Authority.FeatureFlagOverrideCleared.FeatureFlagOverrideCleared(MostaqlK.Types.Brands.FeatureFlagKey Flag) -> void
+MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Flag.get -> MostaqlK.Types.Brands.FeatureFlagKey
+MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Flag.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.<Clone>$() -> MostaqlK.Core.FeatureFlags.FeatureFlagDefinition!
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.CleanupTicket.get -> MostaqlK.Types.Primitives.NonEmptyString?
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.CleanupTicket.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Deconstruct(out MostaqlK.Types.Brands.FeatureFlagKey Key, out MostaqlK.Types.Brands.FlagType Type, out MostaqlK.Types.Brands.FlagMode Mode, out MostaqlK.Types.Brands.FlagStatus Status, out MostaqlK.Types.Brands.FeatureFlagKey? Parent, out MostaqlK.Types.Primitives.NonEmptyString Owner, out MostaqlK.Types.Primitives.PlainBool SafeDefault, out MostaqlK.Types.Primitives.PlainString? ReviewBy, out MostaqlK.Types.Primitives.NonEmptyString? CleanupTicket, out MostaqlK.Types.Primitives.NonEmptyString? Description) -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Description.get -> MostaqlK.Types.Primitives.NonEmptyString?
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Description.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Equals(MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? other) -> bool
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.FeatureFlagDefinition(MostaqlK.Types.Brands.FeatureFlagKey Key, MostaqlK.Types.Brands.FlagType Type, MostaqlK.Types.Brands.FlagMode Mode, MostaqlK.Types.Brands.FlagStatus Status, MostaqlK.Types.Brands.FeatureFlagKey? Parent, MostaqlK.Types.Primitives.NonEmptyString Owner, MostaqlK.Types.Primitives.PlainBool SafeDefault, MostaqlK.Types.Primitives.PlainString? ReviewBy = null, MostaqlK.Types.Primitives.NonEmptyString? CleanupTicket = null, MostaqlK.Types.Primitives.NonEmptyString? Description = null) -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Key.get -> MostaqlK.Types.Brands.FeatureFlagKey
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Key.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Mode.get -> MostaqlK.Types.Brands.FlagMode
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Mode.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Owner.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Owner.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Parent.get -> MostaqlK.Types.Brands.FeatureFlagKey?
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Parent.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.ReviewBy.get -> MostaqlK.Types.Primitives.PlainString?
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.ReviewBy.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.SafeDefault.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.SafeDefault.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Status.get -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Status.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Type.get -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Type.init -> void
+MostaqlK.Core.FeatureFlags.FeatureFlagErrors
+MostaqlK.Core.FeatureFlags.FeatureFlagKeyMapping
+MostaqlK.Core.FeatureFlags.FlagBooleanParser
+MostaqlK.Core.FeatureFlags.FlagCatalog
+MostaqlK.Core.FeatureFlags.FlagCatalog.Definitions.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Core.FeatureFlags.FeatureFlagDefinition!>!
+MostaqlK.Core.FeatureFlags.FlagCatalog.Merge(MostaqlK.Core.FeatureFlags.FlagCatalog! other) -> MostaqlK.Core.FeatureFlags.FlagCatalog!
+MostaqlK.Core.FeatureFlags.FlagCatalog.RulesFor(MostaqlK.Types.Brands.FeatureFlagKey key) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FeatureFlags.FlagTargetingRule!>!
+MostaqlK.Core.FeatureFlags.FlagCatalog.RulesForEach() -> System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<MostaqlK.Types.Brands.FeatureFlagKey, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FeatureFlags.FlagTargetingRule!>!>>!
+MostaqlK.Core.FeatureFlags.FlagCatalog.TryGetDefinition(MostaqlK.Types.Brands.FeatureFlagKey key, out MostaqlK.Core.FeatureFlags.FeatureFlagDefinition! definition) -> bool
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin.AncestorCeiling = 0 -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin.Environment = 2 -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin.Override = 1 -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin.SafeDefault = 5 -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin.Source = 3 -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin.TargetingRule = 4 -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagDecisionOrigin.Unregistered = 6 -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.<Clone>$() -> MostaqlK.Core.FeatureFlags.FlagEvaluationContext!
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.AppVersion.get -> MostaqlK.Types.Primitives.PlainString?
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.AppVersion.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Channel.get -> MostaqlK.Types.Brands.ReleaseChannel
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Channel.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Deconstruct(out MostaqlK.Types.Brands.FeatureSurface Surface, out MostaqlK.Types.Brands.ReleaseChannel Channel, out MostaqlK.Core.Environment.EnvironmentMode Environment, out MostaqlK.Types.Brands.SourceId? Source, out MostaqlK.Types.Primitives.PlainString? AppVersion, out MostaqlK.Types.Brands.BucketSubjectKey? Subject, out System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.CapabilityId>? SupportedCapabilities) -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Environment.get -> MostaqlK.Core.Environment.EnvironmentMode
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Environment.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Equals(MostaqlK.Core.FeatureFlags.FlagEvaluationContext? other) -> bool
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.FlagEvaluationContext(MostaqlK.Types.Brands.FeatureSurface Surface, MostaqlK.Types.Brands.ReleaseChannel Channel, MostaqlK.Core.Environment.EnvironmentMode Environment, MostaqlK.Types.Brands.SourceId? Source = null, MostaqlK.Types.Primitives.PlainString? AppVersion = null, MostaqlK.Types.Brands.BucketSubjectKey? Subject = null, System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.CapabilityId>? SupportedCapabilities = null) -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Source.get -> MostaqlK.Types.Brands.SourceId?
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Source.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Subject.get -> MostaqlK.Types.Brands.BucketSubjectKey?
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Subject.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.SupportedCapabilities.get -> System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.CapabilityId>?
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.SupportedCapabilities.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Surface.get -> MostaqlK.Types.Brands.FeatureSurface
+MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Surface.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Deconstruct(out MostaqlK.Types.Primitives.PlainBool Value, out MostaqlK.Core.FeatureFlags.FlagDecisionOrigin Origin, out MostaqlK.Types.Brands.FlagRuleId? MatchedRuleId) -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Equals(MostaqlK.Core.FeatureFlags.FlagEvaluationResult other) -> bool
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.FlagEvaluationResult() -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.FlagEvaluationResult(MostaqlK.Types.Primitives.PlainBool Value, MostaqlK.Core.FeatureFlags.FlagDecisionOrigin Origin, MostaqlK.Types.Brands.FlagRuleId? MatchedRuleId = null) -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.IsEnabled.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.MatchedRuleId.get -> MostaqlK.Types.Brands.FlagRuleId?
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.MatchedRuleId.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Origin.get -> MostaqlK.Core.FeatureFlags.FlagDecisionOrigin
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Origin.init -> void
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Value.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Value.init -> void
+MostaqlK.Core.FeatureFlags.FlagRuleEngine
+MostaqlK.Core.FeatureFlags.FlagRuleMatch
+MostaqlK.Core.FeatureFlags.FlagSnapshot
+MostaqlK.Core.FeatureFlags.FlagSnapshot.<Clone>$() -> MostaqlK.Core.FeatureFlags.FlagSnapshot!
+MostaqlK.Core.FeatureFlags.FlagSnapshot.Deconstruct(out System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>! Flags, out MostaqlK.Types.Primitives.PlainString? ETag, out MostaqlK.Types.Brands.UtcTimestamp FetchedAtUtc, out MostaqlK.Types.Primitives.PositiveInt? TtlSeconds) -> void
+MostaqlK.Core.FeatureFlags.FlagSnapshot.ETag.get -> MostaqlK.Types.Primitives.PlainString?
+MostaqlK.Core.FeatureFlags.FlagSnapshot.ETag.init -> void
+MostaqlK.Core.FeatureFlags.FlagSnapshot.Equals(MostaqlK.Core.FeatureFlags.FlagSnapshot? other) -> bool
+MostaqlK.Core.FeatureFlags.FlagSnapshot.FetchedAtUtc.get -> MostaqlK.Types.Brands.UtcTimestamp
+MostaqlK.Core.FeatureFlags.FlagSnapshot.FetchedAtUtc.init -> void
+MostaqlK.Core.FeatureFlags.FlagSnapshot.FlagSnapshot(System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>! Flags, MostaqlK.Types.Primitives.PlainString? ETag, MostaqlK.Types.Brands.UtcTimestamp FetchedAtUtc, MostaqlK.Types.Primitives.PositiveInt? TtlSeconds = null) -> void
+MostaqlK.Core.FeatureFlags.FlagSnapshot.Flags.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.FeatureFlagKey, MostaqlK.Types.Primitives.PlainBool>!
+MostaqlK.Core.FeatureFlags.FlagSnapshot.Flags.init -> void
+MostaqlK.Core.FeatureFlags.FlagSnapshot.TtlSeconds.get -> MostaqlK.Types.Primitives.PositiveInt?
+MostaqlK.Core.FeatureFlags.FlagSnapshot.TtlSeconds.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.<Clone>$() -> MostaqlK.Core.FeatureFlags.FlagTargetingRule!
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Channel.get -> MostaqlK.Types.Brands.ReleaseChannel?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Channel.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Deconstruct(out MostaqlK.Types.Brands.FlagRuleId RuleId, out MostaqlK.Types.Brands.FeatureFlagKey FlagKey, out MostaqlK.Types.Primitives.NonNegativeInt Priority, out MostaqlK.Types.Primitives.PlainBool Enabled, out MostaqlK.Types.Brands.FeatureSurface? Surface, out MostaqlK.Types.Brands.ReleaseChannel? Channel, out MostaqlK.Core.Environment.EnvironmentMode? Environment, out MostaqlK.Types.Brands.SourceId? SourceId, out MostaqlK.Types.Primitives.PlainString? MinAppVersion, out MostaqlK.Types.Primitives.NonNegativeInt? RolloutPermille, out System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>? RequiredCapabilities) -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Enabled.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Enabled.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Environment.get -> MostaqlK.Core.Environment.EnvironmentMode?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Environment.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Equals(MostaqlK.Core.FeatureFlags.FlagTargetingRule? other) -> bool
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.FlagKey.get -> MostaqlK.Types.Brands.FeatureFlagKey
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.FlagKey.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.FlagTargetingRule(MostaqlK.Types.Brands.FlagRuleId RuleId, MostaqlK.Types.Brands.FeatureFlagKey FlagKey, MostaqlK.Types.Primitives.NonNegativeInt Priority, MostaqlK.Types.Primitives.PlainBool Enabled, MostaqlK.Types.Brands.FeatureSurface? Surface = null, MostaqlK.Types.Brands.ReleaseChannel? Channel = null, MostaqlK.Core.Environment.EnvironmentMode? Environment = null, MostaqlK.Types.Brands.SourceId? SourceId = null, MostaqlK.Types.Primitives.PlainString? MinAppVersion = null, MostaqlK.Types.Primitives.NonNegativeInt? RolloutPermille = null, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>? RequiredCapabilities = null) -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.MinAppVersion.get -> MostaqlK.Types.Primitives.PlainString?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.MinAppVersion.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Priority.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Priority.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.RequiredCapabilities.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.RequiredCapabilities.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.RolloutPermille.get -> MostaqlK.Types.Primitives.NonNegativeInt?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.RolloutPermille.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.RuleId.get -> MostaqlK.Types.Brands.FlagRuleId
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.RuleId.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.SourceId.get -> MostaqlK.Types.Brands.SourceId?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.SourceId.init -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Surface.get -> MostaqlK.Types.Brands.FeatureSurface?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Surface.init -> void
+MostaqlK.Core.FeatureFlags.IFeatureFlagSource
+MostaqlK.Core.FeatureFlags.IFeatureFlagSource.GetSnapshotAsync(MostaqlK.Core.FeatureFlags.FlagEvaluationContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<MostaqlK.Core.Result<MostaqlK.Core.FeatureFlags.FlagSnapshot!>>
+MostaqlK.Core.FeatureFlags.StickyBucketHash
+static MostaqlK.Core.FeatureFlags.StickyBucketHash.BucketCount.get -> MostaqlK.Types.Primitives.NonNegativeInt
+override MostaqlK.Core.Authority.FeatureFlagOverrideCleared.GetHashCode() -> int
+override MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Equals(object? obj) -> bool
+override MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.GetHashCode() -> int
+override MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.ToString() -> string!
+override MostaqlK.Core.FeatureFlags.FlagEvaluationContext.Equals(object? obj) -> bool
+override MostaqlK.Core.FeatureFlags.FlagEvaluationContext.GetHashCode() -> int
+override MostaqlK.Core.FeatureFlags.FlagEvaluationContext.ToString() -> string!
+override MostaqlK.Core.FeatureFlags.FlagEvaluationResult.GetHashCode() -> int
+override MostaqlK.Core.FeatureFlags.FlagSnapshot.Equals(object? obj) -> bool
+override MostaqlK.Core.FeatureFlags.FlagSnapshot.GetHashCode() -> int
+override MostaqlK.Core.FeatureFlags.FlagSnapshot.ToString() -> string!
+override MostaqlK.Core.FeatureFlags.FlagTargetingRule.Equals(object? obj) -> bool
+override MostaqlK.Core.FeatureFlags.FlagTargetingRule.GetHashCode() -> int
+override MostaqlK.Core.FeatureFlags.FlagTargetingRule.ToString() -> string!
+static MostaqlK.Core.Authority.FeatureFlagOverrideCleared.operator !=(MostaqlK.Core.Authority.FeatureFlagOverrideCleared left, MostaqlK.Core.Authority.FeatureFlagOverrideCleared right) -> bool
+static MostaqlK.Core.Authority.FeatureFlagOverrideCleared.operator ==(MostaqlK.Core.Authority.FeatureFlagOverrideCleared left, MostaqlK.Core.Authority.FeatureFlagOverrideCleared right) -> bool
+static MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.operator !=(MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? left, MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? right) -> bool
+static MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.operator ==(MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? left, MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? right) -> bool
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.CorruptSnapshot(MostaqlK.Types.Primitives.PlainString path) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.IdempotencyConflict() -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.InvalidFlagKey() -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.OverrideRejected(MostaqlK.Types.Primitives.PlainString detail) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.ParentCycleOrMissing(MostaqlK.Types.Primitives.PlainString detail) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.PreconditionFailed() -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.RemoteFetchFailed(MostaqlK.Types.Primitives.PlainString detail) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.UnregisteredFlag(MostaqlK.Types.Primitives.PlainString key) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FeatureFlags.FeatureFlagKeyMapping.ToEnvironmentVariableName(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Primitives.NonEmptyString
+static MostaqlK.Core.FeatureFlags.FeatureFlagKeyMapping.ToSettingsKey(MostaqlK.Types.Brands.FeatureFlagKey flagKey) -> MostaqlK.Types.Brands.SettingKey
+static MostaqlK.Core.FeatureFlags.FlagBooleanParser.TryParse(MostaqlK.Types.Primitives.PlainString? raw, out MostaqlK.Types.Primitives.PlainBool value) -> bool
+static MostaqlK.Core.FeatureFlags.FlagCatalog.Create(System.Collections.Generic.IEnumerable<MostaqlK.Core.FeatureFlags.FeatureFlagDefinition!>! definitions, System.Collections.Generic.IEnumerable<MostaqlK.Core.FeatureFlags.FlagTargetingRule!>? rules = null) -> MostaqlK.Core.FeatureFlags.FlagCatalog!
+static MostaqlK.Core.FeatureFlags.FlagEvaluationContext.operator !=(MostaqlK.Core.FeatureFlags.FlagEvaluationContext? left, MostaqlK.Core.FeatureFlags.FlagEvaluationContext? right) -> bool
+static MostaqlK.Core.FeatureFlags.FlagEvaluationContext.operator ==(MostaqlK.Core.FeatureFlags.FlagEvaluationContext? left, MostaqlK.Core.FeatureFlags.FlagEvaluationContext? right) -> bool
+static MostaqlK.Core.FeatureFlags.FlagEvaluationResult.operator !=(MostaqlK.Core.FeatureFlags.FlagEvaluationResult left, MostaqlK.Core.FeatureFlags.FlagEvaluationResult right) -> bool
+static MostaqlK.Core.FeatureFlags.FlagEvaluationResult.operator ==(MostaqlK.Core.FeatureFlags.FlagEvaluationResult left, MostaqlK.Core.FeatureFlags.FlagEvaluationResult right) -> bool
+static MostaqlK.Core.FeatureFlags.FlagRuleEngine.EvaluateRules(MostaqlK.Core.FeatureFlags.FeatureFlagDefinition! definition, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FeatureFlags.FlagTargetingRule!>! rules, MostaqlK.Core.FeatureFlags.FlagEvaluationContext! context) -> MostaqlK.Core.FeatureFlags.FlagEvaluationResult
+static MostaqlK.Core.FeatureFlags.FlagRuleEngine.ValidateCatalog(MostaqlK.Core.FeatureFlags.FlagCatalog! catalog) -> void
+static MostaqlK.Core.FeatureFlags.FlagRuleMatch.CapabilitiesMatch(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>? required, System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.CapabilityId>? supported) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.FeatureFlags.FlagRuleMatch.ChannelMatches(MostaqlK.Types.Brands.ReleaseChannel? rule, MostaqlK.Types.Brands.ReleaseChannel context) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.FeatureFlags.FlagRuleMatch.EnvironmentMatches(MostaqlK.Core.Environment.EnvironmentMode? rule, MostaqlK.Core.Environment.EnvironmentMode context) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.FeatureFlags.FlagRuleMatch.Matches(MostaqlK.Core.FeatureFlags.FlagTargetingRule! rule, MostaqlK.Core.FeatureFlags.FlagEvaluationContext! context) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.FeatureFlags.FlagRuleMatch.MinAppVersionMatches(MostaqlK.Types.Primitives.PlainString? minAppVersion, MostaqlK.Types.Primitives.PlainString? appVersion) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.FeatureFlags.FlagRuleMatch.SourceMatches(MostaqlK.Types.Brands.SourceId? rule, MostaqlK.Types.Brands.SourceId? context) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.FeatureFlags.FlagRuleMatch.SurfaceMatches(MostaqlK.Types.Brands.FeatureSurface? rule, MostaqlK.Types.Brands.FeatureSurface context) -> MostaqlK.Types.Primitives.PlainBool
+static MostaqlK.Core.FeatureFlags.FlagSnapshot.Empty(MostaqlK.Types.Brands.UtcTimestamp fetchedAtUtc) -> MostaqlK.Core.FeatureFlags.FlagSnapshot!
+static MostaqlK.Core.FeatureFlags.FlagSnapshot.operator !=(MostaqlK.Core.FeatureFlags.FlagSnapshot? left, MostaqlK.Core.FeatureFlags.FlagSnapshot? right) -> bool
+static MostaqlK.Core.FeatureFlags.FlagSnapshot.operator ==(MostaqlK.Core.FeatureFlags.FlagSnapshot? left, MostaqlK.Core.FeatureFlags.FlagSnapshot? right) -> bool
+static MostaqlK.Core.FeatureFlags.FlagTargetingRule.operator !=(MostaqlK.Core.FeatureFlags.FlagTargetingRule? left, MostaqlK.Core.FeatureFlags.FlagTargetingRule? right) -> bool
+static MostaqlK.Core.FeatureFlags.FlagTargetingRule.operator ==(MostaqlK.Core.FeatureFlags.FlagTargetingRule? left, MostaqlK.Core.FeatureFlags.FlagTargetingRule? right) -> bool
+static MostaqlK.Core.FeatureFlags.StickyBucketHash.ComputePermille(MostaqlK.Types.Brands.FeatureFlagKey flagKey, MostaqlK.Types.Brands.BucketSubjectKey subject) -> MostaqlK.Types.Primitives.NonNegativeInt
+static MostaqlK.Core.FeatureFlags.StickyBucketHash.IsInRollout(MostaqlK.Types.Brands.FeatureFlagKey flagKey, MostaqlK.Types.Brands.BucketSubjectKey subject, MostaqlK.Types.Primitives.NonNegativeInt permille) -> MostaqlK.Types.Primitives.PlainBool
+~override MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.FeatureFlagOverrideCleared.ToString() -> string
+~override MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Equals(object obj) -> bool
+~override MostaqlK.Core.FeatureFlags.FlagEvaluationResult.ToString() -> string

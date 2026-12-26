@@ -1567,3 +1567,73 @@ static MostaqlK.Types.Brands.TelegramMessageId.operator ==(MostaqlK.Types.Brands
 ~override MostaqlK.Types.Brands.TelegramCallbackData.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.TelegramChatId.Equals(object obj) -> bool
 ~override MostaqlK.Types.Brands.TelegramMessageId.Equals(object obj) -> bool
+MostaqlK.Types.Brands.BucketSubjectKey
+MostaqlK.Types.Brands.BucketSubjectKey.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.BucketSubjectKey.BucketSubjectKey() -> void
+MostaqlK.Types.Brands.BucketSubjectKey.Equals(MostaqlK.Types.Brands.BucketSubjectKey other) -> bool
+MostaqlK.Types.Brands.BucketSubjectKey.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.BucketSubjectKeyJsonConverter
+MostaqlK.Types.Brands.BucketSubjectKeyJsonConverter.BucketSubjectKeyJsonConverter() -> void
+MostaqlK.Types.Brands.FlagMode
+MostaqlK.Types.Brands.FlagMode.HardOff = 1 -> MostaqlK.Types.Brands.FlagMode
+MostaqlK.Types.Brands.FlagMode.SoftGate = 0 -> MostaqlK.Types.Brands.FlagMode
+MostaqlK.Types.Brands.FlagModeExtensions
+MostaqlK.Types.Brands.FlagModeJsonConverter
+MostaqlK.Types.Brands.FlagModeJsonConverter.FlagModeJsonConverter() -> void
+MostaqlK.Types.Brands.FlagRuleId
+MostaqlK.Types.Brands.FlagRuleId.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+MostaqlK.Types.Brands.FlagRuleId.Equals(MostaqlK.Types.Brands.FlagRuleId other) -> bool
+MostaqlK.Types.Brands.FlagRuleId.FlagRuleId() -> void
+MostaqlK.Types.Brands.FlagRuleId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.FlagRuleIdJsonConverter
+MostaqlK.Types.Brands.FlagRuleIdJsonConverter.FlagRuleIdJsonConverter() -> void
+MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.Draft = 0 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.Off = 3 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.On = 2 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.Retired = 4 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatus.RollingOut = 1 -> MostaqlK.Types.Brands.FlagStatus
+MostaqlK.Types.Brands.FlagStatusExtensions
+MostaqlK.Types.Brands.FlagStatusJsonConverter
+MostaqlK.Types.Brands.FlagStatusJsonConverter.FlagStatusJsonConverter() -> void
+MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Experiment = 2 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Ops = 0 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Permission = 3 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagType.Release = 1 -> MostaqlK.Types.Brands.FlagType
+MostaqlK.Types.Brands.FlagTypeExtensions
+MostaqlK.Types.Brands.FlagTypeJsonConverter
+MostaqlK.Types.Brands.FlagTypeJsonConverter.FlagTypeJsonConverter() -> void
+MostaqlK.Types.Brands.ReleaseChannel
+MostaqlK.Types.Brands.ReleaseChannel.Canary = 1 -> MostaqlK.Types.Brands.ReleaseChannel
+MostaqlK.Types.Brands.ReleaseChannel.Stable = 0 -> MostaqlK.Types.Brands.ReleaseChannel
+MostaqlK.Types.Brands.ReleaseChannelExtensions
+MostaqlK.Types.Brands.ReleaseChannelJsonConverter
+MostaqlK.Types.Brands.ReleaseChannelJsonConverter.ReleaseChannelJsonConverter() -> void
+override MostaqlK.Types.Brands.BucketSubjectKey.GetHashCode() -> int
+override MostaqlK.Types.Brands.BucketSubjectKey.ToString() -> string!
+override MostaqlK.Types.Brands.FlagRuleId.GetHashCode() -> int
+override MostaqlK.Types.Brands.FlagRuleId.ToString() -> string!
+static MostaqlK.Types.Brands.BucketSubjectKey.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.BucketSubjectKey
+static MostaqlK.Types.Brands.BucketSubjectKey.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.BucketSubjectKey key) -> bool
+static MostaqlK.Types.Brands.BucketSubjectKey.operator !=(MostaqlK.Types.Brands.BucketSubjectKey left, MostaqlK.Types.Brands.BucketSubjectKey right) -> bool
+static MostaqlK.Types.Brands.BucketSubjectKey.operator ==(MostaqlK.Types.Brands.BucketSubjectKey left, MostaqlK.Types.Brands.BucketSubjectKey right) -> bool
+static MostaqlK.Types.Brands.FlagModeExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagMode fallback = MostaqlK.Types.Brands.FlagMode.SoftGate) -> MostaqlK.Types.Brands.FlagMode
+static MostaqlK.Types.Brands.FlagModeExtensions.ToWire(this MostaqlK.Types.Brands.FlagMode mode) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagModeExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagMode mode) -> bool
+static MostaqlK.Types.Brands.FlagRuleId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FlagRuleId
+static MostaqlK.Types.Brands.FlagRuleId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FlagRuleId id) -> bool
+static MostaqlK.Types.Brands.FlagRuleId.operator !=(MostaqlK.Types.Brands.FlagRuleId left, MostaqlK.Types.Brands.FlagRuleId right) -> bool
+static MostaqlK.Types.Brands.FlagRuleId.operator ==(MostaqlK.Types.Brands.FlagRuleId left, MostaqlK.Types.Brands.FlagRuleId right) -> bool
+static MostaqlK.Types.Brands.FlagStatusExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagStatus fallback = MostaqlK.Types.Brands.FlagStatus.Draft) -> MostaqlK.Types.Brands.FlagStatus
+static MostaqlK.Types.Brands.FlagStatusExtensions.ToWire(this MostaqlK.Types.Brands.FlagStatus status) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagStatusExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagStatus status) -> bool
+static MostaqlK.Types.Brands.FlagTypeExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.FlagType fallback = MostaqlK.Types.Brands.FlagType.Ops) -> MostaqlK.Types.Brands.FlagType
+static MostaqlK.Types.Brands.FlagTypeExtensions.ToKeyPrefix(this MostaqlK.Types.Brands.FlagType type) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagTypeExtensions.ToStorageName(this MostaqlK.Types.Brands.FlagType type) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.FlagTypeExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.FlagType type) -> bool
+static MostaqlK.Types.Brands.ReleaseChannelExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.ReleaseChannel fallback = MostaqlK.Types.Brands.ReleaseChannel.Stable) -> MostaqlK.Types.Brands.ReleaseChannel
+static MostaqlK.Types.Brands.ReleaseChannelExtensions.ToWire(this MostaqlK.Types.Brands.ReleaseChannel channel) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.ReleaseChannelExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.ReleaseChannel channel) -> bool
+~override MostaqlK.Types.Brands.BucketSubjectKey.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.FlagRuleId.Equals(object obj) -> bool

@@ -7,6 +7,8 @@ using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Infrastructure.Persistence;
 using MostaqlK.Telegram.Infrastructure.PlatformApi;
+using MostaqlK.Runtime.Features.Flags;
+using MostaqlK.Telegram.FeatureFlags;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -42,7 +44,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         _transport = new FakeTransport();
         _api = new FailingPlatformApi();
         var options = new TelegramOptions { DeliveryBatchSize = 50 };
-        var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
+        var flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog);
 
         _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, flags);
         _sync = new FeedSyncService(_api, _stores, _stores, _stores, subscriberQueries, flags, options);
@@ -214,12 +216,12 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     [Fact]
     public async Task Flag_NewSignupsOff_FirstContact_NoticeNoRow()
     {
-        const string env = "MOSTAQLK_FF_TELEGRAM_NEW_SIGNUPS";
+        var env = FeatureFlagKeyMapping.ToEnvironmentVariableName(TelegramFlags.OpsTelegramSignups).Value;
         var previous = Environment.GetEnvironmentVariable(env);
         Environment.SetEnvironmentVariable(env, "false");
         try
         {
-            var flags = new FeatureFlagEvaluator(FeatureSurface.TelegramBot);
+            var flags = new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog);
             var commands = new BotCommandService(
                 new SqliteSubscriberRepository(_factory),
                 new SqliteSubscriberQueryRepository(_factory, new SqliteSubscriberRepository(_factory)),
@@ -247,14 +249,14 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
 
-        const string env = "MOSTAQLK_FF_TELEGRAM_BOT_DELIVERY";
+        var env = FeatureFlagKeyMapping.ToEnvironmentVariableName(TelegramFlags.OpsTelegramDelivery).Value;
         var previous = Environment.GetEnvironmentVariable(env);
         Environment.SetEnvironmentVariable(env, "false");
         try
         {
             var offWorker = new DeliveryWorkerService(
                 _stores, _transport, new FakeFieldSupport(), new TelegramOptions { DeliveryBatchSize = 50 },
-                new FeatureFlagEvaluator(FeatureSurface.TelegramBot));
+                new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog));
             Assert.Equal(0, await offWorker.DispatchDueAsync(CancellationToken.None));
         }
         finally

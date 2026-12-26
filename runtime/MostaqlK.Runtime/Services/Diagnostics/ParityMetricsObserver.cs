@@ -66,7 +66,7 @@ public sealed record ParityDailyMetricsRecord(
 /// <c>{metricsRoot}/parity/{yyyy-MM-dd}/parity-metrics-NNN.jsonl</c>.
 /// The observer never throws into the pipeline, never blocks callers (bounded channel,
 /// drop-oldest), and is doubly opt-in: it is only active when a host constructs it AND the
-/// <see cref="FeatureFlags.CoreParityMetrics"/> flag evaluates enabled (sampled once at
+/// <see cref="MostaqlKFlags.OpsDiagnosticsParityMetrics"/> flag evaluates enabled (sampled once at
 /// construction — flag evaluation reads environment/settings and must not run per record).
 /// </summary>
 public sealed class ParityMetricsObserver : IAsyncDisposable
@@ -105,7 +105,7 @@ public sealed class ParityMetricsObserver : IAsyncDisposable
     /// <summary>
     /// Initializes a new <see cref="ParityMetricsObserver"/> writing daily JSONL rollups under
     /// <c>{metricsRootDir}/parity/</c>. When <paramref name="featureFlags"/> is supplied, the
-    /// observer is active only while <see cref="FeatureFlags.CoreParityMetrics"/> is enabled;
+    /// observer is active only while <see cref="MostaqlKFlags.OpsDiagnosticsParityMetrics"/> is enabled;
     /// when omitted the observer is active by construction (host opt-in is the gate).
     /// </summary>
     public ParityMetricsObserver(
@@ -577,7 +577,7 @@ public sealed class ParityMetricsObserver : IAsyncDisposable
     {
         try
         {
-            return featureFlags.IsEnabled(FeatureFlags.CoreParityMetrics).Value;
+            return featureFlags.IsEnabled(MostaqlKFlags.OpsDiagnosticsParityMetrics).Value;
         }
         catch
         {
