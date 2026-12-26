@@ -52,6 +52,15 @@ public interface ITelegramCopyPack
     public string OpenProject(LanguageTag languageTag);
     public string DigestHeader(LanguageTag languageTag, int count);
     public string NewProjectAlert(LanguageTag languageTag);
+
+    // --- Access-vessel verdicts (ADR-0021; renderer owns the verdict→copy mapping) ---
+    public string AccessUpgradePrompt(LanguageTag languageTag, string requiredPlan);
+    public string AccessUpgradeLabel(LanguageTag languageTag);
+    public string AccessQuotaPrompt(LanguageTag languageTag, string metric, int used, int limit);
+    public string AccessQuotaLabel(LanguageTag languageTag);
+    public string AccessUnavailableSource(LanguageTag languageTag, string reason);
+    public string AccessForbidden(LanguageTag languageTag);
+    public string AccessUnsupportedHost(LanguageTag languageTag, string requirement);
 }
 
 /// <summary>Built-in ar + en copy packs with BCP-47 fallback (ar-EG → ar → en).</summary>
@@ -141,6 +150,18 @@ public static class BuiltInTelegramCopyPacks
         public string OpenProject(LanguageTag languageTag) => "فتح المشروع";
         public string DigestHeader(LanguageTag languageTag, int count) => $"📋 {count} مشاريع جديدة";
         public string NewProjectAlert(LanguageTag languageTag) => "🔔 مشروع جديد";
+
+        public string AccessUpgradePrompt(LanguageTag languageTag, string requiredPlan) =>
+            $"هذه الميزة تتطلب الباقة {requiredPlan}.";
+        public string AccessUpgradeLabel(LanguageTag languageTag) => "ترقية الباقة";
+        public string AccessQuotaPrompt(LanguageTag languageTag, string metric, int used, int limit) =>
+            $"استنفدت حد {metric} ({used}/{limit}) لهذه الفترة.";
+        public string AccessQuotaLabel(LanguageTag languageTag) => "ترقية أو شحن";
+        public string AccessUnavailableSource(LanguageTag languageTag, string reason) =>
+            $"الميزة غير متاحة على المصدر الحالي. {reason}";
+        public string AccessForbidden(LanguageTag languageTag) => "ليس لديك صلاحية الوصول إلى هذه الميزة.";
+        public string AccessUnsupportedHost(LanguageTag languageTag, string requirement) =>
+            $"لا يمكن استخدام هذه الميزة هنا: {requirement}";
     }
 
     private sealed class English : ITelegramCopyPack
@@ -205,5 +226,17 @@ public static class BuiltInTelegramCopyPacks
         public string OpenProject(LanguageTag languageTag) => "Open project";
         public string DigestHeader(LanguageTag languageTag, int count) => $"📋 {count} new projects";
         public string NewProjectAlert(LanguageTag languageTag) => "🔔 New project";
+
+        public string AccessUpgradePrompt(LanguageTag languageTag, string requiredPlan) =>
+            $"This feature requires the {requiredPlan} plan.";
+        public string AccessUpgradeLabel(LanguageTag languageTag) => "Upgrade plan";
+        public string AccessQuotaPrompt(LanguageTag languageTag, string metric, int used, int limit) =>
+            $"You've used all {metric} quota ({used}/{limit}) for this window.";
+        public string AccessQuotaLabel(LanguageTag languageTag) => "Upgrade or top up";
+        public string AccessUnavailableSource(LanguageTag languageTag, string reason) =>
+            $"This feature isn't available on the current source. {reason}";
+        public string AccessForbidden(LanguageTag languageTag) => "You don't have access to this feature.";
+        public string AccessUnsupportedHost(LanguageTag languageTag, string requirement) =>
+            $"This feature can't run here: {requirement}";
     }
 }

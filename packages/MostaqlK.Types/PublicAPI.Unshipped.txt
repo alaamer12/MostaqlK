@@ -1277,6 +1277,7 @@ static MostaqlK.Types.Brands.AccessTierRanks.SecurityPolicy.get -> MostaqlK.Type
 static MostaqlK.Types.Brands.AccessTierRanks.SourceCapability.get -> MostaqlK.Types.Brands.AccessTierRank
 static MostaqlK.Types.Brands.AccessTierRanks.Terminal.get -> MostaqlK.Types.Brands.AccessTierRank
 static MostaqlK.Types.Brands.AccessTierRanks.UsageQuota.get -> MostaqlK.Types.Brands.AccessTierRank
+static MostaqlK.Types.Brands.AdminPageKey.Access.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Clients.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Content.get -> MostaqlK.Types.Brands.AdminPageKey
 static MostaqlK.Types.Brands.AdminPageKey.Economics.get -> MostaqlK.Types.Brands.AdminPageKey

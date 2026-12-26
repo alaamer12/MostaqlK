@@ -3,6 +3,7 @@ using CommunityToolkit.Maui;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.Handlers;
+using MostaqlK.Core.Access;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.FeatureFlags;
@@ -228,6 +229,12 @@ public static class MauiProgram
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<FeatureGates>();
+        // ADR-0021 access vessel: flag + host-capability souls only until a remote
+        // entitlement/quota snapshot source lands — absent probes pass, never fail open.
+        builder.Services.AddSingleton<IAccessVerdictFacade>(sp => new AccessVerdictFacade(
+            AccessPipelineComposition.Create(
+                flags: sp.GetRequiredService<IFeatureFlagEvaluator>(),
+                flagResolver: _ => null)));
         builder.Services.AddSingleton<ISourcesFeatureFacade, SourcesFeatureFacade>();
         builder.Services.AddSingleton<IPersonalizationFeatureFacade, PersonalizationFeatureFacade>();
         builder.Services.AddSingleton<IAnalyticsFeatureFacade, AnalyticsFeatureFacade>();

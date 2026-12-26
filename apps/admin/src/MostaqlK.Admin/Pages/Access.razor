@@ -1,0 +1,538 @@
+@page "/admin/access"
+@attribute [Authorize(Policy = "Administrator")]
+@using MostaqlK.Admin.Persistence
+@using MostaqlK.Core.Access
+@using MostaqlK.Core.ConfigBounds
+@using MostaqlK.Core.Configuration
+@using MostaqlK.Core.Environment
+@using MostaqlK.Core.FeatureFlags
+@using MostaqlK.Types.Brands
+@using MostaqlK.Types.Primitives
+@inject SqliteEntitlementRepository Entitlements
+@inject IFeatureFlagEvaluator Flags
+@inject EffectiveConfigResolver Bounds
+
+<PageTitle>Access &amp; Plans — MostaqlK Admin</PageTitle>
+<div class="page-surface">
+    <AdminPageHeader Title="Access & Plans"
+                     Subtitle="ADR-0021 entitlement authority: plans, feature gates, quotas, config bounds, subscriptions — plus a live soul-ladder preview." />
+    <div class="page-stack">
+        @if (_loading)
+        {
+            <AdminLoadingState />
+        }
+        else if (_error is not null)
+        {
+            <AdminStatePanel Tone="error" Icon="alert-triangle" Title="Entitlement store unavailable"
+                              Description="@_error">
+                <Actions><button type="button" class="button primary" @onclick="LoadAsync">Retry</button></Actions>
+            </AdminStatePanel>
+        }
+        else
+        {
+            @* ---------- Live preview ---------- *@
+            <section class="settings-card" aria-labelledby="access-preview-title">
+                <div class="zone-heading">
+                    <div>
+                        <h2 id="access-preview-title">Live access preview</h2>
+                        <p>Runs the fixed-tier soul ladder and the six-layer bounds resolver for an arbitrary tuple — the same engines the API and hosts use.</p>
+                    </div>
+                </div>
+                <div class="settings-grid">
+                    <label class="filter-field"><span>Feature id</span><input type="text" @bind="_pvFeature" placeholder="rel.sources.filter" /></label>
+                    <label class="filter-field"><span>Surface</span>
+                        <select @bind="_pvSurface">
+                            @foreach (var s in Enum.GetValues<FeatureSurface>()) { <option value="@s">@s</option> }
+                        </select>
+                    </label>
+                    <label class="filter-field"><span>Channel</span>
+                        <select @bind="_pvChannel">
+                            @foreach (var c in Enum.GetValues<ReleaseChannel>()) { <option value="@c">@c</option> }
+                        </select>
+                    </label>
+                    <label class="filter-field"><span>Source id (optional)</span><input type="text" @bind="_pvSource" placeholder="mostaql" /></label>
+                    <label class="filter-field"><span>Subject id (optional)</span><input type="text" @bind="_pvSubject" placeholder="install-…" /></label>
+                    <label class="filter-field"><span>Requested RPM</span><input type="number" min="0" @bind="_pvRequestedRpm" /></label>
+                    <label class="filter-field"><span>Setting key</span><input type="text" @bind="_pvSetting" placeholder="sources.max_requests_per_minute" /></label>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="button primary" @onclick="RunPreviewAsync">Evaluate</button>
+                </div>
+                @if (_pvError is not null)
+                {
+                    <div class="inline-notice error" role="alert"><span>@_pvError</span></div>
+                }
+                @if (_pvVerdict is not null)
+                {
+                    <div class="access-preview" data-verdict="@_pvVerdictKind">
+                        <p><strong>Verdict:</strong> <code>@_pvVerdictKind</code></p>
+                        @if (_pvTrail is { } trail)
+                        {
+                            <table class="admin-table">
+                                <thead><tr><th>Tier</th><th>Soul</th><th>Outcome</th><th>Detail</th></tr></thead>
+                                <tbody>
+                                    @foreach (var step in trail.Steps)
+                                    {
+                                        <tr>
+                                            <td>@step.Tier</td>
+                                            <td dir="auto">@step.Soul</td>
+                                            <td>@step.Outcome</td>
+                                            <td dir="auto">@(step.Detail?.ToString() ?? "—")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        @if (_pvResolution is { } res)
+                        {
+                            <p><strong>Bounds:</strong> requested @res.Requested.Value → effective @res.Effective.Value
+                               (@res.Outcome.GetType().Name, layer @res.LimitingLayer)</p>
+                        }
+                    </div>
+                }
+            </section>
+
+            @* ---------- Plans ---------- *@}
+            <section class="table-zone" aria-labelledby="plans-title">
+                <div class="zone-heading">
+                    <div>
+                        <h2 id="plans-title">Billing plans</h2>
+                        <p>Rank orders plan precedence; inactive plans resolve as absent.</p>
+                    </div>
+                </div>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Billing plans">
+                    <table class="admin-table">
+                        <thead><tr><th>Plan</th><th>Name</th><th>Rank</th><th>Active</th><th>Version</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var plan in _plans)
+                            {
+                                <tr class="@(plan.PlanId == _selectedPlanId ? "selected" : "")">
+                                    <td><code dir="auto">@plan.PlanId</code></td>
+                                    <td dir="auto">@plan.DisplayName</td>
+                                    <td>@plan.Rank</td>
+                                    <td>@(plan.IsActive ? "yes" : "no")</td>
+                                    <td>@plan.RowVersion</td>
+                                    <td><button type="button" class="button soft" @onclick="() => SelectPlanAsync(plan.PlanId)">Edit</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="settings-grid">
+                    <label class="filter-field"><span>Plan id</span><input type="text" @bind="_planId" placeholder="pro" /></label>
+                    <label class="filter-field"><span>Display name</span><input type="text" @bind="_planName" /></label>
+                    <label class="filter-field"><span>Rank</span><input type="number" @bind="_planRank" /></label>
+                    <label class="filter-field"><span>Active</span><input type="checkbox" @bind="_planActive" /></label>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="button primary" @onclick="SavePlanAsync">Save plan</button>
+                </div>
+                @if (_notice is not null) { <div class="inline-notice ok" role="status"><span>@_notice</span></div> }
+            </section>
+
+            @if (_detail is not null)
+            {
+                @* ---------- Plan children ---------- *@}
+                <section class="table-zone" aria-labelledby="entitlements-title">
+                    <div class="zone-heading"><div><h2 id="entitlements-title">Feature entitlements — @_detail!.Plan.PlanId</h2>
+                        <p>Absent row = feature not commercially gated by this plan's policy.</p></div></div>
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Feature entitlements">
+                        <table class="admin-table">
+                            <thead><tr><th>Feature</th><th>Included</th><th>Presentation</th><th>Upgrade key</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var e in _detail!.Entitlements)
+                                {
+                                    <tr>
+                                        <td><code dir="auto">@e.FeatureId</code></td>
+                                        <td>@(e.IsIncluded ? "yes" : "no")</td>
+                                        <td>@e.PresentationMode</td>
+                                        <td dir="auto">@(e.UpgradeActionKey ?? "—")</td>
+                                        <td><button type="button" class="button soft" @onclick="() => DeleteEntitlementAsync(e.FeatureId)">Delete</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="settings-grid">
+                        <label class="filter-field"><span>Feature id</span><input type="text" @bind="_entFeature" /></label>
+                        <label class="filter-field"><span>Included</span><input type="checkbox" @bind="_entIncluded" /></label>
+                        <label class="filter-field"><span>Presentation</span>
+                            <select @bind="_entMode">
+                                <option value="locked_badge">locked_badge</option>
+                                <option value="interactive_preview">interactive_preview</option>
+                                <option value="blurred_overlay">blurred_overlay</option>
+                                <option value="hard_redirect">hard_redirect</option>
+                            </select>
+                        </label>
+                        <label class="filter-field"><span>Upgrade action key</span><input type="text" @bind="_entAction" /></label>
+                        <label class="filter-field"><span>Upgrade message</span><input type="text" @bind="_entMessage" /></label>
+                    </div>
+                    <div class="form-actions"><button type="button" class="button primary" @onclick="SaveEntitlementAsync">Save entitlement</button></div>
+                </section>
+
+                <section class="table-zone" aria-labelledby="quotas-title">
+                    <div class="zone-heading"><div><h2 id="quotas-title">Quota limits — @_detail!.Plan.PlanId</h2></div></div>
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Quota limits">
+                        <table class="admin-table">
+                            <thead><tr><th>Metric</th><th>Max</th><th>Window</th><th>Upgrade key</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var q in _detail!.QuotaLimits)
+                                {
+                                    <tr>
+                                        <td><code dir="auto">@q.MetricId</code></td>
+                                        <td>@q.MaxLimit</td>
+                                        <td>@q.WindowKind</td>
+                                        <td dir="auto">@(q.UpgradeActionKey ?? "—")</td>
+                                        <td><button type="button" class="button soft" @onclick="() => DeleteQuotaAsync(q.MetricId)">Delete</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="settings-grid">
+                        <label class="filter-field"><span>Metric id</span><input type="text" @bind="_quotaMetric" /></label>
+                        <label class="filter-field"><span>Max limit</span><input type="number" min="0" @bind="_quotaMax" /></label>
+                        <label class="filter-field"><span>Window</span>
+                            <select @bind="_quotaWindow">
+                                <option>none</option><option>daily</option><option>weekly</option><option>monthly</option><option>rolling</option>
+                            </select>
+                        </label>
+                        <label class="filter-field"><span>Upgrade action key</span><input type="text" @bind="_quotaAction" /></label>
+                    </div>
+                    <div class="form-actions"><button type="button" class="button primary" @onclick="SaveQuotaAsync">Save quota</button></div>
+                </section>
+
+                <section class="table-zone" aria-labelledby="bounds-title">
+                    <div class="zone-heading"><div><h2 id="bounds-title">Plan config bounds — @_detail!.Plan.PlanId</h2>
+                        <p>NULL surface/source = plan-global bound. These feed layer 5 of <code>EffectiveConfigResolver</code>.</p></div></div>
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Plan config bounds">
+                        <table class="admin-table">
+                            <thead><tr><th>Setting</th><th>Surface</th><th>Source</th><th>Min</th><th>Max</th><th>Upgrade key</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var b in _detail!.Bounds)
+                                {
+                                    <tr>
+                                        <td><code dir="auto">@b.SettingKey</code></td>
+                                        <td dir="auto">@(b.Surface ?? "—")</td>
+                                        <td dir="auto">@(b.SourceId ?? "—")</td>
+                                        <td>@(b.MinValue?.ToString() ?? "—")</td>
+                                        <td>@(b.MaxValue?.ToString() ?? "—")</td>
+                                        <td dir="auto">@(b.UpgradeActionKey ?? "—")</td>
+                                        <td><button type="button" class="button soft" @onclick="() => DeleteBoundAsync(b.BoundId)">Delete</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="settings-grid">
+                        <label class="filter-field"><span>Setting key</span><input type="text" @bind="_boundKey" placeholder="sources.max_requests_per_minute" /></label>
+                        <label class="filter-field"><span>Surface (optional)</span><input type="text" @bind="_boundSurface" /></label>
+                        <label class="filter-field"><span>Source (optional)</span><input type="text" @bind="_boundSource" /></label>
+                        <label class="filter-field"><span>Min</span><input type="number" @bind="_boundMin" /></label>
+                        <label class="filter-field"><span>Max</span><input type="number" @bind="_boundMax" /></label>
+                        <label class="filter-field"><span>Upgrade action key</span><input type="text" @bind="_boundAction" /></label>
+                    </div>
+                    <div class="form-actions"><button type="button" class="button primary" @onclick="SaveBoundAsync">Save bound</button></div>
+                </section>
+            }
+
+            @* ---------- Subscriptions + intents ---------- *@}
+            <section class="table-zone" aria-labelledby="subs-title">
+                <div class="zone-heading"><div><h2 id="subs-title">Subject subscriptions</h2></div></div>
+                <div class="settings-grid">
+                    <label class="filter-field"><span>Subject id</span><input type="text" @bind="_subSubject" /></label>
+                    <label class="filter-field"><span>Plan</span>
+                        <select @bind="_subPlan">
+                            @foreach (var planId in _plans.Select(p => p.PlanId)) { <option value="@planId">@planId</option> }
+                        </select>
+                    </label>
+                    <label class="filter-field"><span>Status</span>
+                        <select @bind="_subStatus">
+                            <option>active</option><option>trialing</option><option>past_due</option><option>canceled</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="button soft" @onclick="LoadSubscriptionAsync">Load</button>
+                    <button type="button" class="button primary" @onclick="SaveSubscriptionAsync">Save subscription</button>
+                </div>
+                @if (_sub is not null)
+                {
+                    <p>Current: plan <code>@_sub.PlanId</code> · status <code>@_sub.Status</code> · v@_sub.RowVersion
+                       @(string.IsNullOrEmpty(_sub.ExpiresAtUtc) ? "" : $"· expires {_sub.ExpiresAtUtc}")</p>
+                }
+            </section>
+
+            <section class="table-zone" aria-labelledby="intents-title">
+                <div class="zone-heading"><div><h2 id="intents-title">Upgrade intents</h2>
+                    <p>Callback intents recorded by <code>POST /access/upgrade-intents</code>.</p></div></div>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Upgrade intents">
+                    <table class="admin-table">
+                        <thead><tr><th>Created</th><th>Subject</th><th>Feature</th><th>Plan</th><th>Action</th><th>Soul</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in _intents)
+                            {
+                                <tr>
+                                    <td dir="auto">@i.CreatedAtUtc</td>
+                                    <td dir="auto">@i.SubjectId</td>
+                                    <td><code dir="auto">@i.FeatureId</code></td>
+                                    <td dir="auto">@(i.RequiredPlanId ?? "—")</td>
+                                    <td dir="auto">@i.ActionKey</td>
+                                    <td dir="auto">@i.DecidingSoul</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private bool _loading = true;
+    private string? _error;
+    private string? _notice;
+
+    private IReadOnlyList<SqliteEntitlementRepository.PlanRow> _plans = [];
+    private SqliteEntitlementRepository.PlanDetail? _detail;
+    private string? _selectedPlanId;
+    private IReadOnlyList<SqliteEntitlementRepository.UpgradeIntentRow> _intents = [];
+    private SqliteEntitlementRepository.SubscriptionRow? _sub;
+
+    // plan form
+    private string _planId = "";
+    private string _planName = "";
+    private int _planRank = 10;
+    private bool _planActive = true;
+
+    // entitlement form
+    private string _entFeature = "";
+    private bool _entIncluded;
+    private string _entMode = "locked_badge";
+    private string _entAction = "";
+    private string _entMessage = "";
+
+    // quota form
+    private string _quotaMetric = "";
+    private int _quotaMax;
+    private string _quotaWindow = "daily";
+    private string _quotaAction = "";
+
+    // bound form
+    private string _boundKey = "";
+    private string _boundSurface = "";
+    private string _boundSource = "";
+    private int? _boundMin;
+    private int? _boundMax;
+    private string _boundAction = "";
+
+    // subscription form
+    private string _subSubject = "";
+    private string _subPlan = "free";
+    private string _subStatus = "active";
+
+    // preview form
+    private string _pvFeature = "";
+    private FeatureSurface _pvSurface = FeatureSurface.MauiDesktop;
+    private ReleaseChannel _pvChannel = ReleaseChannel.Stable;
+    private string _pvSource = "";
+    private string _pvSubject = "";
+    private int _pvRequestedRpm = 30;
+    private string _pvSetting = "";
+    private AccessVerdict? _pvVerdict;
+    private string? _pvVerdictKind;
+    private AccessAuditTrail? _pvTrail;
+    private EffectiveNumericResolution? _pvResolution;
+    private string? _pvError;
+
+    private AccessPipeline _pipeline = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _pipeline = AccessPipelineComposition.Create(
+            flags: Flags,
+            entitlementPolicy: Entitlements);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _plans = await Entitlements.ListPlansAsync();
+            _intents = await Entitlements.ListUpgradeIntentsAsync(subjectId: null, limit: 50);
+            if (_selectedPlanId is null && _plans.Count > 0)
+            {
+                await SelectPlanAsync(_plans[0].PlanId);
+            }
+            else if (_selectedPlanId is not null)
+            {
+                _detail = await Entitlements.GetPlanAsync(_selectedPlanId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"{ex.GetType().Name}: store read failed.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SelectPlanAsync(string planId)
+    {
+        _selectedPlanId = planId;
+        _planId = planId;
+        if (_detail?.Plan.DisplayName is { } name) _planName = name;
+        _detail = await Entitlements.GetPlanAsync(planId);
+        if (_plans.Count > 0 && _subPlan.Length == 0) _subPlan = planId;
+        _subPlan = planId;
+    }
+
+    private async Task SavePlanAsync()
+    {
+        var result = await Entitlements.UpsertPlanAsync(
+            _planId.Trim(), _planName.Trim(), _planRank, _planActive, expectedRowVersion: null);
+        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Plan saved." : $"Plan write: {result}.";
+        await LoadAsync();
+    }
+
+    private async Task SaveEntitlementAsync()
+    {
+        if (_detail is null) return;
+        var result = await Entitlements.UpsertFeatureEntitlementAsync(
+            _detail!.Plan.PlanId, _entFeature.Trim(), _entIncluded, _entMode,
+            string.IsNullOrWhiteSpace(_entAction) ? null : _entAction.Trim(),
+            string.IsNullOrWhiteSpace(_entMessage) ? null : _entMessage.Trim());
+        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Entitlement saved." : $"Entitlement write: {result}.";
+        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+    }
+
+    private async Task DeleteEntitlementAsync(string featureId)
+    {
+        if (_detail is null) return;
+        await Entitlements.DeleteFeatureEntitlementAsync(_detail!.Plan.PlanId, featureId);
+        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+    }
+
+    private async Task SaveQuotaAsync()
+    {
+        if (_detail is null) return;
+        var result = await Entitlements.UpsertQuotaLimitAsync(
+            _detail!.Plan.PlanId, _quotaMetric.Trim(), _quotaMax, _quotaWindow,
+            string.IsNullOrWhiteSpace(_quotaAction) ? null : _quotaAction.Trim());
+        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Quota saved." : $"Quota write: {result}.";
+        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+    }
+
+    private async Task DeleteQuotaAsync(string metricId)
+    {
+        if (_detail is null) return;
+        await Entitlements.DeleteQuotaLimitAsync(_detail!.Plan.PlanId, metricId);
+        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+    }
+
+    private async Task SaveBoundAsync()
+    {
+        if (_detail is null) return;
+        var result = await Entitlements.UpsertPlanBoundAsync(
+            _detail!.Plan.PlanId, _boundKey.Trim(),
+            string.IsNullOrWhiteSpace(_boundSurface) ? null : _boundSurface.Trim(),
+            string.IsNullOrWhiteSpace(_boundSource) ? null : _boundSource.Trim(),
+            _boundMin, _boundMax,
+            string.IsNullOrWhiteSpace(_boundAction) ? null : _boundAction.Trim(), null);
+        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Bound saved." : $"Bound write: {result}.";
+        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+    }
+
+    private async Task DeleteBoundAsync(long boundId)
+    {
+        await Entitlements.DeletePlanBoundAsync(boundId);
+        if (_detail is not null) _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+    }
+
+    private async Task LoadSubscriptionAsync()
+    {
+        _sub = await Entitlements.GetSubscriptionAsync(_subSubject.Trim());
+        if (_sub is not null)
+        {
+            _subPlan = _sub.PlanId;
+            _subStatus = _sub.Status;
+        }
+    }
+
+    private async Task SaveSubscriptionAsync()
+    {
+        var result = await Entitlements.UpsertSubscriptionAsync(
+            _subSubject.Trim(), _subPlan.Trim(), _subStatus.Trim(),
+            expiresAtUtc: null, externalProvider: null, externalRef: null,
+            expectedRowVersion: null);
+        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Subscription saved." : $"Subscription write: {result}.";
+        await LoadSubscriptionAsync();
+    }
+
+    private async Task RunPreviewAsync()
+    {
+        _pvError = null;
+        _pvVerdict = null;
+        _pvResolution = null;
+        try
+        {
+            if (!FeatureId.TryFrom(PlainString.From(_pvFeature.Trim()), out var feature))
+            {
+                _pvError = "Feature id is required and must be valid.";
+                return;
+            }
+
+            SourceId? source = null;
+            if (!string.IsNullOrWhiteSpace(_pvSource))
+            {
+                if (!SourceId.TryFrom(PlainString.From(_pvSource.Trim()), out var parsedSource))
+                {
+                    _pvError = "Source id is not valid.";
+                    return;
+                }
+
+                source = parsedSource;
+            }
+
+            BucketSubjectKey? subject = null;
+            EntitlementSnapshot? entitlement = null;
+            QuotaSnapshot? quota = null;
+            if (!string.IsNullOrWhiteSpace(_pvSubject)
+                && BucketSubjectKey.TryFrom(PlainString.From(_pvSubject.Trim()), out var parsedSubject))
+            {
+                subject = parsedSubject;
+                var e = Entitlements.GetSnapshot(parsedSubject);
+                var q = Entitlements.GetQuotaSnapshot(parsedSubject);
+                if (e.IsOk.Value) entitlement = e.Value;
+                if (q.IsOk.Value) quota = q.Value;
+            }
+
+            var context = new AccessContext(
+                feature, _pvSurface, _pvChannel, EnvironmentContext.Mode, source,
+                subject, new HashSet<PlainString>(), entitlement, quota);
+            _pvVerdict = _pipeline.Evaluate(context);
+            _pvVerdictKind = _pvVerdict.GetType().Name;
+            _pvTrail = _pvVerdict.GetTrail();
+
+            if (!string.IsNullOrWhiteSpace(_pvSetting)
+                && SettingKey.TryFrom(PlainString.From(_pvSetting.Trim()), out var setting))
+            {
+                _pvResolution = Bounds.Resolve(new ConfigResolutionRequest(
+                    setting, PlainInt.From(_pvRequestedRpm), _pvSurface, _pvChannel,
+                    EnvironmentContext.Mode, source, entitlement, ConfigBoundDirection.LowerIsSafer));
+            }
+        }
+        catch (Exception ex)
+        {
+            _pvError = $"{ex.GetType().Name}: preview failed.";
+        }
+
+        await Task.CompletedTask;
+    }
+}

@@ -13,6 +13,7 @@ public enum BotCallbackKind
     Confirm,
     Restart,
     CancelQuery,
+    Upgrade,
     Unknown,
 }
 
@@ -39,6 +40,7 @@ public static class TelegramCallbackCodec
     private const string ConfirmWire = Prefix + "ok";
     private const string RestartWire = Prefix + "restart";
     private const string CancelQueryWire = Prefix + "cancelq";
+    private const string UpgradePrefix = Prefix + "upg:";
 
     /// <summary>Prebuilt singleton payloads for the flag intents.</summary>
     public static readonly TelegramCallbackData Next = Build(NextWire);
@@ -58,6 +60,14 @@ public static class TelegramCallbackCodec
     /// </summary>
     public static TelegramCallbackData Category(int categoryIndex) =>
         Build(CategoryPrefix + categoryIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>
+    /// Upgrade-intent callback carrying the <see cref="UpgradeActionKey"/> wire
+    /// value (ADR-0021). Keys are short operator vocabulary; the 64-byte
+    /// <see cref="TelegramCallbackData"/> cap rejects oversized payloads.
+    /// </summary>
+    public static TelegramCallbackData Upgrade(UpgradeActionKey actionKey) =>
+        Build(UpgradePrefix + actionKey.ToString());
 
     /// <summary>Decodes a wire payload into a typed intent; unknown shapes → Unknown.</summary>
     public static BotCallback Parse(TelegramCallbackData data)
@@ -96,6 +106,11 @@ public static class TelegramCallbackCodec
         if (wire.StartsWith(CategoryPrefix, StringComparison.Ordinal))
         {
             return new BotCallback(BotCallbackKind.CategoryToggle, wire[CategoryPrefix.Length..]);
+        }
+
+        if (wire.StartsWith(UpgradePrefix, StringComparison.Ordinal))
+        {
+            return new BotCallback(BotCallbackKind.Upgrade, wire[UpgradePrefix.Length..]);
         }
 
         return new BotCallback(BotCallbackKind.Unknown, string.Empty);
