@@ -2,7 +2,8 @@
 
 > Binding specification for every test in this repository. Authored under
 > `/architecture` testing pillar + `/clean-arch-testing` 4-ring portfolio,
-> grounded in the 2026-12-12 topology recon (`docs/architecture/testing/test-architecture-program.md`).
+> grounded in the 2026-12-12 topology recon
+> (`docs/architecture/testing/test-architecture-program.md`).
 > A rule here that no gate enforces is a preference — see §9.
 
 ## 1. Doctrine
@@ -29,12 +30,12 @@
 
 ## 2. The four rings → this repo
 
-| Ring | Name | Contents | Budget | Home |
-|---|---|---|---|---|
-| **R1** | Pure Core | Brands, primitives, parsers on fixture HTML, `SlugGenerator`, `LifecyclePolicy`, `DwrrScheduler` math, canonical normalizers, `HttpFailurePolicy`, formatting | µs–ms, zero I/O, zero doubles | `Engine.Tests` (domain files) |
-| **R2** | Sociable | Use-case orchestration: `IngestionProcessor`, `EnrichmentService`, `PollService`, stores' behavior — real Circle-1 collaborators + fakes only at unmanaged ports | ms, in-memory or temp SQLite | `Engine.Tests`, `Admin.Tests` |
-| **R3** | Port Contract / Edge | Repository contract suites on real SQLite; migration verification; Blazor edge tests (auth mapping, parsing); humble-adapter tests | 100ms–s | `Admin.Tests` store files, `DbMigrationTests`, `SchemaMigrationTests` |
-| **R4** | Journey | `MostaqlK.E2E` Playwright admin journeys, `.debugging/instruments` live probes, `UITests` (MAUI, own lane) | sparse — 3–5 per surface | `MostaqlK.E2E`, `.debugging/instruments`, `MostaqlK.UITests` |
+| Ring   | Name                 | Contents                                                                                                                                                         | Budget                        | Home                                                                  |
+| ------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------------- |
+| **R1** | Pure Core            | Brands, primitives, parsers on fixture HTML, `SlugGenerator`, `LifecyclePolicy`, `DwrrScheduler` math, canonical normalizers, `HttpFailurePolicy`, formatting    | µs–ms, zero I/O, zero doubles | `Engine.Tests` (domain files)                                         |
+| **R2** | Sociable             | Use-case orchestration: `IngestionProcessor`, `EnrichmentService`, `PollService`, stores' behavior — real Circle-1 collaborators + fakes only at unmanaged ports | ms, in-memory or temp SQLite  | `Engine.Tests`, `Admin.Tests`                                         |
+| **R3** | Port Contract / Edge | Repository contract suites on real SQLite; migration verification; Blazor edge tests (auth mapping, parsing); humble-adapter tests                               | 100ms–s                       | `Admin.Tests` store files, `DbMigrationTests`, `SchemaMigrationTests` |
+| **R4** | Journey              | `MostaqlK.E2E` Playwright admin journeys, `.debugging/instruments` live probes, `UITests` (MAUI, own lane)                                                       | sparse — 3–5 per surface      | `MostaqlK.E2E`, `.debugging/instruments`, `MostaqlK.UITests`          |
 
 **ParserTests is not a ring** — it is the *gates* layer (§9). Most of it scans
 source, but several contract files (`CurrencyPlacementContract`,
@@ -43,7 +44,8 @@ source, but several contract files (`CurrencyPlacementContract`,
 fixtures — executable-contract checks, still gates-layer, not behavior tests.
 
 **Ring is per file, not per project.** The manifest
-(`docs/architecture/testing/test-ring-manifest.json`) declares each file's ring; projects are homes,
+(`docs/architecture/testing/test-ring-manifest.json`) declares each file's
+ring; projects are homes,
 not cages. A few R3-style persistence tests legitimately live in `Engine.Tests`
 (`BacklogPersistenceTests`, `CookieStoreTests`,
 `EnrichmentNullPreservationTests`, `SchemaModuleTests`) because they exercise
@@ -66,7 +68,7 @@ note.
 
 ## 3. Directory & naming contract
 
-```
+```text
 apps/admin/tests/
 ├── MostaqlK.TestSupport/            # NEW — shared testing API + generators + fakes
 │   ├── TestDatabase.cs              # migrated temp SQLite (all schema modules)
@@ -91,12 +93,12 @@ MAUI tools (`DbMigrationTests`, `CrashPathTests`) may reference
 
 Four layers, one home each:
 
-| Layer | This repo | Rule |
-|---|---|---|
-| **Harness** | temp dir per fixture (`Path.GetTempPath()/mostaqlk-*`), `SqliteConnectionFactory`, Playwright browser, WinAppDriver | session/file-scoped, expensive, read-only where possible |
-| **Fixture** | migrated schema at current version, seeded reference rows, `FixedClock` | function-scoped; never shared mutable |
-| **Generator** | `ProjectGenerator`, `WorkItemGenerator`, `SnapshotGenerator`, `EnrichmentDetailsGenerator` | per call; valid defaults + named special states |
-| **Scenario** | `EnrichedProjectWithAttachments()`, `ExpiredLeaseWorkItem()` | named business situations in `TestSupport/Scenarios` |
+| Layer         | This repo                                                                                                           | Rule                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| **Harness**   | temp dir per fixture (`Path.GetTempPath()/mostaqlk-*`), `SqliteConnectionFactory`, Playwright browser, WinAppDriver | session/file-scoped, expensive, read-only where possible |
+| **Fixture**   | migrated schema at current version, seeded reference rows, `FixedClock`                                             | function-scoped; never shared mutable                    |
+| **Generator** | `ProjectGenerator`, `WorkItemGenerator`, `SnapshotGenerator`, `EnrichmentDetailsGenerator`                          | per call; valid defaults + named special states          |
+| **Scenario**  | `EnrichedProjectWithAttachments()`, `ExpiredLeaseWorkItem()`                                                        | named business situations in `TestSupport/Scenarios`     |
 
 Rules:
 
@@ -127,13 +129,13 @@ Rules:
 
 ### Unmanaged (fake/stub allowed, at the port only)
 
-| Port | Double | Contract suite |
-|---|---|---|
-| `ISourceEnrichment` / `ISourceDiscovery` (site over HTTP) | `FakeSourceEnrichment` (scriptable), `StubHttpMessageHandler` | shared suite: same `ProjectDetails` invariants asserted on fake output AND real enrichment over fixture HTML |
-| `IHttpClientPolicyFactory` / `HttpMessageHandler` | handler stubs (existing pattern in `HardeningTests`) | redirect/approval/UA contract tests |
-| Wall clock | `StubClock : Func<UtcTimestamp>` — **the existing `SourceFeedStore` pattern** (`Func<UtcTimestamp>? clock = null`) is the house seam; adopt it, do not invent `IClock` | n/a (determinism, not behavior) |
-| `IPreferences` / OS toast / WinAppDriver | existing `FakePreferences`, `FakeAuditService` patterns | thin |
-| `ILanguagePack`, `ISourceDescriptor` test instances | `MockPlatformXDescriptor` pattern (OCP contract) | `OcpContractFreezeTests` already proves the pattern |
+| Port                                                      | Double                                                                                                                                                                 | Contract suite                                                                                               |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `ISourceEnrichment` / `ISourceDiscovery` (site over HTTP) | `FakeSourceEnrichment` (scriptable), `StubHttpMessageHandler`                                                                                                          | shared suite: same `ProjectDetails` invariants asserted on fake output AND real enrichment over fixture HTML |
+| `IHttpClientPolicyFactory` / `HttpMessageHandler`         | handler stubs (existing pattern in `HardeningTests`)                                                                                                                   | redirect/approval/UA contract tests                                                                          |
+| Wall clock                                                | `StubClock : Func<UtcTimestamp>` — **the existing `SourceFeedStore` pattern** (`Func<UtcTimestamp>? clock = null`) is the house seam; adopt it, do not invent `IClock` | n/a (determinism, not behavior)                                                                              |
+| `IPreferences` / OS toast / WinAppDriver                  | existing `FakePreferences`, `FakeAuditService` patterns                                                                                                                | thin                                                                                                         |
+| `ILanguagePack`, `ISourceDescriptor` test instances       | `MockPlatformXDescriptor` pattern (OCP contract)                                                                                                                       | `OcpContractFreezeTests` already proves the pattern                                                          |
 
 ### Managed (real instances — no fakes)
 
@@ -152,12 +154,12 @@ never a test-only subclass of production code.
 
 ## 6. Suite profiles & lanes
 
-| Profile | Contents | Default? |
-|---|---|---|
-| `fast` | R1 + R2 (Engine.Tests, Admin.Tests non-DB-light files) | yes — quality gate |
-| `integration` | R3 real-SQLite + migration suites | yes — quality gate |
-| `ui` | E2E Playwright, visual parity | on-demand / release |
-| `live` | `.debugging/instruments/*`, `LiveMostaqlTests`, `StressTest --live`, any real-network test | **opt-in only, never CI default** |
+| Profile       | Contents                                                                                   | Default?                          |
+| ------------- | ------------------------------------------------------------------------------------------ | --------------------------------- |
+| `fast`        | R1 + R2 (Engine.Tests, Admin.Tests non-DB-light files)                                     | yes — quality gate                |
+| `integration` | R3 real-SQLite + migration suites                                                          | yes — quality gate                |
+| `ui`          | E2E Playwright, visual parity                                                              | on-demand / release               |
+| `live`        | `.debugging/instruments/*`, `LiveMostaqlTests`, `StressTest --live`, any real-network test | **opt-in only, never CI default** |
 
 Live-lane rule: a test that can reach `mostaql.com`, `nafezly.com`, or any
 non-localhost host MUST live under `.debugging/instruments/` or carry an
@@ -220,18 +222,18 @@ never share mutable instances.
 
 ## 9. Gates (rules without gates are preferences)
 
-| # | Gate | Mechanism | Phase |
-|---|---|---|---|
-| G1 | Ring budget: per-project ring file counts within declared bands | `RingBudgetGate` over `docs/architecture/testing/test-ring-manifest.json` — ✅ live | 1 |
-| G2 | No-String Rule literal budget (ratchet) | `TestDataLiteralGate` — ✅ live, baseline burned 101→16 (kept-subject only) | burn-down |
-| G3 | Mock-of-owned-type: no mocking/faking project-owned interfaces in R1 files | `MockFreeCoreGate` — ✅ live, per-file ratchet baselines | 2 |
-| G4 | Fake-drift: every `Fake*`/`Stub*` in TestSupport has a `*ContractTests` pair or documented exemption | `FakeDriftGate` — ✅ live, `Exempt` ledger | 3 |
-| G4b | Orphan-fake: every private test double outside TestSupport is ledger-registered with justification (unmanaged-boundary / contract-shell / contract-gap) | `OrphanFakeGate` — ✅ live, closes the private-double blind spot G4 can't see | 6 |
-| G5 | Live-lane exclusion: no non-localhost literals in default-lane test projects | `LiveLaneGate` — ✅ live, per-file exemption ledger | 1 |
-| G6 | Reward-hacking: `tools/test_harness.py audit-diff` blocks deleted tests/weakened asserts/skips | vendored harness; `.githooks/pre-commit` (opt-in `core.hooksPath`) — ✅ wired | 5 |
-| G6b | Boundary/hygiene ratchet: `test_harness.py check` blocks NEW violations (empty catches, sleeps, prod→test imports) in changed files | same hook step; `.test-arch-baseline.json` freezes 36 legacy fingerprints — ✅ wired | 5 |
-| G7 | Conformance floor: every gate asserts `scanned >= N` | existing ParserTests convention — all new gates carry floors | always |
-| G8 | DB isolation: no test/tool code touches `.data` roots, `DataRoot`-less options, or CWD-relative paths | `DatabaseIsolationGate` — ✅ live | 2 |
+| #   | Gate                                                                                                                                                    | Mechanism                                                                            | Phase     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------- |
+| G1  | Ring budget: per-project ring file counts within declared bands                                                                                         | `RingBudgetGate` over `docs/architecture/testing/test-ring-manifest.json` — ✅ live  | 1         |
+| G2  | No-String Rule literal budget (ratchet)                                                                                                                 | `TestDataLiteralGate` — ✅ live, baseline burned 101→16 (kept-subject only)          | burn-down |
+| G3  | Mock-of-owned-type: no mocking/faking project-owned interfaces in R1 files                                                                              | `MockFreeCoreGate` — ✅ live, per-file ratchet baselines                             | 2         |
+| G4  | Fake-drift: every `Fake*`/`Stub*` in TestSupport has a `*ContractTests` pair or documented exemption                                                    | `FakeDriftGate` — ✅ live, `Exempt` ledger                                           | 3         |
+| G4b | Orphan-fake: every private test double outside TestSupport is ledger-registered with justification (unmanaged-boundary / contract-shell / contract-gap) | `OrphanFakeGate` — ✅ live, closes the private-double blind spot G4 can't see        | 6         |
+| G5  | Live-lane exclusion: no non-localhost literals in default-lane test projects                                                                            | `LiveLaneGate` — ✅ live, per-file exemption ledger                                  | 1         |
+| G6  | Reward-hacking: `tools/test_harness.py audit-diff` blocks deleted tests/weakened asserts/skips                                                          | vendored harness; `.githooks/pre-commit` (opt-in `core.hooksPath`) — ✅ wired        | 5         |
+| G6b | Boundary/hygiene ratchet: `test_harness.py check` blocks NEW violations (empty catches, sleeps, prod→test imports) in changed files                     | same hook step; `.test-arch-baseline.json` freezes 36 legacy fingerprints — ✅ wired | 5         |
+| G7  | Conformance floor: every gate asserts `scanned >= N`                                                                                                    | existing ParserTests convention — all new gates carry floors                         | always    |
+| G8  | DB isolation: no test/tool code touches `.data` roots, `DataRoot`-less options, or CWD-relative paths                                                   | `DatabaseIsolationGate` — ✅ live                                                    | 2         |
 
 ## 10. Flake & quarantine policy
 
@@ -239,7 +241,7 @@ never share mutable instances.
   `StubClock`. (Existing `heartbeatInterval: 25ms` test hooks are the
   sanctioned pattern.)
 - A flaky test is quarantined with `[Trait("Quarantine","<reason>")]` + owner
-  + expiry in the test-topology manifest — never silently skipped, never
+  - expiry in the test-topology manifest — never silently skipped, never
   retried-to-green.
 - Live-lane tests are inherently non-deterministic; they assert pipeline
   shape (status transitions, artifact existence), never exact remote content.
@@ -265,6 +267,17 @@ never share mutable instances.
 
 ## 12. Cross-Pillar Reconciliation
 
-- **Seams ([`../seams-architecture.md`](../seams-architecture.md)):** Every external vendor or native SDK seam (`ITokenMint`, `ISecretProtector`, `IAuthorityBus`, `ISourceModule`, Web `lib/repositories/`) acts as the sanctioned determinism point for `MostaqlK.TestSupport` fakes and contract tests (`G4`).
-- **Cross-Platform ([`../cross-platform-architecture.md`](../cross-platform-architecture.md)):** Host-specific UI and OS integration tests (`apps/desktop` vs. `apps/mobile` once split in Wave 2) run in platform-scoped lanes without forcing Windows-only harnesses onto mobile targets.
-- **Gates ([`../gates-architecture.md`](../gates-architecture.md)):** `testing-architecture.md` owns test ring design, fixtures, and conformance invariants; `gates-architecture.md` owns execution tiers (`T0`–`T4`), latency budgets, fail-closed CI policy, and the master gate register.
+- **Seams ([`../seams-architecture.md`](../seams-architecture.md)):** Every
+  external vendor or native SDK seam (`ITokenMint`, `ISecretProtector`,
+  `IAuthorityBus`, `ISourceModule`, Web `lib/repositories/`) acts as the
+  sanctioned determinism point for `MostaqlK.TestSupport` fakes and contract
+  tests (`G4`).
+- **Cross-Platform
+  ([`../cross-platform-architecture.md`](../cross-platform-architecture.md)):**
+  Host-specific UI and OS integration tests (`apps/desktop` vs. `apps/mobile`
+  once split in Wave 2) run in platform-scoped lanes without forcing
+  Windows-only harnesses onto mobile targets.
+- **Gates ([`../gates-architecture.md`](../gates-architecture.md)):**
+  `testing-architecture.md` owns test ring design, fixtures, and conformance
+  invariants; `gates-architecture.md` owns execution tiers (`T0`–`T4`), latency
+  budgets, fail-closed CI policy, and the master gate register.

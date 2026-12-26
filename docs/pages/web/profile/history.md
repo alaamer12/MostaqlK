@@ -4,10 +4,15 @@ url: /profile/history
 access: private
 ---
 
-Signed-in learner watch history, completion progress, and saved lesson bookmarks (`noindex`).
+# Learner History & Bookmarks
+
+Signed-in learner watch history, completion progress, and saved lesson
+bookmarks (`noindex`).
 
 ## Inside
 
-    Activity & bookmarks page # noindex; private
-      bookmarks   = <saved lesson cards with remove action>
-      history     = <recent watched/completed lesson timeline>
+```text
+Activity & bookmarks page # noindex; private
+  bookmarks   = <saved lesson cards with remove action>
+  history     = <recent watched/completed lesson timeline>
+```

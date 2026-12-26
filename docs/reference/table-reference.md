@@ -1,67 +1,79 @@
-# Table Reference — Core SQLite Schema (v14)
+﻿# Table Reference — Core SQLite Schema (v14)
 
 > Authoritative column-level reference for the shared `core` schema owned by
 > `runtime/MostaqlK.Runtime` (`CoreSchemaModule`, `SchemaVersion = 14`). The
 > bootstrap DDL lives in
 > `runtime/MostaqlK.Runtime/Infrastructure/Database/Migrations/0000_bootstrap_v10.sql`
-> (filename is historical — it mirrors the post-v14 shape); numbered upgrade steps
-> live beside it (`0001`–`0014`). Admin-only tables (`admin_*`, `project_snapshots`,
+> (filename is historical — it mirrors the post-v14 shape); numbered upgrade
+> steps
+> live beside it (`0001`–`0014`). Admin-only tables (`admin_*`,
+> `project_snapshots`,
 > `project_bid_observations`, `ingestion_outbox`, …) are owned by
-> `apps/admin`'s schema modules and documented with the Admin surface, not here.
->
-> If this file and the migrations disagree, **the migrations win** — fix this file.
+> `apps/admin`'s schema modules and documented with the Admin surface, not
+> here.
+> If this file and the migrations disagree, **the migrations win** — fix this
+> file.
 
 ---
 
 ## Conventions
 
-- **Types:** `INTEGER` for ids/counts/booleans (`0`/`1`), `REAL` for rates/scores,
+- **Types:** `INTEGER` for ids/counts/booleans (`0`/`1`), `REAL` for
+  rates/scores,
   `TEXT` for strings, enums, and invariant UTC ISO-8601 timestamps
   (`CanonicalTimestamp` / `UtcInstant`, never epoch integers or local time).
-- **Identity:** every scraped entity carries `source_id` plus a composite natural
+- **Identity:** every scraped entity carries `source_id` plus a composite
+  natural
   key (`ux_projects_source_site`, `PRIMARY KEY (source_id, owner_id)`, …) so a
   Mostaql row can never alias a Nafezly row (`ADR-0016` band-keyed identity).
-- **Internal ids:** `projects.project_id` is the internal row id; mostaql keeps the
+- **Internal ids:** `projects.project_id` is the internal row id; mostaql keeps
+  the
   site id (band 0), nafezly maps into band `1_000_000_000_000`.
 - **Read state (v14):** personal UI state never lives on market entities. A
   `project_read_state` row exists **only** for projects the user marked read —
   unread is the *absence* of a row. Every reader LEFT JOINs via
-  `ProjectReadStateSql` (`runtime/.../Infrastructure/Database/ProjectReadStateSql.cs`).
-- **Enriched contract (v11):** `trg_projects_enriched_contract_{ins,upd}` abort any
+  `ProjectReadStateSql`
+  (`runtime/.../Infrastructure/Database/ProjectReadStateSql.cs`).
+- **Enriched contract (v11):** `trg_projects_enriched_contract_{ins,upd}` abort
+  any
   write that leaves `enrichment_status = 'Enriched'` without `budget`,
   `project_status`, non-empty `client_name`, `enriched_at`, and either
   `delivery_days` or `renewal_period`.
-- **URL shape (v12):** `trg_projects_url_shape_{ins,upd}` reject `mostaql.com` /
+- **URL shape (v12):** `trg_projects_url_shape_{ins,upd}` reject `mostaql.com`
+  /
   `nafezly.com` URLs that are not canonical `…/project/{id}-{slug}`.
-- **Outbox triggers (Admin):** `trg_projects_outbox_*`, `trg_project_skills_outbox_*`,
-  `trg_assets_outbox_*`, `trg_snapshots_outbox_*` feed `ingestion_outbox`; they are
+- **Outbox triggers (Admin):** `trg_projects_outbox_*`,
+  `trg_project_skills_outbox_*`,
+  `trg_assets_outbox_*`, `trg_snapshots_outbox_*` feed `ingestion_outbox`; they
+  are
   installed by `AnalyticsPersistenceSchema` on Admin databases only and are
-  recreated on every Admin `EnsureSchema` pass (the v14 rebuild drops and lets them
+  recreated on every Admin `EnsureSchema` pass (the v14 rebuild drops and lets
+  them
   be recreated without `is_unread`).
 
 ---
 
 ## Table of Contents
 
-| # | Table | Since |
-|---|-------|-------|
-| 1 | [`schema_module_migrations`](#1-schema_module_migrations) | v14 runner |
-| 2 | [`app_secrets`](#2-app_secrets) | v10 |
-| 3 | [`projects`](#3-projects) | v1 (rebuilt v14) |
-| 4 | [`project_read_state`](#4-project_read_state) | v14 |
-| 5 | [`owners`](#5-owners) | v1 |
-| 6 | [`project_skills`](#6-project_skills) | v1 (rebuilt v14) |
-| 7 | [`assets`](#7-assets) | v2 |
-| 8 | [`discovery_backlog`](#8-discovery_backlog) | v1 |
-| 9 | [`projects_fts`](#9-projects_fts) | v2 |
-| 10 | [`profile_snapshots`](#10-profile_snapshots) | v8 |
-| 11 | [`user_profile`](#11-user_profile) | v8 (rebuilt v14) |
-| 12 | [`user_profile_missing_fields`](#12-user_profile_missing_fields) | v14 |
-| 13 | [`user_profile_tags`](#13-user_profile_tags) | v8 |
-| 14 | [`saved_projects`](#14-saved_projects) | v13 |
-| 15 | [`performers`](#15-performers) | v8 |
-| 16 | [`project_bidders`](#16-project_bidders) | v8 (rebuilt v14) |
-| 17 | [`user_bids`](#17-user_bids) | v8 (rebuilt v14) |
+| #  | Table                                                                       | Since            |
+| -- | --------------------------------------------------------------------------- | ---------------- |
+| 1  | [`schema_module_migrations`](#1-schema_module_migrations)                   | v14 runner       |
+| 2  | [`app_secrets`](#2-app_secrets)                                             | v10              |
+| 3  | [`projects`](#3-projects)                                                   | v1 (rebuilt v14) |
+| 4  | [`project_read_state`](#4-project_read_state-new-in-v14)                    | v14              |
+| 5  | [`owners`](#5-owners)                                                       | v1               |
+| 6  | [`project_skills`](#6-project_skills-rebuilt-in-v14)                        | v1 (rebuilt v14) |
+| 7  | [`assets`](#7-assets)                                                       | v2               |
+| 8  | [`discovery_backlog`](#8-discovery_backlog)                                 | v1               |
+| 9  | [`projects_fts`](#9-projects_fts)                                           | v2               |
+| 10 | [`profile_snapshots`](#10-profile_snapshots)                                | v8               |
+| 11 | [`user_profile`](#11-user_profile-rebuilt-in-v14)                           | v8 (rebuilt v14) |
+| 12 | [`user_profile_missing_fields`](#12-user_profile_missing_fields-new-in-v14) | v14              |
+| 13 | [`user_profile_tags`](#13-user_profile_tags)                                | v8               |
+| 14 | [`saved_projects`](#14-saved_projects-v13)                                  | v13              |
+| 15 | [`performers`](#15-performers)                                              | v8               |
+| 16 | [`project_bidders`](#16-project_bidders-rebuilt-in-v14)                     | v8 (rebuilt v14) |
+| 17 | [`user_bids`](#17-user_bids)                                                | v8 (rebuilt v14) |
 
 ---
 
@@ -134,14 +146,15 @@ CREATE UNIQUE INDEX ux_projects_source_site ON projects(source_id, site_project_
 CREATE INDEX ix_projects_source_id_project_id ON projects(source_id, project_id);  -- v14
 ```
 
-| Column group | Notes |
-|---|---|
-| Identity | `(source_id, site_project_id)` is the natural key; `project_id` is the internal FK target for children. |
-| Listing facts | `title`, `url`, `publish_time_*`, `proposal_count*`, `client_name`, `client_meta`, `owner_id` — present from Tier-1 scrape. |
+| Column group     | Notes                                                                                                                                                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity         | `(source_id, site_project_id)` is the natural key; `project_id` is the internal FK target for children.                                                                                                                       |
+| Listing facts    | `title`, `url`, `publish_time_*`, `proposal_count*`, `client_name`, `client_meta`, `owner_id` — present from Tier-1 scrape.                                                                                                   |
 | Enrichment facts | `description`, `budget`, `project_type`, `renewal_period`, `delivery_days`, `project_status`, `executor_name`, `enriched_at` — filled by the detail pass; the v11 contract trigger enforces completeness for `Enriched` rows. |
-| Diagnostics | `enrichment_status` (`Pending`/`Enriched`/…), `enrichment_error(_at)` — never scraped content. |
+| Diagnostics      | `enrichment_status` (`Pending`/`Enriched`/…), `enrichment_error(_at)` — never scraped content.                                                                                                                                |
 
-**Normalization (v14):** `is_unread` removed — personal read state is per-user UI
+**Normalization (v14):** `is_unread` removed — personal read state is per-user
+UI
 state, not a market fact. Reads compute `CASE WHEN prs.site_project_id IS NULL
 THEN 1 ELSE 0 END AS is_unread` through `ProjectReadStateSql`.
 
@@ -263,12 +276,14 @@ CREATE VIRTUAL TABLE projects_fts USING fts5(
 );
 ```
 
-All writes pass through `fts_normalize()` (Arabic harakat/tatweel strip) registered
+All writes pass through `fts_normalize()` (Arabic harakat/tatweel strip)
+registered
 by `SqliteConnectionFactory`.
 
 ## 10. `profile_snapshots`
 
-Append-only record of every profile crawl (v4 R2.8): `ok = 0` rows are evidence of
+Append-only record of every profile crawl (v4 R2.8): `ok = 0` rows are evidence
+of
 failure, never profile data. Read path returns newest `ok = 1` per source;
 retention keeps the newest 20 per source.
 
@@ -290,7 +305,8 @@ CREATE INDEX ix_snapshots_source_ok_time ON profile_snapshots(source_id, ok, cra
 ## 11. `user_profile` *(rebuilt in v14)*
 
 Structured per-source profile facts — one row per `source_id`, never merged
-across platforms. **v14 removed `completeness_missing_json`** (the JSON array was
+across platforms. **v14 removed `completeness_missing_json`** (the JSON array
+was
 a 1NF violation → `user_profile_missing_fields`).
 
 ```sql
@@ -323,7 +339,8 @@ CREATE TABLE user_profile_missing_fields (
 );
 ```
 
-The v14 migration backfills via `json_each`, guarded by `json_valid` — malformed
+The v14 migration backfills via `json_each`, guarded by `json_valid` —
+malformed
 legacy JSON yields zero rows, never a crash.
 
 ## 13. `user_profile_tags`
@@ -344,7 +361,8 @@ CREATE TABLE user_profile_tags (
 ## 14. `saved_projects` *(v13)*
 
 Bookmark set — deliberately its own table (not a column on `projects`) so the
-shared market schema stays untouched and `SchemaParityGate` parity is preserved.
+shared market schema stays untouched and `SchemaParityGate` parity is
+preserved.
 
 ```sql
 CREATE TABLE saved_projects (
@@ -433,22 +451,22 @@ CREATE TABLE user_bids (
 
 ## Summary: Normalization Notes (v14)
 
-| Table | 1NF | 2NF | 3NF | Notes |
-|---|---|---|---|---|
-| `schema_module_migrations` | ✅ | ✅ | ✅ | Ledger, not domain data |
-| `app_secrets` | ✅ | ✅ | ✅ | Key-value store |
-| `projects` | ✅ | ✅ | ✅ | `is_unread` extracted to `project_read_state`; `(source_id, project_id)` indexed |
-| `project_read_state` | ✅ | ✅ | ✅ | Sparse row-per-read-fact table |
-| `owners` | ✅ | ✅ | ✅ | Facts about the owner only |
-| `project_skills` | ✅ | ✅ | ✅ | `(project_id, name)` PK, cascade |
-| `assets` | ✅ | ✅ | ✅ | Facts about the asset |
-| `discovery_backlog` | ✅ | ✅ | ✅ | Work-queue state |
-| `projects_fts` | — | — | — | FTS5 index: intentional denormalization |
-| `profile_snapshots` | ✅ | ✅ | ✅ | Append-only evidence rows |
-| `user_profile` | ✅ | ✅ | ✅ | Missing-field JSON exploded to child table |
-| `user_profile_missing_fields` | ✅ | ✅ | ✅ | 1NF child of `user_profile` |
-| `user_profile_tags` | ✅ | ✅ | ✅ | Structured rows, not delimited lists |
-| `saved_projects` | ✅ | ✅ | ✅ | Bookmark facts only |
-| `performers` | ✅ | ✅ | ✅ | Sole owner of performer `display_name` |
-| `project_bidders` | ✅ | ✅ | ✅ | `display_name` removed → `performers` |
-| `user_bids` | ✅ | ✅ | ✅ | `project_title`/`category` removed → `projects` |
+| Table                         | 1NF | 2NF | 3NF | Notes                                                                            |
+| ----------------------------- | --- | --- | --- | -------------------------------------------------------------------------------- |
+| `schema_module_migrations`    | ✅  | ✅  | ✅  | Ledger, not domain data                                                          |
+| `app_secrets`                 | ✅  | ✅  | ✅  | Key-value store                                                                  |
+| `projects`                    | ✅  | ✅  | ✅  | `is_unread` extracted to `project_read_state`; `(source_id, project_id)` indexed |
+| `project_read_state`          | ✅  | ✅  | ✅  | Sparse row-per-read-fact table                                                   |
+| `owners`                      | ✅  | ✅  | ✅  | Facts about the owner only                                                       |
+| `project_skills`              | ✅  | ✅  | ✅  | `(project_id, name)` PK, cascade                                                 |
+| `assets`                      | ✅  | ✅  | ✅  | Facts about the asset                                                            |
+| `discovery_backlog`           | ✅  | ✅  | ✅  | Work-queue state                                                                 |
+| `projects_fts`                | —   | —   | —   | FTS5 index: intentional denormalization                                          |
+| `profile_snapshots`           | ✅  | ✅  | ✅  | Append-only evidence rows                                                        |
+| `user_profile`                | ✅  | ✅  | ✅  | Missing-field JSON exploded to child table                                       |
+| `user_profile_missing_fields` | ✅  | ✅  | ✅  | 1NF child of `user_profile`                                                      |
+| `user_profile_tags`           | ✅  | ✅  | ✅  | Structured rows, not delimited lists                                             |
+| `saved_projects`              | ✅  | ✅  | ✅  | Bookmark facts only                                                              |
+| `performers`                  | ✅  | ✅  | ✅  | Sole owner of performer `display_name`                                           |
+| `project_bidders`             | ✅  | ✅  | ✅  | `display_name` removed → `performers`                                            |
+| `user_bids`                   | ✅  | ✅  | ✅  | `project_title`/`category` removed → `projects`                                  |

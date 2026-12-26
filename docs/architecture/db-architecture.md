@@ -1,49 +1,109 @@
 # Database & Storage Architecture
 
-> Dumb-store SQLite discipline, independent per-host local databases (`apps/desktop`, `apps/mobile`, `apps/admin`), modular schema migrations, Admin DuckDB projections, and Web PocketBase isolation.
-> DDL reference: [`../reference/table-reference.md`](../reference/table-reference.md) · Ownership contracts: [`relational_write_arbitration.md`](../contract/relational_write_arbitration.md) & [`schema_migration_ordering.md`](../contract/schema_migration_ordering.md) · Seams: [`seams-architecture.md`](seams-architecture.md) · Gates: [`gates-architecture.md`](gates-architecture.md).
+> Dumb-store SQLite discipline, independent per-host local databases
+> (`apps/desktop`, `apps/mobile`, `apps/admin`), modular schema migrations,
+> Admin DuckDB projections, and Web PocketBase isolation.
+> DDL reference:
+> [`../reference/table-reference.md`](../reference/table-reference.md) ·
+> Ownership contracts:
+> [`relational_write_arbitration.md`](../contract/relational_write_arbitration.md)
+> & [`schema_migration_ordering.md`](../contract/schema_migration_ordering.md)
+> · Seams: [`seams-architecture.md`](seams-architecture.md) · Gates:
+> [`gates-architecture.md`](gates-architecture.md).
 
 ---
 
 ## 1. Dumb-Store SQLite Law
 
-- **Intelligence lives in C#, never in SQL:** Stored procedures, computed/generated columns, `RIGHT`/`FULL OUTER` joins, implicit `ON CONFLICT DO UPDATE` upserts, and SQLite `datetime('now')` calls inside repositories (`BugfreeLayerAndGuardGate`) are prohibited.
+- **Intelligence lives in C#, never in SQL:** Stored procedures,
+  computed/generated columns, `RIGHT`/`FULL OUTER` joins, implicit
+  `ON CONFLICT DO UPDATE` upserts, and SQLite `datetime('now')` calls inside
+  repositories (`BugfreeLayerAndGuardGate`) are prohibited.
 - **Portable Column Types:**
   - `INTEGER`: IDs, counts, booleans (`0`/`1` with `CHECK (col IN (0, 1))`)
   - `REAL`: calibrated scores / rates
-  - `TEXT`: strings, enums with `CHECK`, and invariant UTC ISO-8601 `"O"` timestamps (`UtcInstant` / `CanonicalTimestamp`, never Unix epoch integers or localized dates)
-- **Write-Once Client Archive:** Watcher enrichment inserts projects via `INSERT OR IGNORE` (`projects`, `project_skills`, `assets`, `projects_fts`) inside one transaction before marking `InFlightTracker.MarkComplete`. Only `owners` rows update on repeat encounters (explicit upsert exception).
-- **Parameterized Queries Only:** Dynamic `WHERE` clauses compile exclusively through `QueryCompiler`'s whitelisted field/operator registry.
+  - `TEXT`: strings, enums with `CHECK`, and invariant UTC ISO-8601 `"O"`
+    timestamps (`UtcInstant` / `CanonicalTimestamp`, never Unix epoch integers
+    or localized dates)
+- **Write-Once Client Archive:** Watcher enrichment inserts projects via
+  `INSERT OR IGNORE` (`projects`, `project_skills`, `assets`, `projects_fts`)
+  inside one transaction before marking `InFlightTracker.MarkComplete`. Only
+  `owners` rows update on repeat encounters (explicit upsert exception).
+- **Parameterized Queries Only:** Dynamic `WHERE` clauses compile exclusively
+  through `QueryCompiler`'s whitelisted field/operator registry.
 
 ---
 
 ## 2. Independent Per-Host Databases (Zero Cross-App Sync)
 
-Per [`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md), every host owns a completely independent local database:
+Per
+[`desktop-mobile-host-split.md`](../decisions/desktop-mobile-host-split.md),
+every host owns a completely independent local database:
 
-| Host | Primary Store | Path & Channel Isolation | Sync With Sibling Hosts |
-|---|---|---|---|
-| **`apps/desktop`** (`Windows`, `MacCatalyst`) | SQLite `mostaqlk.sv{N}.db` | `%LocalAppData%\MostaqlK[.Canary]\Data\mostaqlk.sv{N}.db` (`ChannelIdentity`) | **None** |
-| **`apps/mobile`** (`Android`, `iOS`) | SQLite `mostaqlk.sv{N}.db` | Sandbox `FileSystem.AppDataDirectory / ChannelIdentity.AppName / Data / mostaqlk.sv{N}.db` (Wave 2 fix) | **None** — independent local archive & pipeline |
-| **`apps/admin`** (`Headless`) | `admin_live.db` + `identity.db` + `hangfire.db` + `analytics.duckdb` | `AdminOptions.DataRoot` (Docker `/data` volume or local `.data`) | **None** |
-| **`apps/telegram`** (`Headless` bot) | SQLite `telegram.sv{N}.db` (`TelegramBotSchemaModule`, `telegram.bot`) | `MOSTAQLK_TG_DATA_ROOT` channel-isolated root | **None** — consumes admin Platform API v1 over HTTP |
-| **`apps/web`** (`Astro SSR`) | PocketBase `pb_data/data.db` | Managed by PocketBase (`pb_migrations/` + `pb_hooks/`) | **None** |
+| Host                                          | Primary Store                                                          | Path & Channel Isolation                                                                                | Sync With Sibling Hosts                             |
+| --------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| **`apps/desktop`** (`Windows`, `MacCatalyst`) | SQLite `mostaqlk.sv{N}.db`                                             | `%LocalAppData%\MostaqlK[.Canary]\Data\mostaqlk.sv{N}.db` (`ChannelIdentity`)                           | **None**                                            |
+| **`apps/mobile`** (`Android`, `iOS`)          | SQLite `mostaqlk.sv{N}.db`                                             | Sandbox `FileSystem.AppDataDirectory / ChannelIdentity.AppName / Data / mostaqlk.sv{N}.db` (Wave 2 fix) | **None** — independent local archive & pipeline     |
+| **`apps/admin`** (`Headless`)                 | `admin_live.db` + `identity.db` + `hangfire.db` + `analytics.duckdb`   | `AdminOptions.DataRoot` (Docker `/data` volume or local `.data`)                                        | **None**                                            |
+| **`apps/telegram`** (`Headless` bot)          | SQLite `telegram.sv{N}.db` (`TelegramBotSchemaModule`, `telegram.bot`) | `MOSTAQLK_TG_DATA_ROOT` channel-isolated root                                                           | **None** — consumes admin Platform API v1 over HTTP |
+| **`apps/web`** (`Astro SSR`)                  | PocketBase `pb_data/data.db`                                           | Managed by PocketBase (`pb_migrations/` + `pb_hooks/`)                                                  | **None**                                            |
 
-- **Schema-Version File Isolation (`sv{N}`):** Client DB filenames include `CoreSchemaModule.SchemaVersion` (`mostaqlk.sv{N}.db`; `sv14` since the core v14 3NF normalization), ensuring an older `main` binary can never open or corrupt a newer `canary` database (`DatabaseIsolationGate`). `SchemaVersionedDatabasePath.Resolve` MOVES the previous `sv{N-1}` file to `sv{N}` before migrating — rollback is a manual rename back, not a preserved copy.
+- **Schema-Version File Isolation (`sv{N}`):** Client DB filenames include
+  `CoreSchemaModule.SchemaVersion` (`mostaqlk.sv{N}.db`; `sv14` since the core
+  v14 3NF normalization), ensuring an older `main` binary can never open or
+  corrupt a newer `canary` database (`DatabaseIsolationGate`).
+  `SchemaVersionedDatabasePath.Resolve` MOVES the previous `sv{N-1}` file to
+  `sv{N}` before migrating — rollback is a manual rename back, not a preserved
+  copy.
 
 ---
 
 ## 3. Modular Schema, Cross-Source Identity & Write Arbitration
 
-1. **Modular Migrations (`ISchemaModule`):** `SchemaMigrationRunner` orders schema modules topologically (`CoreSchemaModule` in `runtime/`, plus `AdminIngestionSchemaModule`, `AdminAnalyticsSchemaModule`, and `AdminPlatformApiSchemaModule` (`admin.platform_api`) in `apps/admin`, and `TelegramBotSchemaModule` (`telegram.bot`) in `apps/telegram`), tracks checksums in `schema_module_migrations`, and verifies `PRAGMA foreign_key_check` (`SchemaParityGate` + `DbMigrationTests`).
-2. **Band-Keyed Cross-Source Identity (`ADR-0016`):** Each `ISourceModule` declares a disjoint `InternalIdBand` (`Mostaql = 0`, `Nafezly = 1_000_000_000_000`) validated at startup by `SourceRegistry`. Numeric IDs and `owners` rows (`(source_id, owner_id)`) never collide across platforms.
-3. **Serialized Writes (`DbWriteContext` + `WritePolicies`):** UI preference writes and background enrichment transactions serialize through `DbWriteContext` with `WAL` mode, `foreign_keys = ON`, `busy_timeout = 5000`, and `synchronous = NORMAL`.
-4. **Repository Ownership (`RepositoryOwnershipGate`):** Raw SQL `INSERT`/`UPDATE`/`DELETE` on the core tables is forbidden outside `runtime/Infrastructure/Database/` (and 5 declared Admin schema files).
-5. **Core v14 — 3NF normalization:** `projects.is_unread` moved to `project_read_state(source_id, site_project_id, read_at_utc)` (a row exists only for read projects; unread is absence — every reader LEFT JOINs via `ProjectReadStateSql`); `project_skills` gained `PRIMARY KEY (project_id, name)` + `ON DELETE CASCADE`; `project_bidders.display_name` dropped in favor of `performers`; `user_bids.project_title`/`category` dropped (readers LEFT JOIN `projects`); `user_profile.completeness_missing_json` exploded into `user_profile_missing_fields(source_id, field_key)`; `projects` gained `ix_projects_source_id_project_id`. Migration `0014_core_3nf_normalization.sql` rebuilds tables, so `SchemaMigrationRunner.ExecuteStep` disables `PRAGMA foreign_keys` outside the step transaction and asserts `PRAGMA foreign_key_check` is clean before commit.
+1. **Modular Migrations (`ISchemaModule`):** `SchemaMigrationRunner` orders
+   schema modules topologically (`CoreSchemaModule` in `runtime/`, plus
+   `AdminIngestionSchemaModule`, `AdminAnalyticsSchemaModule`, and
+   `AdminPlatformApiSchemaModule` (`admin.platform_api`) in `apps/admin`, and
+   `TelegramBotSchemaModule` (`telegram.bot`) in `apps/telegram`), tracks
+   checksums in `schema_module_migrations`, and verifies
+   `PRAGMA foreign_key_check` (`SchemaParityGate` + `DbMigrationTests`).
+2. **Band-Keyed Cross-Source Identity (`ADR-0016`):** Each `ISourceModule`
+   declares a disjoint `InternalIdBand` (`Mostaql = 0`,
+   `Nafezly = 1_000_000_000_000`) validated at startup by `SourceRegistry`.
+   Numeric IDs and `owners` rows (`(source_id, owner_id)`) never collide across
+   platforms.
+3. **Serialized Writes (`DbWriteContext` + `WritePolicies`):** UI preference
+   writes and background enrichment transactions serialize through
+   `DbWriteContext` with `WAL` mode, `foreign_keys = ON`,
+   `busy_timeout = 5000`, and `synchronous = NORMAL`.
+4. **Repository Ownership (`RepositoryOwnershipGate`):** Raw SQL
+   `INSERT`/`UPDATE`/`DELETE` on the core tables is forbidden outside
+   `runtime/Infrastructure/Database/` (and 5 declared Admin schema files).
+5. **Core v14 — 3NF normalization:** `projects.is_unread` moved to
+   `project_read_state(source_id, site_project_id, read_at_utc)` (a row exists
+   only for read projects; unread is absence — every reader LEFT JOINs via
+   `ProjectReadStateSql`); `project_skills` gained
+   `PRIMARY KEY (project_id, name)` + `ON DELETE CASCADE`;
+   `project_bidders.display_name` dropped in favor of `performers`;
+   `user_bids.project_title`/`category` dropped (readers LEFT JOIN `projects`);
+   `user_profile.completeness_missing_json` exploded into
+   `user_profile_missing_fields(source_id, field_key)`; `projects` gained
+   `ix_projects_source_id_project_id`. Migration
+   `0014_core_3nf_normalization.sql` rebuilds tables, so
+   `SchemaMigrationRunner.ExecuteStep` disables `PRAGMA foreign_keys` outside
+   the step transaction and asserts `PRAGMA foreign_key_check` is clean before
+   commit.
 
 ---
 
 ## 4. Admin DuckDB & Web PocketBase Seams
 
-- **Admin (`apps/admin`):** `admin_live.db` is the single operational truth; `analytics.duckdb` and Parquet exports are rebuildable read projections. During projection rebuilds, reads/exports return `503` (`ADR-0019`). Hangfire runs single-replica SQLite storage with `FullMutex`. Wave 4 burns down direct `SqliteConnection`/`Dapper` usage across the 14 Admin files currently outside `Persistence/`.
-- **Web (`apps/web`):** PocketBase access and generated DTO types are sealed behind `lib/repositories/` + Anti-Corruption Layer mappers (`seams-architecture.md` §3–4).
+- **Admin (`apps/admin`):** `admin_live.db` is the single operational truth;
+  `analytics.duckdb` and Parquet exports are rebuildable read projections.
+  During projection rebuilds, reads/exports return `503` (`ADR-0019`). Hangfire
+  runs single-replica SQLite storage with `FullMutex`. Wave 4 burns down direct
+  `SqliteConnection`/`Dapper` usage across the 14 Admin files currently outside
+  `Persistence/`.
+- **Web (`apps/web`):** PocketBase access and generated DTO types are sealed
+  behind `lib/repositories/` + Anti-Corruption Layer mappers
+  (`seams-architecture.md` §3–4).

@@ -4,10 +4,15 @@ url: /studio/lessons/new
 access: protected
 ---
 
-Staff authoring form to create a new academy lesson, slug, Markdown chapters, and taxonomy tags (`noindex`).
+# Create Studio Lesson
+
+Staff authoring form to create a new academy lesson, slug, Markdown chapters,
+and taxonomy tags (`noindex`).
 
 ## Inside
 
-    Lesson composer          # protected staff; noindex
-      fields      = <title, slug, summary, taxonomy, Markdown chapters, media>
-      actions     = <save draft or publish>
+```text
+Lesson composer          # protected staff; noindex
+  fields      = <title, slug, summary, taxonomy, Markdown chapters, media>
+  actions     = <save draft or publish>
+```

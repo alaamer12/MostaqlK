@@ -1,14 +1,24 @@
 # Algorithm: right-censored Kaplan-Meier survival & Golden Window
 
-- **Used by:** `lifecycle/survival-curve`, `lifecycle/proposal-velocity`, `lifecycle/status-funnel`, `lifecycle/latent-hire-audit`.
-- **Requires:** `_inputs/status-log` and platform capability `awardOutcomes = true`.
+- **Used by:** `lifecycle/survival-curve`, `lifecycle/proposal-velocity`,
+  `lifecycle/status-funnel`, `lifecycle/latent-hire-audit`.
+- **Requires:** `_inputs/status-log` and platform capability
+  `awardOutcomes = true`.
 
 ## 1. Requirements & failure diagnosed
-- **Purpose:** estimate `S(t) = P(project still open after elapsed time t)` and derive the **Golden Submission Window** without bias from projects that are still open today.
-- **Failure diagnosed (`computed`, `N = 3,000` independent administrative censoring):** dropping still-open (censored) projects biases `S(24h)` downward by `-8.0pp` (14d window) to `-25.7pp` (3d window) and collapses `S(72h)` to `0.0%` (`-20.1pp` error). Retaining censored observations via Kaplan-Meier tracks true `S(24h)` within `-0.1pp` to `-0.4pp`.
+
+- **Purpose:** estimate `S(t) = P(project still open after elapsed time t)` and
+  derive the **Golden Submission Window** without bias from projects that are
+  still open today.
+- **Failure diagnosed (`computed`, `N = 3,000` independent administrative
+  censoring):** dropping still-open (censored) projects biases `S(24h)`
+  downward by `-8.0pp` (14d window) to `-25.7pp` (3d window) and collapses
+  `S(72h)` to `0.0%` (`-20.1pp` error). Retaining censored observations via
+  Kaplan-Meier tracks true `S(24h)` within `-0.1pp` to `-0.4pp`.
 
 ## 2. Survival procedure (stack-neutral pseudo-code)
-```
+
+```text
 INPUT: cohort of projects from status-log, milestones M = [1h, 6h, 24h, 72h, 7d, 14d, 21d]
 
 # Prepare (duration, event) per project:
@@ -35,22 +45,30 @@ FOR EACH milestone m IN M:
 ```
 
 ## 3. Golden Submission Window derivation
-```
-# Golden Window = latest elapsed time t* where a project is still highly likely to be open
-# AND median proposal crowding has not yet saturated early review attention.
+
+```text
+## Golden Window = latest elapsed time t* where a project is still highly likely to be open
+## AND median proposal crowding has not yet saturated early review attention.
 golden_t <- max(t IN evaluated_grid WHERE S(t) >= 0.70 AND median_proposals(t) <= B_golden)
-# Default B_golden = 12 proposals (tunable per budget tier)
+## Default B_golden = 12 proposals (tunable per budget tier)
 ```
 
 ## 4. Verified behaviour (`computed`)
-| Window & Poll Gap | Censored % | True `S(24h)` | Naive Error | KM Error | True `S(72h)` | Naive Error | KM Error |
-|---|---|---|---|---|---|---|---|
-| `14d` · `1h` gap | `15.5%` | `48.8%` | `-8.0pp` | **`-0.2pp`** | `20.5%` | `-9.1pp` | **`-0.4pp`** |
-| `7d` · `1h` gap | `26.6%` | `50.0%` | `-14.2pp` | **`-0.1pp`** | `22.3%` | `-15.3pp` | **`-0.7pp`** |
-| `3d` · `1h` gap | `43.3%` | `50.6%` | `-25.7pp` | **`-0.4pp`** | `20.1%` | `-20.1pp` | **`-4.6pp`** |
-| `14d` · `24h` coarse gap | `15.9%` | `50.0%` | `-7.9pp` | **`-1.3pp`** | `21.2%` | `-8.8pp` | **`-1.3pp`** |
+
+| Window & Poll Gap        | Censored % | True `S(24h)` | Naive Error | KM Error     | True `S(72h)` | Naive Error | KM Error     |
+| ------------------------ | ---------- | ------------- | ----------- | ------------ | ------------- | ----------- | ------------ |
+| `14d` · `1h` gap         | `15.5%`    | `48.8%`       | `-8.0pp`    | **`-0.2pp`** | `20.5%`       | `-9.1pp`    | **`-0.4pp`** |
+| `7d` · `1h` gap          | `26.6%`    | `50.0%`       | `-14.2pp`   | **`-0.1pp`** | `22.3%`       | `-15.3pp`   | **`-0.7pp`** |
+| `3d` · `1h` gap          | `43.3%`    | `50.6%`       | `-25.7pp`   | **`-0.4pp`** | `20.1%`       | `-20.1pp`   | **`-4.6pp`** |
+| `14d` · `24h` coarse gap | `15.9%`    | `50.0%`       | `-7.9pp`    | **`-1.3pp`** | `21.2%`       | `-8.8pp`    | **`-1.3pp`** |
 
 ## 5. Guarantees, non-guarantees, and tripwires
-- **Guaranteed:** monotone non-increasing `S(t) in [0, 1]`; exact handling of right-censoring and vanished listings; milestones with `at_risk < 30` flagged `TOO_FEW`.
-- **Not guaranteed:** `S(21d) = 0%` on Mostaql reflects the platform's 21-day auto-close rule, NOT 100% hiring — viewers must read `status-funnel` and `latent-hire-audit` for actual award share.
-- **Tripwire:** trigger `PARTIAL_COVERAGE` warning when `> 30%` of exited projects have `poll_gap_hours > 24h` (`is_coarse_exit`).
+
+- **Guaranteed:** monotone non-increasing `S(t) in [0, 1]`; exact handling of
+  right-censoring and vanished listings; milestones with `at_risk < 30` flagged
+  `TOO_FEW`.
+- **Not guaranteed:** `S(21d) = 0%` on Mostaql reflects the platform's 21-day
+  auto-close rule, NOT 100% hiring — viewers must read `status-funnel` and
+  `latent-hire-audit` for actual award share.
+- **Tripwire:** trigger `PARTIAL_COVERAGE` warning when `> 30%` of exited
+  projects have `poll_gap_hours > 24h` (`is_coarse_exit`).

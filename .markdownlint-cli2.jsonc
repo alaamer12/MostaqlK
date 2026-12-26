@@ -1,0 +1,27 @@
+{
+  // Lint only repository-tracked files: .gitignore already excludes
+  // scratch/, .agents/, .subagents/, bin/, obj/, node_modules/ — including
+  // symlinked skill dirs that live outside this repository.
+  "gitignore": true,
+  "ignores": [
+    "**/node_modules/**",
+    "**/dist/**",
+    // Vendored website-capture fixtures for ParserTests — raw HTML snapshots,
+    // not documentation; wrapping them would corrupt test data.
+    "apps/admin/tools/ParserTests/Fixtures/**"
+  ],
+  "config": {
+    "MD013": {
+      // Tables, fenced/indented code and headings cannot be wrapped to 80
+      // columns without destroying content; prose, lists and quotes remain
+      // enforced at the default 80.
+      "tables": false,
+      "code_blocks": false,
+      "headings": false
+    },
+    "MD033": {
+      // <br> is the only line-break mechanism inside GFM table cells.
+      "allowed_elements": ["br"]
+    }
+  }
+}

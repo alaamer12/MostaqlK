@@ -7,7 +7,7 @@ project-page attachment pipeline.
 
 The **real production components**, not mocks:
 
-```
+```text
 NafezlyFetcher / MostaqlFetcher        (live HTTP to the source site)
   -> ISourceEnrichment                 (NafezlyEnrichment / MostaqlEnrichment)
   -> EnrichmentService                 (DownloadAssets = true)
@@ -26,11 +26,11 @@ cd .debugging/instruments/nafezly-enrichment-e2e
 dotnet run -- [siteProjectId] [source] [--keep-db]
 ```
 
-| Arg | Default | Notes |
-|---|---|---|
-| `siteProjectId` | `60254` | numeric project id on the source site |
-| `source` | `nafezly` | `nafezly` or `mostaql` |
-| `--keep-db` | off | keep the scratch DB between runs (default: fresh DB each run) |
+| Arg             | Default   | Notes                                                         |
+| --------------- | --------- | ------------------------------------------------------------- |
+| `siteProjectId` | `60254`   | numeric project id on the source site                         |
+| `source`        | `nafezly` | `nafezly` or `mostaql`                                        |
+| `--keep-db`     | off       | keep the scratch DB between runs (default: fresh DB each run) |
 
 Requires network access to the source site and a current .NET SDK. No
 credentials are needed — nafezly project pages (including public CDN
@@ -52,7 +52,8 @@ admin UI/service uses — no hand-editing `due_at_utc`), then polls
 `projects.enrichment_status` + `admin_work_items.status` every 15 s for up to
 20 minutes, printing transitions. Exit 0 when the project reports `Enriched`.
 Opening the DB applies pending schema migrations, so run it while the admin
-app is stopped or accept the brief migration lock on first use after an upgrade.
+app is stopped or accept the brief migration lock on first use after an
+upgrade.
 
 ## Output
 

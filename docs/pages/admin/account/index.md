@@ -2,4 +2,5 @@
 
 > **Parent index:** [`../index.md`](../index.md)
 
-- [Admin Login](login.md) — `/admin/account/login` · operator authentication & throttle guard
+- [Admin Login](login.md) — `/admin/account/login` · operator authentication &
+  throttle guard

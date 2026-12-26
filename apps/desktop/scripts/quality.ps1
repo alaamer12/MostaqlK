@@ -29,7 +29,7 @@ if ($Fix) {
 
 Write-Host "`n==> Markdown lint (markdownlint-cli2)"
 if ($Fix) {
-    bunx markdownlint-cli2 --fix
+    bunx markdownlint-cli2 --fix "**/*.md"
 } else {
-    bunx markdownlint-cli2
+    bunx markdownlint-cli2 "**/*.md"
 }

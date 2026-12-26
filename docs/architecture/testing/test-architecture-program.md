@@ -1,9 +1,9 @@
 # Test Architecture Program — Master Plan
 
 > Working program document. Each phase below is executed as its own plan →
-> research → implementation cycle. Phase 0 produces `docs/architecture/testing/testing-architecture.md`
+> research → implementation cycle. Phase 0 produces
+> `docs/architecture/testing/testing-architecture.md`
 > (the binding spec); later phases implement against it.
->
 > Doctrines: `/clean-arch-testing` (4-ring portfolio), `/architecture` testing
 > pillar (fixtures/generators/No-String Rule/conformance tests), `/bugfree`
 > (rules without gates are preferences).
@@ -25,7 +25,8 @@ on fixture HTML, offline via stub transport; live-lane variants gated on
 `IPipelineCoordinator` surface, instrument `--enqueue-live`,
 `EnrichmentRequestTests` 9/9; ADR `docs/decisions/enrichment-request-seam.md`;
 admin 1.0.11) · **Phase 5 ✅** all gates live — G1 `RingBudgetGate` +
-machine-readable `docs/architecture/testing/test-ring-manifest.json` (144 files), G2
+machine-readable `docs/architecture/testing/test-ring-manifest.json` (144
+files), G2
 `TestDataLiteralGate`, G3 `MockFreeCoreGate`, G4 `FakeDriftGate`, G5
 `LiveLaneGate`, G6 `tools/test_harness.py` vendored + wired into
 `.githooks/pre-commit` (`audit-diff` PASS on working diff).
@@ -37,6 +38,7 @@ seams, python SSOT).
 
 **Remaining:** Phase 6 burn-down continues (clock seam opportunistic) +
 deferred items:
+
 1. **Phase 6 burn-down** — literal baseline ratchets down as tests adopt
    generators; opportunistic `Func<UtcTimestamp>` clock adoption (D5).
 2. **Deferred items (documented, not forgotten):**
@@ -56,8 +58,10 @@ deferred items:
    - `LiveMostaqlTests` already traited `Lane=live` (F8 resolved).
    - Clock seam: opportunistic `Func<UtcTimestamp>` adoption (D5 ruling).
 
-**Rule for resuming:** read `docs/architecture/testing/testing-architecture.md` (binding spec) +
-this file + `docs/architecture/testing/test-ring-manifest.json` (file→ring manifest) before touching
+**Rule for resuming:** read `docs/architecture/testing/testing-architecture.md`
+(binding spec) +
+this file + `docs/architecture/testing/test-ring-manifest.json` (file→ring
+manifest) before touching
 test infrastructure; check off items here as they land.
 
 ## Measured baseline (2026-12-12, `test_harness.py map`)
@@ -69,26 +73,28 @@ test infrastructure; check off items here as they land.
 
 ## Test projects inventory
 
-| Project | Path | Role today |
-|---|---|---|
-| ParserTests | `apps/admin/tools/ParserTests` | 1188 source-scan invariant gates (gates, not behavior tests) |
-| Engine.Tests | `apps/admin/tests/MostaqlK.Engine.Tests` | 279 — domain/repo behavior (R1/R2 de facto) |
-| Admin.Tests | `apps/admin/tests/MostaqlK.Admin.Tests` | 247 — mixed R2/R3/journey in one suite |
-| MostaqlK.E2E | `apps/admin/tests/MostaqlK.E2E` | fixture contract + host smoke |
-| DbMigrationTests | `apps/desktop/tools/DbMigrationTests` | schema migration verification |
-| CrashPathTests | `apps/desktop/tools/CrashPathTests` | crash-path invariants |
-| UITests | `apps/desktop/MostaqlK.UITests` | MAUI UI tests (own world — deferred?) |
-| StressTest | `apps/admin/tools/StressTest` | ad-hoc stress harness |
-| `.debugging/instruments/` | repo root | live opt-in instruments (nafezly-enrichment-e2e) |
+| Project                   | Path                                     | Role today                                                   |
+| ------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| ParserTests               | `apps/admin/tools/ParserTests`           | 1188 source-scan invariant gates (gates, not behavior tests) |
+| Engine.Tests              | `apps/admin/tests/MostaqlK.Engine.Tests` | 279 — domain/repo behavior (R1/R2 de facto)                  |
+| Admin.Tests               | `apps/admin/tests/MostaqlK.Admin.Tests`  | 247 — mixed R2/R3/journey in one suite                       |
+| MostaqlK.E2E              | `apps/admin/tests/MostaqlK.E2E`          | fixture contract + host smoke                                |
+| DbMigrationTests          | `apps/desktop/tools/DbMigrationTests`    | schema migration verification                                |
+| CrashPathTests            | `apps/desktop/tools/CrashPathTests`      | crash-path invariants                                        |
+| UITests                   | `apps/desktop/MostaqlK.UITests`          | MAUI UI tests (own world — deferred?)                        |
+| StressTest                | `apps/admin/tools/StressTest`            | ad-hoc stress harness                                        |
+| `.debugging/instruments/` | repo root                                | live opt-in instruments (nafezly-enrichment-e2e)             |
 
 ## Phases
 
 ### Phase 0 — Recon & binding spec ✅ DONE 2026-12-12
 
-Produce `docs/architecture/testing/testing-architecture.md` from evidence, not defaults:
+Produce `docs/architecture/testing/testing-architecture.md` from evidence, not
+defaults:
 
 - [x] 0.1 Codebase recon (subagent): classify all 92 test files into rings;
-      inventory helpers/fixtures/mocks per suite; find every inline world-builder.
+      inventory helpers/fixtures/mocks per suite; find every inline
+      world-builder.
 - [x] 0.2 Seam recon (subagent): map ports/interfaces tests must fake
       (`ISourceEnrichment`, HTTP handlers, clock, settings), DI composition
       roots, existing test doubles.
@@ -98,13 +104,15 @@ Produce `docs/architecture/testing/testing-architecture.md` from evidence, not d
       for C# (FsCheck, Stryker.NET), Uncle Bob Ch. 28/23.
 - [x] 0.4 Synthesize: ring→project map, directory/naming contract, fixture
       lifecycle, generator registry, suite profiles/lanes, flake policy,
-      conformance tests, open decisions. → `docs/architecture/testing/testing-architecture.md`
+      conformance tests, open decisions. →
+      `docs/architecture/testing/testing-architecture.md`
 - [x] 0.5 Tooling research: full .NET testing-tools landscape survey +
       focused time-faking/UI-automation pass →
       `docs/analysis/dotnet-testing-tools-2026.md` (verdict table mapped to
       actual csproj state).
 
-**Phase 0 output:** `docs/architecture/testing/testing-architecture.md` (binding spec; owner
+**Phase 0 output:** `docs/architecture/testing/testing-architecture.md`
+(binding spec; owner
 approved all D1–D6 recommendations on 2026-12-19 — see spec §11).
 
 ### Phase 1 — Ring classification & topology doc ✅ DONE 2026-12-19
@@ -126,12 +134,16 @@ approved all D1–D6 recommendations on 2026-12-19 — see spec §11).
 - [x] `WorkItemGenerator` + `AdminWorkItemSeeder` (PRAGMA-probed `priority`
       column; auto-seeds `admin_project_state`, documents the
       `projects` FK precondition).
-- [x] `EnrichmentDetailsGenerator` special states (Failed/EnrichedMissingBudget/
+- [x] `EnrichmentDetailsGenerator` special states
+  (Failed/EnrichedMissingBudget/
       EnrichedMissingOwner/WithBidders/WithSkills/WithProvenance).
 - [x] Fake consolidation (F3): 6 canonical fakes in `TestSupport/Fakes`
-      (`MemorySettingsRepository` + optional read-delay, `RecordingAuditService`,
-      `InMemorySecretRepository`, `MutableTimeProvider`, `FakePipelineCoordinator`,
-      `FakeDashboardService`, `FakeExportService`); ~35 private duplicates deleted
+      (`MemorySettingsRepository` + optional read-delay,
+      `RecordingAuditService`,
+      `InMemorySecretRepository`, `MutableTimeProvider`,
+      `FakePipelineCoordinator`,
+      `FakeDashboardService`, `FakeExportService`); ~35 private duplicates
+      deleted
       across 20 test files; deliberate keeps documented (single-copy fakes,
       `ThrowingSettingsRepository`, divergent `RecordingDispatcher` APIs).
 - [x] No-String-Rule gate: `TestDataLiteralGate` (ParserTests) — per-file
@@ -154,7 +166,8 @@ approved all D1–D6 recommendations on 2026-12-19 — see spec §11).
       socket stubbed — plus drift-guard tests proving the checker fails on
       contract violations. `MostaqlDiscovery` exempted (no listing fixture;
       live lane covers it).
-- [x] Private copies migrated: `IngestionTests` `FakeEnrichment`/`FakeDiscovery`,
+- [x] Private copies migrated: `IngestionTests`
+  `FakeEnrichment`/`FakeDiscovery`,
       `BacklogPersistenceTests.StubDiscovery`, `HardeningTests.StubEnrichment`,
       `PollServiceMaintenanceSchedulingTests.EmptyDiscovery`.
 - [x] Live-lane contract variants (`MOSTAQLK_LIVE_INGESTION=1`, 3 tests
@@ -189,7 +202,8 @@ approved all D1–D6 recommendations on 2026-12-19 — see spec §11).
 ### Phase 5 — Gates (ParserTests family + hooks) ✅ DONE 2026-12-19
 
 - [x] Ring-budget gate (per-project ring counts, floors+ceilings) — G1
-      (`RingBudgetGate` + machine-readable `docs/architecture/testing/test-ring-manifest.json`,
+      (`RingBudgetGate` + machine-readable
+      `docs/architecture/testing/test-ring-manifest.json`,
       144 files; stale-manifest detection included).
 - [x] No-String-Rule scan (ratcheted baseline) — `TestDataLiteralGate`.
 - [x] DB-isolation scan — `DatabaseIsolationGate`.
@@ -267,7 +281,8 @@ approved all D1–D6 recommendations on 2026-12-19 — see spec §11).
         credentials anywhere; `.test-arch-baseline.json` intentionally
         tracked (ratchet state — do NOT gitignore).
       - Docs audit: 6 stale claims fixed (SettingsKeys location in
-        reference/sync-blocks.md, `DatabaseIsolationGate` name ×2, manifest count
+        reference/sync-blocks.md, `DatabaseIsolationGate` name ×2, manifest
+        count
         144, OrphanFakeGate in AGENTS.md, TestSupport in admin README).
       - Skill-compliance audit: Testing-API isolation CLEAN (zero prod→
         TestSupport refs, no IVT tricks); found 4 Blazor view-logic
@@ -317,20 +332,24 @@ approved all D1–D6 recommendations on 2026-12-19 — see spec §11).
 
 ### Recon: test topology (subagent, 2026-12-12)
 
-- ParserTests: ~180 source-scan checks, zero mocks, console harness — gates layer.
+- ParserTests: ~180 source-scan checks, zero mocks, console harness — gates
+  layer.
 - Engine.Tests: 186 tests; heavy hand-rolled fakes (StubTimeProvider,
-  FakeSettingsRepository, FakeHttpClient, FakeEnrichment, FakeCookieJarProvider,
+  FakeSettingsRepository, FakeHttpClient, FakeEnrichment,
+  FakeCookieJarProvider,
   FakePreferences, FakeLanguagePack). No Moq/NSubstitute anywhere in repo.
 - Admin.Tests: 186 tests; fixture-per-file pattern — IngestionFixture wires
   15+ deps (Store, Processor, FakeEnrichment×2, FakeDiscovery[], Settings,
   Enablement, Runtimes, Access, Signal, Jobs, Audit, Coordinator).
   SchemaFixture/AnalyticsFixture/RuntimeFixture similar. WebApplicationFactory
   used only for host/security/health edge tests.
-- E2E: 14 tests — Playwright journeys + FixtureContractTests + live Mostaql test.
+- E2E: 14 tests — Playwright journeys + FixtureContractTests + live Mostaql
+  test.
 - DbMigrationTests/CrashPathTests: console harnesses, temp SQLite/temp files.
 - UITests: NUnit + WinAppDriver, ~30 tests, own lane.
 - ~50–70 hardcoded domain literals across test bodies (emails, URLs, statuses).
-- No Testing API, no builders, no shared fakes — every file builds its own world.
+- No Testing API, no builders, no shared fakes — every file builds its own
+  world.
 
 ### Recon: ports & seams (subagent, 2026-12-12)
 

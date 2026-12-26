@@ -1,12 +1,15 @@
-# Changelog — MostaqlK.Telegram
+﻿# Changelog — MostaqlK.Telegram
 
-All notable changes to the Telegram bot host. Format follows SemVer; history per release.
+All notable changes to the Telegram bot host. Format follows SemVer; history
+per release.
 
 ## [Unreleased]
 
 ### Changed (0.1.1)
 
-- Migrated `MostaqlK.Telegram` and the shared libraries it consumes from .NET 10 to .NET 11 (`net11.0`, SDK `11.0.101` via `global.json`, Microsoft.* packages on the `11.0.x` train).
+- Migrated `MostaqlK.Telegram` and the shared libraries it consumes from .NET
+  10 to .NET 11 (`net11.0`, SDK `11.0.101` via `global.json`, Microsoft.*
+  packages on the `11.0.x` train).
 
 ### Added
 
@@ -34,152 +37,236 @@ All notable changes to the Telegram bot host. Format follows SemVer; history per
   alerts bypass source/skill prefs (the saved query IS the filter) while
   still deduping through the same `(chat_id, source_id, site_project_id)`
   ledger key; flag-off skips the whole query lane.
-- `/environment` SSOT: `TelegramEnvironment` is now the single env seam — auto-loads
-  `apps/telegram/.env` (process env wins), reads every `MOSTAQLK_TG_*` variable once,
-  and validates eagerly at boot (missing `BOT_TOKEN`/`API_KEY` or a non-absolute
-  `PLATFORM_API_URL` fails startup naming variables, never values). `MOSTAQLK_TG_FEED_FILTER`
-  is now env-bound. New `TelegramEnvSeamGate` ParserTests rule confines raw env access
-  to the seam; `TelegramEnvironmentTests` (7 tests) cover parsing, precedence, and
+- `/environment` SSOT: `TelegramEnvironment` is now the single env seam —
+  auto-loads
+  `apps/telegram/.env` (process env wins), reads every `MOSTAQLK_TG_*` variable
+  once,
+  and validates eagerly at boot (missing `BOT_TOKEN`/`API_KEY` or a
+  non-absolute
+  `PLATFORM_API_URL` fails startup naming variables, never values).
+  `MOSTAQLK_TG_FEED_FILTER`
+  is now env-bound. New `TelegramEnvSeamGate` ParserTests rule confines raw env
+  access
+  to the seam; `TelegramEnvironmentTests` (7 tests) cover parsing, precedence,
+  and
   validation.
-- Canonical mode: `MOSTAQLK_ENV` resolves the deployment mode (explicit value wins;
-  unset infers dev from a loopback `PLATFORM_API_URL`, production otherwise; invalid
-  values fail boot with ENV-003). The mode establishes the ambient `EnvironmentContext`
-  capability matrix and runs strict `EnvironmentValidator` checks for the telegram
+- Canonical mode: `MOSTAQLK_ENV` resolves the deployment mode (explicit value
+  wins;
+  unset infers dev from a loopback `PLATFORM_API_URL`, production otherwise;
+  invalid
+  values fail boot with ENV-003). The mode establishes the ambient
+  `EnvironmentContext`
+  capability matrix and runs strict `EnvironmentValidator` checks for the
+  telegram
   surface — loopback upstreams are forbidden in production. ADR:
   `docs/decisions/environment-ssot.md`.
-- Localized command menu: `TelegramBotCommands.Catalog` is the single origin for
-  command wire names — `CommandMenuRegistrar` publishes it via `setMyCommands` at
-  startup for the default (en), `ar`, and `en` scopes, with descriptions owned by
-  `ITelegramCopyPack.CommandDescription`. Clients now show the `/` command menu.
-- Edit-in-place onboarding: every inline-keyboard step (source/category toggles,
-  Next, Confirm, Restart, language switch) now emits `BotActionKind.EditMessage`,
+- Localized command menu: `TelegramBotCommands.Catalog` is the single origin
+  for
+  command wire names — `CommandMenuRegistrar` publishes it via `setMyCommands`
+  at
+  startup for the default (en), `ar`, and `en` scopes, with descriptions owned
+  by
+  `ITelegramCopyPack.CommandDescription`. Clients now show the `/` command
+  menu.
+- Edit-in-place onboarding: every inline-keyboard step (source/category
+  toggles,
+  Next, Confirm, Restart, language switch) now emits
+  `BotActionKind.EditMessage`,
   so the wizard evolves one message instead of sending a new bubble per tap.
   Edits fall back to a new message when the callback carries no message id.
 
 ### Changed
 
 - `BotInput` is fully typed: `BotCommandService` parses the command token and
-  decodes the callback payload once at the transport boundary and hands the state
-  machine `TelegramBotCommand?`/`BotCallback?` — raw strings no longer enter Core,
+  decodes the callback payload once at the transport boundary and hands the
+  state
+  machine `TelegramBotCommand?`/`BotCallback?` — raw strings no longer enter
+  Core,
   and the lazy-catalog decision shares the same parsed values.
-- Platform API contract fixes (found by the live E2E lane): projects requests now
-  send `maxPageSize=100&fieldMask=*` — the contract's default field mask silently
+- Platform API contract fixes (found by the live E2E lane): projects requests
+  now
+  send `maxPageSize=100&fieldMask=*` — the contract's default field mask
+  silently
   stripped `skills`/`categorySlug`/`description`/`budget`, which made category
-  matching impossible and degraded alert cards; the subscription vocabulary moved
+  matching impossible and degraded alert cards; the subscription vocabulary
+  moved
   from `/categories` (canonical query-filter facet slugs that never appear in
-  project skills) to the new `/api/v1/skills` endpoint (feed-derived skill names —
+  project skills) to the new `/api/v1/skills` endpoint (feed-derived skill
+  names —
   matchable by construction); category wire labels now parse the nested
   `labels.{ar,en}` shape; `pageSize` renamed to the contract's `maxPageSize`.
-- Category callbacks carry the `/skills` vocabulary ordinal (`tg:cat:{i}`) instead
+- Category callbacks carry the `/skills` vocabulary ordinal (`tg:cat:{i}`)
+  instead
   of the slug — skill names are unbounded UTF-8 and would exceed the 64-byte
   `TelegramCallbackData` cap (which throws at construction, so long names would
   have broken the picker render entirely).
-- `MOSTAQLK_TG_BOT_API_URL` env seam: `TelegramBotClientOptions.BaseUrl` lets the
+- `MOSTAQLK_TG_BOT_API_URL` env seam: `TelegramBotClientOptions.BaseUrl` lets
+  the
   bot poll a local Bot API emulator — the seam the E2E lane uses.
-- Live E2E lane: `tools/e2e-telegram.ps1` orchestrates admin (live mostaql/nafezly
-  ingestion) + `apps/telegram/tools/TelegramBotApiEmulator` (zero-auth Bot API with
+- Live E2E lane: `tools/e2e-telegram.ps1` orchestrates admin (live
+  mostaql/nafezly
+  ingestion) + `apps/telegram/tools/TelegramBotApiEmulator` (zero-auth Bot API
+  with
   `/__control/*`) + the real bot host, then drives `TelegramBotLiveTests` in
   `MostaqlK.E2E` — waits for the feed to carry BOTH sites (sources are only
-  advertised once enriched rows exist), runs /start → all-sources → all-skills →
-  confirm, and asserts a `sent` delivery-ledger row per subscribed source. Verified
+  advertised once enriched rows exist), runs /start → all-sources → all-skills
+  →
+  confirm, and asserts a `sent` delivery-ledger row per subscribed source.
+  Verified
   live: `(mostaql, …)` and `(nafezly, …)` alerts in the same run.
 - `ITelegramTransport.SetMyCommandsAsync` added (adapter maps to Bot API
   `SetMyCommands`); `CapabilityFieldSupportResolver` cache is now a
   `ConcurrentDictionary` (singleton safety).
-- `.env` parsing now runs through DotNetEnv (`NoEnvVars` dictionary load — the process
-  environment is never mutated by the file): gains `export` prefixes, escapes, multiline
-  and `${VAR}` interpolation, and strict fail-fast parsing with the file path in the
+- `.env` parsing now runs through DotNetEnv (`NoEnvVars` dictionary load — the
+  process
+  environment is never mutated by the file): gains `export` prefixes, escapes,
+  multiline
+  and `${VAR}` interpolation, and strict fail-fast parsing with the file path
+  in the
   error. The hand-rolled parser is gone.
-- `/typing` remediation: branded ids throughout — `TelegramChatId`, `TelegramMessageId`,
-  `TelegramCallbackData` (64-byte cap), `SourceId`, `LanguageTag`, `CanonicalProjectUrl`.
-- `/bugfree` remediation: `SubscriberStateCodec` single-origin enum↔TEXT mapping,
-  `TelegramLanguages` single-origin language conventions, `TelegramProjectField` enum
+- `/typing` remediation: branded ids throughout — `TelegramChatId`,
+  `TelegramMessageId`,
+  `TelegramCallbackData` (64-byte cap), `SourceId`, `LanguageTag`,
+  `CanonicalProjectUrl`.
+- `/bugfree` remediation: `SubscriberStateCodec` single-origin enum↔TEXT
+  mapping,
+  `TelegramLanguages` single-origin language conventions,
+  `TelegramProjectField` enum
   replaces magic field keys, `TelegramErrors.Code*` constants replace literals.
-- `/fc` real wiring: `CapabilityFieldSupportResolver` maps card fields → `CapabilityCatalog`
-  ids and evaluates per-source `CapabilityManifest` (`sources/*` project refs added).
+- `/fc` real wiring: `CapabilityFieldSupportResolver` maps card fields →
+  `CapabilityCatalog`
+  ids and evaluates per-source `CapabilityManifest` (`sources/*` project refs
+  added).
 - `/ff` real wiring: `IFeatureFlagEvaluator(FeatureSurface.TelegramBot)` gates
   `telegram.new_signups` (first contact → paused notice, no row) and
   `telegram.bot_delivery` (zero sends, backlog drains on re-enable).
-- `/prefs` now preserves existing source/category selections (pre-checked) and works from
-  `paused` too; `/lang` emits a real ar/en inline keyboard; copy pack resolves per subscriber
-  language; crafted source/category callbacks are validated against the live catalog.
-- Hardening: surrogate-pair-safe 4096 UTF-16 truncation, depth-checked balanced-HTML gate,
+- `/prefs` now preserves existing source/category selections (pre-checked) and
+  works from
+  `paused` too; `/lang` emits a real ar/en inline keyboard; copy pack resolves
+  per subscriber
+  language; crafted source/category callbacks are validated against the live
+  catalog.
+- Hardening: surrogate-pair-safe 4096 UTF-16 truncation, depth-checked
+  balanced-HTML gate,
   `row_version` increments on subscriber upsert, catalog loads await properly.
-- `FaultInjectionTests`: hostile Platform API statuses/network faults → typed TG errors,
-  cursor preservation on sync failure, `/ff` kill-switch on/off drains, Telegram 403-blocked and
-  attempt-exhaustion permanent outcomes, transport-throw propagation, crafted-callback rejection,
+- `FaultInjectionTests`: hostile Platform API statuses/network faults → typed
+  TG errors,
+  cursor preservation on sync failure, `/ff` kill-switch on/off drains,
+  Telegram 403-blocked and
+  attempt-exhaustion permanent outcomes, transport-throw propagation,
+  crafted-callback rejection,
   emoji-boundary truncation safety.
 
 ### Changed (architecture pass)
 
-- Typed dispatch end-to-end: `TelegramBotCommands` parses inbound tokens into a closed
-  `TelegramBotCommand` enum (case-insensitive, `/cmd@BotUsername` suffix handled) and
-  `TelegramCallbackCodec` is the single origin for the `tg:*` callback wire format, decoding to
-  typed `BotCallback(kind, arg)`. `OnboardingStateMachine` switches on enums only — no stringly
+- Typed dispatch end-to-end: `TelegramBotCommands` parses inbound tokens into a
+  closed
+  `TelegramBotCommand` enum (case-insensitive, `/cmd@BotUsername` suffix
+  handled) and
+  `TelegramCallbackCodec` is the single origin for the `tg:*` callback wire
+  format, decoding to
+  typed `BotCallback(kind, arg)`. `OnboardingStateMachine` switches on enums
+  only — no stringly
   `StartsWith`/`TrimStart` parsing remains in Core.
-- Platform API catalog (sources + categories) is fetched lazily — only for inputs that can
-  actually reach a picker (`/start`, active `/prefs`, source/category/restart callbacks, `next`
-  on the sources step). `/help`, `/lang`, plain text and confirm/lang callbacks cost zero API
+- Platform API catalog (sources + categories) is fetched lazily — only for
+  inputs that can
+  actually reach a picker (`/start`, active `/prefs`, source/category/restart
+  callbacks, `next`
+  on the sources step). `/help`, `/lang`, plain text and confirm/lang callbacks
+  cost zero API
   calls.
-- Dead surface removed: `BotActionKind.AnswerCallback`, `BotAction.ReplyToMessageId`, duplicate
+- Dead surface removed: `BotActionKind.AnswerCallback`,
+  `BotAction.ReplyToMessageId`, duplicate
   `[ErrorOutcome]` on the polling loop.
 
 ### Fixed
 
-- Delivery claim lease: `ClaimDueAsync` stamped claimed rows `status='pending'` with
-  `next_retry_at_utc` untouched while the due-check ignored `next_retry` for pending
-  rows — every 1s dispatch cycle re-claimed rows still being sent, producing duplicate
+- Delivery claim lease: `ClaimDueAsync` stamped claimed rows `status='pending'`
+  with
+  `next_retry_at_utc` untouched while the due-check ignored `next_retry` for
+  pending
+  rows — every 1s dispatch cycle re-claimed rows still being sent, producing
+  duplicate
   alerts and inflated `attempt_count`. Claims now lease the row for
-  `DeliverySchedulerPolicy.ClaimLease` (2 min); outcome writers overwrite it, and a
+  `DeliverySchedulerPolicy.ClaimLease` (2 min); outcome writers overwrite it,
+  and a
   mid-batch crash self-heals on lease expiry.
-- Telegram transport failures (timeout/network/non-API exceptions) now map to the new
-  `TG-011` code instead of `TG-004` ("Platform API unavailable" — wrong surface).
-- `TelegramBotAdapter.GetUpdatesAsync` no longer swallows transport failures into an empty
-  batch — errors propagate to `TelegramPollingService`, which logs and retries. Previously a
+- Telegram transport failures (timeout/network/non-API exceptions) now map to
+  the new
+  `TG-011` code instead of `TG-004` ("Platform API unavailable" — wrong
+  surface).
+- `TelegramBotAdapter.GetUpdatesAsync` no longer swallows transport failures
+  into an empty
+  batch — errors propagate to `TelegramPollingService`, which logs and retries.
+  Previously a
   revoked token or network outage polled silently forever with no diagnostics.
-- `AnswerCallbackAsync` is labeled `ErrorOutcome.Ignored` (it is a deliberate cosmetic swallow)
-  and `OperationCanceledException` is no longer converted into a TG-004 failure on send/edit.
-- Adversarial audit hardening: malformed Platform API JSON now returns typed transient
-  `PlatformApiResult` errors instead of throwing `JsonException` into the update/sync
-  loops; API payloads are capped and UTF-16-sanitized at ingress; Retry-After hints and
-  attempt counts are clamped; the message formatter truncates per-field under the
-  4096-char budget with balanced-HTML and surrogate-safe guarantees (the compact floor
-  can no longer slice mid-tag); `SentenceExcerptExtractor` never splits surrogate pairs;
+- `AnswerCallbackAsync` is labeled `ErrorOutcome.Ignored` (it is a deliberate
+  cosmetic swallow)
+  and `OperationCanceledException` is no longer converted into a TG-004 failure
+  on send/edit.
+- Adversarial audit hardening: malformed Platform API JSON now returns typed
+  transient
+  `PlatformApiResult` errors instead of throwing `JsonException` into the
+  update/sync
+  loops; API payloads are capped and UTF-16-sanitized at ingress; Retry-After
+  hints and
+  attempt counts are clamped; the message formatter truncates per-field under
+  the
+  4096-char budget with balanced-HTML and surrogate-safe guarantees (the
+  compact floor
+  can no longer slice mid-tag); `SentenceExcerptExtractor` never splits
+  surrogate pairs;
   SQLite write boundaries sanitize unpaired surrogates via the single-origin
-  `Utf16Text`/`StorageText` helpers; saved-query feeds are bounded per sync cycle and
-  fair-ordered; repeated/garbage page tokens cannot loop `FeedSyncService` forever.
-- URL brands (`CanonicalProjectUrl`, `ProjectUrl`, `HttpUrl`) now reject unpaired
-  UTF-16 surrogates at creation — `Uri.TryCreate` accepted them, but SQLite's UTF-8
+  `Utf16Text`/`StorageText` helpers; saved-query feeds are bounded per sync
+  cycle and
+  fair-ordered; repeated/garbage page tokens cannot loop `FeedSyncService`
+  forever.
+- URL brands (`CanonicalProjectUrl`, `ProjectUrl`, `HttpUrl`) now reject
+  unpaired
+  UTF-16 surrogates at creation — `Uri.TryCreate` accepted them, but SQLite's
+  UTF-8
   binding silently rewrote them, breaking cached-project round-trips.
 
 ### Changed (analyzer burn-down)
 
-- Repo-wide warning sweep to zero: SQLite stores use `BeginTransactionAsync`/`CommitAsync`/
-  `IsDBNullAsync`, dynamic table/column SQL is replaced by literal statements at call sites,
-  `DateTimeOffset.TryParse` is invariant-culture, `MapFailureAsync` is synchronous, and dead
-  formatter parameters (`copy`/`languageTag`/`label`) are removed. No behavior change.
+- Repo-wide warning sweep to zero: SQLite stores use
+  `BeginTransactionAsync`/`CommitAsync`/
+  `IsDBNullAsync`, dynamic table/column SQL is replaced by literal statements
+  at call sites,
+  `DateTimeOffset.TryParse` is invariant-culture, `MapFailureAsync` is
+  synchronous, and dead
+  formatter parameters (`copy`/`languageTag`/`label`) are removed. No behavior
+  change.
 
 ## [0.1.0] — 2026-12-23
 
-### Added
+### Added (0)
 
-- `apps/telegram` headless bot host (`net10.0`, `Telegram.Bot` 22.10.5.1): long-polling
-  update loop, onboarding wizard (sources → categories → confirm), `/start` `/prefs`
-  `/pause` `/resume` `/lang` `/stop` `/help` commands, Arabic + English copy packs.
+- `apps/telegram` headless bot host (`net10.0`, `Telegram.Bot` 22.10.5.1):
+  long-polling
+  update loop, onboarding wizard (sources → categories → confirm), `/start`
+  `/prefs`
+  `/pause` `/resume` `/lang` `/stop` `/help` commands, Arabic + English copy
+  packs.
 - Ring-1 pure Core: `OnboardingStateMachine`, `ProjectMatchPolicy`,
-  `DeliverySchedulerPolicy` (30 msg/s global, 1 msg/s per chat, Retry-After-aware
-  backoff), `TelegramMessageFormatter` (4096 UTF-16 cap, balanced HTML, BiDi isolates,
+  `DeliverySchedulerPolicy` (30 msg/s global, 1 msg/s per chat,
+  Retry-After-aware
+  backoff), `TelegramMessageFormatter` (4096 UTF-16 cap, balanced HTML, BiDi
+  isolates,
   /fc field degradation), `SentenceExcerptExtractor`, `TelegramHtmlEscaper`,
   `TelegramErrors` (TG-001..TG-010).
-- `telegram.sv1.db` store via `ISchemaModule` (`telegram.bot` v1): subscribers +
-  source/category prefs, cached projects + skills, strictly-3NF delivery ledger,
-  feed cursors — WAL, FK cascades, TEXT UTC ISO-8601.
+- `telegram.sv1.db` store via `ISchemaModule` (`telegram.bot` v1): subscribers,
+  source/category prefs, cached projects + skills,
+  strictly-3NF delivery ledger, feed cursors — WAL, FK cascades, TEXT UTC
+  ISO-8601.
 - Platform API v1 consumer: typed `IPlatformApiClient` over `X-Api-Key` auth,
   RFC 9457 → TG error mapping, cursor-paged feed sync with restart-safe tokens.
 - Delivery pipeline: match → cache → ledger enqueue → paced dispatch →
   sent/retryable/permanent outcomes.
-- `apps/telegram/tests/MostaqlK.Telegram.Tests`: 30 tests — Ring-1 policy/formatter/
+- `apps/telegram/tests/MostaqlK.Telegram.Tests`: 30 tests — Ring-1
+  policy/formatter/
   state-machine unit tests + Ring-2 real-SQLite persistence tests.
 - ParserTests: `TelegramSdkImportWallGate` (Telegram.Bot confined to
-  `Infrastructure/Telegram/`) + `TopologyBoundaryGate` apps/* isolation extended to
+  `Infrastructure/Telegram/`) + `TopologyBoundaryGate` apps/* isolation
+  extended to
   `apps/telegram`.

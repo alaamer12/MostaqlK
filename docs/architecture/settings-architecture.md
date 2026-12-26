@@ -1,43 +1,103 @@
 # Settings, Feature Flags & Extensibility Architecture
 
-> Open/Closed configuration catalogs, System vs. Per-Platform vs. Host-Surface scoping, atomic container persistence, frame-decoupled writes, and `lite`-tier feature flags.
-> Catalog mirror: [`../reference/configuration-reference.md`](../reference/configuration-reference.md) · Feature flags: [`../feature-flags/index.md`](../feature-flags/index.md) · Contracts: [`settings_catalog_authority.md`](../contract/settings_catalog_authority.md) & [`settings_container_persistence.md`](../contract/settings_container_persistence.md).
-> Cross-references: [`cross-platform-architecture.md`](cross-platform-architecture.md) · [`seams-architecture.md`](seams-architecture.md) · [`gates-architecture.md`](gates-architecture.md).
+> Open/Closed configuration catalogs, System vs. Per-Platform vs. Host-Surface
+> scoping, atomic container persistence, frame-decoupled writes, and
+> `lite`-tier feature flags.
+> Catalog mirror:
+> [`../reference/configuration-reference.md`](../reference/configuration-reference.md)
+> · Feature flags: [`../feature-flags/index.md`](../feature-flags/index.md) ·
+> Contracts:
+> [`settings_catalog_authority.md`](../contract/settings_catalog_authority.md)
+> &
+> [`settings_container_persistence.md`](../contract/settings_container_persistence.md).
+> Cross-references:
+> [`cross-platform-architecture.md`](cross-platform-architecture.md) ·
+> [`seams-architecture.md`](seams-architecture.md) ·
+> [`gates-architecture.md`](gates-architecture.md).
 
 ---
 
 ## 1. Open/Closed Growth Gate (4 Extension Tests)
 
-Settings and source extensions use declarative descriptors (`SettingsCatalog.Builtin`, `ISourceSettingsContribution`, `FeatureFlags`) so growth requires zero switches in shared logic:
-1. **Add a setting item:** Declare one `SettingsKeys` constant + one `SettingsDescriptor` in `SettingsCatalog.Builtin` (plus one row in `configuration-reference.md`). Shared persistence and routing work automatically.
-2. **Add a source module:** Implement `ISourceModule` + `ISourceSettingsContribution` in `sources/MostaqlK.Sources.<Site>/`. `ScopedSettings` creates container `"<site>"` with zero core edits.
-3. **Add a setting shape:** Add a typed descriptor + UI row template mapping in `SettingsRow` without touching persistence containers.
-4. **Add a host/surface scope:** Register a `Platform`/`Surface` filter in `LayerResolver` / `SettingsCatalog.Compose(...)` so host-specific settings (e.g. Desktop close-to-tray) are cleanly omitted on sibling hosts (`apps/mobile`).
+Settings and source extensions use declarative descriptors
+(`SettingsCatalog.Builtin`, `ISourceSettingsContribution`, `FeatureFlags`) so
+growth requires zero switches in shared logic:
+
+1. **Add a setting item:** Declare one `SettingsKeys` constant + one
+   `SettingsDescriptor` in `SettingsCatalog.Builtin` (plus one row in
+   `configuration-reference.md`). Shared persistence and routing work
+   automatically.
+2. **Add a source module:** Implement `ISourceModule` +
+   `ISourceSettingsContribution` in `sources/MostaqlK.Sources.<Site>/`.
+   `ScopedSettings` creates container `"<site>"` with zero core edits.
+3. **Add a setting shape:** Add a typed descriptor + UI row template mapping in
+   `SettingsRow` without touching persistence containers.
+4. **Add a host/surface scope:** Register a `Platform`/`Surface` filter in
+   `LayerResolver` / `SettingsCatalog.Compose(...)` so host-specific settings
+   (e.g. Desktop close-to-tray) are cleanly omitted on sibling hosts
+   (`apps/mobile`).
 
 ---
 
 ## 2. Two-Band Model + Host Surface Filtering
 
-Settings are partitioned by `SettingsDescriptor.Scope` and routed exclusively through [`ScopedSettings`](../../capabilities/MostaqlK.Capabilities/Core/Sources/ScopedSettings.cs):
+Settings are partitioned by `SettingsDescriptor.Scope` and routed exclusively
+through
+[`ScopedSettings`](../../capabilities/MostaqlK.Capabilities/Core/Sources/ScopedSettings.cs):
 
-- **System Band (container `""`):** Shared behavior (`poll_interval_seconds`, `safe_requests`, `max_concurrent_detail_fetches`, `notification_grouping_*`, `remember_last_source`, `is_dark_mode`, `settings_disabled_platforms`, `mostaqlk-source`) plus Desktop-only keys (`startup_enabled`, `close_behavior_*`).
-- **Per-Platform Band (container `"<source_id>"`):** Source-scoped settings (`max_requests_per_minute`, `query_params`, `include_assets`, `enable_source_notifications`, and contributed site keys).
-- **Wave-2 Host-Surface Filtering Gap:** Today `SettingsCatalog.Compose` resolves `LayerResolver` over `Source` + `Channel` only, causing Desktop-only settings (`CloseBehavior`, `StartWithWindows`) to project into Mobile's `SettingsViewModel`. Wave 2 adds an explicit `AppSurface` (`Desktop` vs. `Mobile` vs. `Admin`) axis to `SettingsDescriptor` / `LayerContext` so each host projects only its valid settings.
-- **1:1 Mirror Gate:** `ParserTests` checks every call-site scope against `SettingsCatalog` and asserts 1:1 parity with [`configuration-reference.md`](../reference/configuration-reference.md).
+- **System Band (container `""`):** Shared behavior (`poll_interval_seconds`,
+  `safe_requests`, `max_concurrent_detail_fetches`, `notification_grouping_*`,
+  `remember_last_source`, `is_dark_mode`, `settings_disabled_platforms`,
+  `mostaqlk-source`) plus Desktop-only keys (`startup_enabled`,
+  `close_behavior_*`).
+- **Per-Platform Band (container `"<source_id>"`):** Source-scoped settings
+  (`max_requests_per_minute`, `query_params`, `include_assets`,
+  `enable_source_notifications`, and contributed site keys).
+- **Wave-2 Host-Surface Filtering Gap:** Today `SettingsCatalog.Compose`
+  resolves `LayerResolver` over `Source` + `Channel` only, causing Desktop-only
+  settings (`CloseBehavior`, `StartWithWindows`) to project into Mobile's
+  `SettingsViewModel`. Wave 2 adds an explicit `AppSurface` (`Desktop` vs.
+  `Mobile` vs. `Admin`) axis to `SettingsDescriptor` / `LayerContext` so each
+  host projects only its valid settings.
+- **1:1 Mirror Gate:** `ParserTests` checks every call-site scope against
+  `SettingsCatalog` and asserts 1:1 parity with
+  [`configuration-reference.md`](../reference/configuration-reference.md).
 
 ---
 
 ## 3. Atomic Persistence, Frame Decoupling & Authority Propagation
 
-1. **Atomic Container Storage ([`FilePreferences`](../../packages/MostaqlK.Maui.Shared/Core/Platform/FilePreferences.cs)):** Copy-on-write JSON persistence to `Settings/preferences.dat` (temp file + atomic replace), corrupt-file preservation (refuses destructive overwrite), and transient-lock retry.
-   - *Wave-2 Scope Fix:* Restrict `FilePreferences.Install()` reflection hook on `Microsoft.Maui.Storage.Preferences` to unpackaged Windows (`apps/desktop` Windows host), where `ApplicationData.Current` fails (`0x80004002`), rather than running reflection unconditionally on Mobile.
-2. **Frame-Decoupled Async Queue ([`DeferredPreferences`](../../packages/MostaqlK.Foundation/Core/Platform/DeferredPreferences.cs)):** Last-wins ordered async queue keeps disk/DB writes off UI click handlers and drains cleanly on Save and shutdown.
-3. **Live Authority (`IAuthorityBus`):** Saving settings or toggling `PlatformEnablement` publishes `SourceEnablementChanged` / `NotificationPolicyChanged` / `FeatureFlagOverridden` onto `IAuthorityBus` (removing `SettingsViewModel`'s direct pipeline/rate-limiter injections per [`seams-architecture.md`](seams-architecture.md) §6).
+1. **Atomic Container Storage
+   ([`FilePreferences`](../../packages/MostaqlK.Maui.Shared/Core/Platform/FilePreferences.cs)):**
+   Copy-on-write JSON persistence to `Settings/preferences.dat` (temp file +
+   atomic replace), corrupt-file preservation (refuses destructive overwrite),
+   and transient-lock retry.
+   - *Wave-2 Scope Fix:* Restrict `FilePreferences.Install()` reflection hook
+     on `Microsoft.Maui.Storage.Preferences` to unpackaged Windows
+     (`apps/desktop` Windows host), where `ApplicationData.Current` fails
+     (`0x80004002`), rather than running reflection unconditionally on Mobile.
+2. **Frame-Decoupled Async Queue
+   ([`DeferredPreferences`](../../packages/MostaqlK.Foundation/Core/Platform/DeferredPreferences.cs)):**
+   Last-wins ordered async queue keeps disk/DB writes off UI click handlers and
+   drains cleanly on Save and shutdown.
+3. **Live Authority (`IAuthorityBus`):** Saving settings or toggling
+   `PlatformEnablement` publishes `SourceEnablementChanged` /
+   `NotificationPolicyChanged` / `FeatureFlagOverridden` onto `IAuthorityBus`
+   (removing `SettingsViewModel`'s direct pipeline/rate-limiter injections per
+   [`seams-architecture.md`](seams-architecture.md) §6).
 
 ---
 
 ## 4. `lite`-Tier Feature Flags (`Core/FeatureFlags/`)
 
-- **Registry:** Declared in [`ff.config.json`](../feature-flags/ff.config.json) and `FeatureFlags.cs` (`core.personalization`, `core.bid_history`, `core.parity_metrics`), defaulting `true` across `MauiDesktop`, `MauiAndroid`, `AdminWeb`, plus **`MauiIos`** (Wave 2 addition to `FeatureSurface`).
-- **Precedence:** Runtime overrides → `MOSTAQLK_FF_<KEY>` env var → global `ff_<key>` in `ISettingsRepository` → built-in defaults (`false` for undeclared flags).
-- **Data Safety:** Toggling a flag off disables surfaces/behaviors only — never drops tables or deletes user data. `FeatureFlagGate` bans raw `"MOSTAQLK_FF_"` or literal `IsEnabled("...")` bypasses.
+- **Registry:** Declared in [`ff.config.json`](../feature-flags/ff.config.json)
+  and `FeatureFlags.cs` (`core.personalization`, `core.bid_history`,
+  `core.parity_metrics`), defaulting `true` across `MauiDesktop`,
+  `MauiAndroid`, `AdminWeb`, plus **`MauiIos`** (Wave 2 addition to
+  `FeatureSurface`).
+- **Precedence:** Runtime overrides → `MOSTAQLK_FF_<KEY>` env var → global
+  `ff_<key>` in `ISettingsRepository` → built-in defaults (`false` for
+  undeclared flags).
+- **Data Safety:** Toggling a flag off disables surfaces/behaviors only — never
+  drops tables or deletes user data. `FeatureFlagGate` bans raw
+  `"MOSTAQLK_FF_"` or literal `IsEnabled("...")` bypasses.

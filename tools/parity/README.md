@@ -23,11 +23,11 @@ raw per-project evidence CSVs to `apps/admin/.data/parity-audit/` (gitignored).
 
 ## Outputs
 
-| File | Tracked | Content |
-|---|---|---|
-| `docs/parity/parity-baseline.json` | yes | machine-readable baseline consumed by `ParityGateEvaluator` (schema_version 1) |
-| `docs/parity/parity-audit-report.md` | yes | human-readable capability matrix, taxonomies, caveats |
-| `apps/admin/.data/parity-audit/*.csv` | no | row-level witness evidence per platform |
+| File                                  | Tracked | Content                                                                        |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------ |
+| `docs/parity/parity-baseline.json`    | yes     | machine-readable baseline consumed by `ParityGateEvaluator` (schema_version 1) |
+| `docs/parity/parity-audit-report.md`  | yes     | human-readable capability matrix, taxonomies, caveats                          |
+| `apps/admin/.data/parity-audit/*.csv` | no      | row-level witness evidence per platform                                        |
 
 The script is re-runnable: point `--db` at any snapshot of `admin_live.db` to
 produce a temporal comparison input for the parity gate.

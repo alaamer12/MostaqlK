@@ -1,7 +1,9 @@
 # Decision record — Expedited Enrichment Request Seam (work-item priority)
 
 - date: 2026-12-19 · commit: pending · app-version: admin 1.0.11
-- decided by: test-architecture program Phase 4 (`docs/architecture/testing/test-architecture-program.md`) · status: active · supersedes / superseded by: none
+- decided by: test-architecture program Phase 4
+  (`docs/architecture/testing/test-architecture-program.md`) · status: active ·
+  supersedes / superseded by: none
 
 ## Decision
 
@@ -24,7 +26,8 @@ real `admin_live.db`.
   `admin_work_items` (performed live for project 60254). That hack had three
   real defects: it silently cancelled any later auto-upsert's ordering intent,
   it could stomp a live lease, and it left no audit trail — exactly the class
-  of gap `docs/architecture/testing/testing-architecture.md` exists to close (a capability with no
+  of gap `docs/architecture/testing/testing-architecture.md` exists to close (a
+  capability with no
   port).
 
 ### Options considered
