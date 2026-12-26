@@ -13,4 +13,11 @@ public interface IFeatureFlagEvaluator
 
     /// <summary>Evaluates whether <paramref name="flagKey"/> is enabled for <see cref="Surface"/>.</summary>
     public PlainBool IsEnabled(FeatureFlagKey flagKey);
+
+    /// <summary>
+    /// Evaluates <paramref name="flagKey"/> with full provenance
+    /// (<see cref="FlagEvaluationResult.Origin"/>/<see cref="FlagEvaluationResult.MatchedRuleId"/>)
+    /// for the Access Vessel's Tier-10 soul and audit surfaces.
+    /// </summary>
+    public FlagEvaluationResult Evaluate(FeatureFlagKey flagKey);
 }

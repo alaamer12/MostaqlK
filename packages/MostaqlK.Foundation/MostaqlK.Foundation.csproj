@@ -6,6 +6,9 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+		<!-- Dunet generates MatchAsync<T> extension overloads with oblivious reference-type
+		     annotations; the vessel is synchronous by contract and never calls them. -->
+		<NoWarn>$(NoWarn);RS0041</NoWarn>
 		<Channel Condition="'$(Channel)' == ''">stable</Channel>
 	</PropertyGroup>
 
@@ -18,6 +21,14 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\MostaqlK.Types\MostaqlK.Types.csproj" />
+	</ItemGroup>
+
+	<!-- Dunet source-generates the [Union] discriminated unions used by the Access Vessel
+	     and Config Bounds verdicts. Referenced ONLY here (Foundation): Types and Capabilities
+	     keep zero PackageReferences per TopologyBoundaryGate. No PrivateAssets="all" —
+	     Dunet 1.11+ ships [Union] in the runtime assembly and private assets hide it (CS0246). -->
+	<ItemGroup>
+		<PackageReference Include="Dunet" />
 	</ItemGroup>
 
 	<!-- PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt are auto-included as AdditionalFiles
