@@ -101,35 +101,32 @@ public static class FeatureAccess
             throw new ArgumentException("FeatureFlagKey must be initialized.", nameof(gateFlag));
         }
 
-        if (gateFlag is { } flag && featureFlags is not null)
-        {
-            CapabilityEvaluation gatedEvaluation = CapabilityEvaluator.EvaluateWithFlag(
-                selectedSources,
-                capabilityId,
-                allSources,
-                featureFlags,
-                flag,
-                featureFlags.Surface);
+        // Effective gate: explicit flag wins, else the registered CapabilityFlagBindings entry.
+        // Gating applies only when an evaluator is supplied; flag OFF yields DisabledByFlag.
+        FeatureFlagKey? effectiveFlag = CapabilityFlagBindings.ResolveGateFlag(capabilityId, gateFlag);
+        PlainBool flagDisabled = featureFlags is not null
+            && effectiveFlag is { } effective && effective != default
+            && !featureFlags.IsEnabled(effective).Value
+            ? PlainBool.True
+            : PlainBool.False;
 
-            if (gatedEvaluation.CoverageMode == CapabilityCoverageMode.Unavailable
-                && !featureFlags.IsEnabled(flag).Value)
-            {
-                return new FeatureAvailability(
-                    capabilityId,
-                    FeatureAvailabilityStatus.DisabledByFlag,
-                    flag,
-                    NonEmptyString.From(PlainString.From($"Disabled by feature flag '{flag}'.")));
-            }
-
-            return MapEvaluation(capabilityId, gatedEvaluation, flag);
-        }
-
-        CapabilityEvaluation evaluation = CapabilityEvaluator.Evaluate(
+        CapabilityEvaluation evaluation = CapabilityEvaluator.EvaluateEffective(
             selectedSources,
             capabilityId,
-            allSources);
+            allSources,
+            featureFlags,
+            gateFlag);
 
-        return MapEvaluation(capabilityId, evaluation, gateFlag);
+        if (flagDisabled.Value)
+        {
+            return new FeatureAvailability(
+                capabilityId,
+                FeatureAvailabilityStatus.DisabledByFlag,
+                effectiveFlag,
+                NonEmptyString.From(PlainString.From($"Disabled by feature flag '{effectiveFlag}'.")));
+        }
+
+        return MapEvaluation(capabilityId, evaluation, effectiveFlag);
     }
 
     /// <summary>

@@ -81,12 +81,59 @@ public sealed class SourceCapabilityManifest
         _byId.GetValueOrDefault(id);
 
     /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="id"/> is declared with
-    /// <see cref="CapabilityAvailability.Public"/>, <see cref="CapabilityAvailability.AuthenticatedOnly"/>,
-    /// or <see cref="CapabilityAvailability.Exclusive"/>.
+    /// Resolves <paramref name="id"/> through the ancestor walk: exact declaration wins; otherwise
+    /// the nearest declared ancestor supplies the verdict (an <see cref="CapabilityAvailability.Unsupported"/>
+    /// ancestor is a restrictive ceiling — descendants inherit it unless an intermediate node
+    /// explicitly overrides). Undeclared everywhere resolves fail-closed to
+    /// <see cref="CapabilityAvailability.Unsupported"/> (FC-001 baseline).
+    /// </summary>
+    public CapabilityResolution Resolve(CapabilityId id)
+    {
+        if (id == default)
+        {
+            throw new ArgumentException("CapabilityId must be initialized.", nameof(id));
+        }
+
+        if (_byId.TryGetValue(id, out CapabilityDeclaration? exact))
+        {
+            return new CapabilityResolution(
+                id,
+                exact.Availability,
+                exact,
+                id,
+                IsExactMatch: PlainBool.True,
+                IsInherited: PlainBool.False);
+        }
+
+        for (CapabilityId? ancestor = id.Parent; ancestor is { } node; ancestor = node.Parent)
+        {
+            if (_byId.TryGetValue(node, out CapabilityDeclaration? inherited))
+            {
+                return new CapabilityResolution(
+                    id,
+                    inherited.Availability,
+                    inherited,
+                    node,
+                    IsExactMatch: PlainBool.False,
+                    IsInherited: PlainBool.True);
+            }
+        }
+
+        return new CapabilityResolution(
+            id,
+            CapabilityAvailability.Unsupported,
+            Declaration: null,
+            ResolvedFromId: null,
+            IsExactMatch: PlainBool.False,
+            IsInherited: PlainBool.False);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="id"/> resolves (exact or inherited) to a
+    /// supported availability via <see cref="Resolve"/>.
     /// </summary>
     public PlainBool IsSupported(CapabilityId id) =>
-        PlainBool.From(Find(id) is { } declaration && IsSupportedAvailability(declaration.Availability).Value);
+        PlainBool.From(Resolve(id).IsSupported.Value);
 
     /// <summary>
     /// Resolves a capability declaration mapped to <paramref name="columnRef"/>.
@@ -105,5 +152,6 @@ public sealed class SourceCapabilityManifest
     internal static PlainBool IsSupportedAvailability(CapabilityAvailability availability) =>
         PlainBool.From(availability is CapabilityAvailability.Public
             or CapabilityAvailability.AuthenticatedOnly
+            or CapabilityAvailability.Partial
             or CapabilityAvailability.Exclusive);
 }

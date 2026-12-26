@@ -152,6 +152,41 @@ public sealed class CapabilityOrchestratorTests
     }
 
     [Fact]
+    public void Manifest_resolve_walks_ancestors_with_restrictive_ceiling_and_fail_closed_baseline()
+    {
+        SourceCapabilityManifest manifest = MostaqlSource.Instance.CapabilityManifest;
+
+        // Exact declaration wins.
+        CapabilityResolution exact = manifest.Resolve(CapabilityCatalog.Attachments);
+        Assert.True(exact.IsExactMatch.Value);
+        Assert.False(exact.IsInherited.Value);
+        Assert.Equal(CapabilityAvailability.AuthenticatedOnly, exact.EffectiveAvailability);
+        Assert.Equal(CapabilityCatalog.Attachments, exact.ResolvedFromId);
+
+        // Undeclared leaf inherits the nearest declared ancestor.
+        CapabilityId child = CapabilityId.From(PlainString.From("content_briefs.attachments.download"));
+        CapabilityResolution inherited = manifest.Resolve(child);
+        Assert.False(inherited.IsExactMatch.Value);
+        Assert.True(inherited.IsInherited.Value);
+        Assert.Equal(CapabilityAvailability.AuthenticatedOnly, inherited.EffectiveAvailability);
+        Assert.Equal(CapabilityCatalog.Attachments, inherited.ResolvedFromId);
+
+        // Restrictive ceiling: a descendant of an Unsupported declaration stays Unsupported.
+        CapabilityId underUnsupported = CapabilityId.From(PlainString.From("bidder_profiles.price_and_duration.history"));
+        CapabilityResolution capped = manifest.Resolve(underUnsupported);
+        Assert.Equal(CapabilityAvailability.Unsupported, capped.EffectiveAvailability);
+        Assert.Equal(CapabilityCatalog.BidderPriceAndDuration, capped.ResolvedFromId);
+
+        // Fail-closed baseline: nothing declared in the chain → Unsupported, no declaration.
+        CapabilityId undeclared = CapabilityId.From(PlainString.From("totally.unknown.capability"));
+        CapabilityResolution failClosed = manifest.Resolve(undeclared);
+        Assert.Equal(CapabilityAvailability.Unsupported, failClosed.EffectiveAvailability);
+        Assert.Null(failClosed.Declaration);
+        Assert.Null(failClosed.ResolvedFromId);
+        Assert.False(failClosed.IsSupported.Value);
+    }
+
+    [Fact]
     public void Evaluator_computes_full_partial_and_unavailable_coverage_with_suggestions()
     {
         ISourceDescriptor[] allSources = [MostaqlSource.Instance, NafezlySource.Instance];
@@ -444,12 +479,13 @@ public sealed class CapabilityOrchestratorTests
 
         // Mostaql and Nafezly SchemaMaps preserve exact field order and extractors via FieldCatalog
         Assert.Equal(17, MostaqlSource.Instance.SchemaMap.Count);
-        Assert.Equal(10, NafezlySource.Instance.SchemaMap.Count);
+        Assert.Equal(11, NafezlySource.Instance.SchemaMap.Count);
         Assert.Equal(FieldKey.Budget, MostaqlSource.Instance.SchemaMap[5].Key);
         Assert.True(MostaqlSource.Instance.SchemaMap[5].IsMoney.Value);
-        Assert.Equal(FieldKey.ExecutorName, NafezlySource.Instance.SchemaMap[9].Key);
-        Assert.True(NafezlySource.Instance.SchemaMap[9].RequiresExecutorInfo.Value);
-        Assert.Equal(CapabilityCatalog.ColumnExecutorName, NafezlySource.Instance.SchemaMap[9].RequiredCapability);
+        Assert.Equal(FieldKey.Attachments, NafezlySource.Instance.SchemaMap[8].Key);
+        Assert.Equal(FieldKey.ExecutorName, NafezlySource.Instance.SchemaMap[10].Key);
+        Assert.True(NafezlySource.Instance.SchemaMap[10].RequiresExecutorInfo.Value);
+        Assert.Equal(CapabilityCatalog.ColumnExecutorName, NafezlySource.Instance.SchemaMap[10].RequiredCapability);
 
         var sampleDetails = new ProjectDetails
         {
@@ -466,7 +502,7 @@ public sealed class CapabilityOrchestratorTests
         };
         Assert.Equal("$100 - $200", MostaqlSource.Instance.SchemaMap[5].Resolve!(sampleDetails)?.Value);
         Assert.Equal("85%", MostaqlSource.Instance.SchemaMap[13].Resolve!(sampleDetails)?.Value);
-        Assert.Equal("المنفذ التجريبي", NafezlySource.Instance.SchemaMap[9].Resolve!(sampleDetails)?.Value);
+        Assert.Equal("المنفذ التجريبي", NafezlySource.Instance.SchemaMap[10].Resolve!(sampleDetails)?.Value);
     }
 
     [Fact]

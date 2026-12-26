@@ -107,15 +107,15 @@ public static class CapabilityEvaluator
                 continue;
             }
 
-            if (source.CapabilityManifest.IsSupported(capabilityId).Value)
+            CapabilityResolution resolution = source.CapabilityManifest.Resolve(capabilityId);
+            if (resolution.IsSupported.Value)
             {
                 supported.Add(source);
             }
             else
             {
-                CapabilityDeclaration? declaration = source.CapabilityManifest.Find(capabilityId);
-                NonEmptyString reason = declaration?.Reason ?? DefaultUnsupportedReason;
-                unsupported.Add(new UnsupportedCapabilitySource(source, reason, declaration?.Workaround));
+                NonEmptyString reason = resolution.Declaration?.Reason ?? DefaultUnsupportedReason;
+                unsupported.Add(new UnsupportedCapabilitySource(source, reason, resolution.Declaration?.Workaround));
             }
         }
 
@@ -134,7 +134,7 @@ public static class CapabilityEvaluator
                 ArgumentNullException.ThrowIfNull(candidate);
                 if (!selectedIds.Contains(candidate.Id)
                     && suggestedIds.Add(candidate.Id)
-                    && candidate.CapabilityManifest.IsSupported(capabilityId).Value)
+                    && candidate.CapabilityManifest.Resolve(capabilityId).IsSupported.Value)
                 {
                     suggested.Add(candidate);
                 }
@@ -150,9 +150,11 @@ public static class CapabilityEvaluator
     }
 
     /// <summary>
-    /// Evaluates <paramref name="capabilityId"/> with optional <c>lite</c>-tier feature-flag gating.
+    /// Evaluates <paramref name="capabilityId"/> with optional <c>/ff</c> feature-flag gating.
     /// When <paramref name="featureFlagKey"/> is specified and disabled on <paramref name="flagEvaluator"/>,
     /// returns <see cref="CapabilityCoverageMode.Unavailable"/> with empty source lists.
+    /// Surface scoping lives in <paramref name="flagEvaluator"/> (it is constructed per-surface);
+    /// <paramref name="surface"/> is retained for call-site clarity and validation only.
     /// </summary>
     public static CapabilityEvaluation EvaluateWithFlag(
         IReadOnlyList<ISourceDescriptor> selectedSources,
@@ -171,7 +173,38 @@ public static class CapabilityEvaluator
             throw new ArgumentOutOfRangeException(nameof(surface), surface, "Unknown feature surface.");
         }
 
-        if (featureFlagKey is { } key && key != default && !flagEvaluator.IsEnabled(key).Value)
+        return EvaluateEffective(
+            selectedSources,
+            capabilityId,
+            allRegisteredSources,
+            flagEvaluator,
+            featureFlagKey);
+    }
+
+    /// <summary>
+    /// Full <c>/fc</c> evaluation: ancestor-walk resolution per source plus <c>/ff</c> composition.
+    /// The gate flag is <paramref name="gateFlag"/> when supplied, else the registered
+    /// <see cref="CapabilityFlagBindings"/> entry for <paramref name="capabilityId"/>. Flag OFF
+    /// wins first and returns <see cref="CapabilityCoverageMode.Unavailable"/>. Gating applies
+    /// only when <paramref name="flagEvaluator"/> is supplied — a <see langword="null"/> evaluator
+    /// means a deliberate structural-only check.
+    /// </summary>
+    public static CapabilityEvaluation EvaluateEffective(
+        IReadOnlyList<ISourceDescriptor> selectedSources,
+        CapabilityId capabilityId,
+        IReadOnlyList<ISourceDescriptor> allRegisteredSources,
+        IFeatureFlagEvaluator? flagEvaluator = null,
+        MostaqlK.Types.Brands.FeatureFlagKey? gateFlag = null)
+    {
+        ArgumentNullException.ThrowIfNull(selectedSources);
+        ArgumentNullException.ThrowIfNull(allRegisteredSources);
+
+        MostaqlK.Types.Brands.FeatureFlagKey? flag =
+            CapabilityFlagBindings.ResolveGateFlag(capabilityId, gateFlag);
+
+        if (flagEvaluator is not null
+            && flag is { } key && key != default
+            && !flagEvaluator.IsEnabled(key).Value)
         {
             return new CapabilityEvaluation(
                 capabilityId,

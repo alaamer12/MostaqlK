@@ -179,7 +179,8 @@ public sealed class NafezlySource : ISourceDescriptor
     /// <summary>
     /// Seeds the CURRENT field order nafezly's details/card UI will assume: title + description
     /// first, then the بطاقة المشروع meta rows in panel order (status/published/duration/budget/
-    /// proposals), skills, then the poster and (nafezly-only) executor blocks. Schema-driven
+    /// proposals), skills, attachments, then the poster and (nafezly-only) executor blocks.
+    /// Schema-driven
     /// rendering consumes this in Phase B4; nothing rewired yet, so behavior is unchanged.
     /// </summary>
     // Same rule as mostaql (v4 D57): each row states its own label and how its value is read, and the
@@ -194,8 +195,9 @@ public sealed class NafezlySource : ISourceDescriptor
         FieldCatalog.Standard(FieldKey.Budget, NonNegativeInt.From(PlainInt.From(5))),
         FieldCatalog.Standard(FieldKey.ProposalCount, NonNegativeInt.From(PlainInt.From(6))),
         FieldCatalog.Standard(FieldKey.Skills, NonNegativeInt.From(PlainInt.From(7))),
-        FieldCatalog.Standard(FieldKey.OwnerName, NonNegativeInt.From(PlainInt.From(8))),
-        FieldCatalog.Standard(FieldKey.ExecutorName, NonNegativeInt.From(PlainInt.From(9))),
+        FieldCatalog.Standard(FieldKey.Attachments, NonNegativeInt.From(PlainInt.From(8))),
+        FieldCatalog.Standard(FieldKey.OwnerName, NonNegativeInt.From(PlainInt.From(9))),
+        FieldCatalog.Standard(FieldKey.ExecutorName, NonNegativeInt.From(PlainInt.From(10))),
     ];
 
     public SecretKey CookieSecretKey { get; } = SecretKey.From(PlainString.From("cookie_nafezly"));

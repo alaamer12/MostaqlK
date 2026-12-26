@@ -23,7 +23,8 @@ public sealed record CapabilityDeclaration
         SchemaColumnRef? columnRef = null,
         AdminPageKey? pageKey = null,
         NonEmptyString? reason = null,
-        NonEmptyString? workaround = null)
+        NonEmptyString? workaround = null,
+        IReadOnlyList<CapabilityArtifactBinding>? artifactBindings = null)
     {
         if (id == default)
         {
@@ -38,6 +39,7 @@ public sealed record CapabilityDeclaration
         PageKey = pageKey;
         Reason = reason;
         Workaround = workaround;
+        ArtifactBindings = artifactBindings ?? [];
     }
 
     /// <summary>
@@ -53,7 +55,8 @@ public sealed record CapabilityDeclaration
         SchemaColumnRef? columnRef = null,
         AdminPageKey? pageKey = null,
         NonEmptyString? reason = null,
-        NonEmptyString? workaround = null)
+        NonEmptyString? workaround = null,
+        IReadOnlyList<CapabilityArtifactBinding>? artifactBindings = null)
     {
         if (id == default)
         {
@@ -69,6 +72,7 @@ public sealed record CapabilityDeclaration
         PageKey = pageKey;
         Reason = reason;
         Workaround = workaround;
+        ArtifactBindings = artifactBindings ?? [];
     }
 
     /// <summary>Canonical capability identifier.</summary>
@@ -100,6 +104,12 @@ public sealed record CapabilityDeclaration
 
     /// <summary>Optional alternative guidance when restricted or unsupported.</summary>
     public NonEmptyString? Workaround { get; init; }
+
+    /// <summary>
+    /// Zero-or-more concrete artifact coordinates (endpoints, widgets, facets, schema fields)
+    /// this declaration binds to. Pure metadata; consumers resolve coordinates in their own tier.
+    /// </summary>
+    public IReadOnlyList<CapabilityArtifactBinding> ArtifactBindings { get; init; } = [];
 
     /// <summary>
     /// Resolves a localized display label for <paramref name="language"/> via <see cref="LabelKey"/>

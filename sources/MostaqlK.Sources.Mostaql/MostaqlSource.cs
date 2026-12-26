@@ -97,7 +97,13 @@ public sealed class MostaqlSource : ISourceDescriptor
             NonEmptyString.From(PlainString.From("Inspect only your own committed bids under /dashboard/bids."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.Timing, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.ContentBriefs, CapabilityAvailability.Public),
-        CapabilityCatalog.ForSource(CapabilityCatalog.Attachments, CapabilityAvailability.Public),
+        // Attachment download links sit behind the authenticated session
+        // (NeedsSessionForFullEnrichment); declaring Public here contradicted the session gate.
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.Attachments,
+            CapabilityAvailability.AuthenticatedOnly,
+            NonEmptyString.From(PlainString.From("Mostaql attachment links require an authenticated session")),
+            NonEmptyString.From(PlainString.From("Sign in with a Mostaql session cookie to fetch brief attachments."))),
         CapabilityCatalog.ForSource(CapabilityCatalog.SniperScoring, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(CapabilityCatalog.CatalogProjects, CapabilityAvailability.Public),
         CapabilityCatalog.ForSource(
