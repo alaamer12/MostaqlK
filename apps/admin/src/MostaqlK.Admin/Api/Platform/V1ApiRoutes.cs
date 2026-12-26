@@ -12,6 +12,13 @@ public static class V1ApiRoutes
     /// <summary>Mounted exactly once via <c>app.MapGroup(V1ApiRoutes.Prefix)</c>.</summary>
     public const string Prefix = "/api/v1";
 
+    /// <summary>
+    /// Declared <c>Content-Length</c> ceiling for mutating requests (contract §5.8 / API-011).
+    /// Every v1 body is a small DTO (largest legal payload is a 4 KB query text), so 64 KiB is
+    /// generous; chunked bodies without a declared length still fall under the Kestrel limit.
+    /// </summary>
+    public const long MaxMutatingBodyBytes = 64 * 1024;
+
     public const string Projects = "/projects";
     public const string ProjectById = "/projects/{projectId}";
     public const string Sources = "/sources";

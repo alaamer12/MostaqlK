@@ -30,6 +30,7 @@
     <PackageReference Include="DuckDB.NET.Data.Full" />
     <PackageReference Include="Hangfire.AspNetCore" />
     <PackageReference Include="Hangfire.Storage.SQLite" />
+    <PackageReference Include="Loxifi.CurlImpersonate" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>

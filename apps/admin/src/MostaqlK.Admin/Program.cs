@@ -19,6 +19,7 @@ using MostaqlK.Admin.FeatureFlags;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Admin.Hangfire;
 using MostaqlK.Admin.Health;
+using MostaqlK.Admin.Infrastructure;
 using MostaqlK.Admin.Infrastructure.Memory;
 using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Jobs;
@@ -32,6 +33,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
 using MostaqlK.Runtime.Features.Flags;
@@ -149,6 +151,7 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, AdminAnalyticsSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminPlatformApiSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminFeatureFlagSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, TransportStateSchemaModule>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
@@ -187,6 +190,26 @@ public sealed class Program
         builder.Services.AddSingleton<IHttpClientPolicyFactory, HttpClientPolicyFactory>();
         builder.Services.AddSingleton<HttpClient>(sp => sp.GetRequiredService<IHttpClientPolicyFactory>()
             .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
+        // Transport ladder Cffi rung: Loxifi.CurlImpersonate (curl-impersonate) in-process on
+        // linux-x64 — the spike-locked engine (ADR §4). IsAvailable probes for the native .so the
+        // package drops beside the assembly; absent → Auto degrades to Requests (TR-003).
+        builder.Services.AddSingleton<ICffiHttpEngine>(sp =>
+            (ICffiHttpEngine)new LoxifiCffiHttpEngine());
+        builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetServices<ISourceTransportContribution>()));
+        builder.Services.AddSingleton<ITransportLadderStateStore>(sp => new SqliteTransportLadderStateStore(
+            sp.GetRequiredService<SqliteConnectionFactory>()));
+        // Per-source Core IWafTokenProvider contracts (Mostaql mint, ...) bridged onto the
+        // pipeline's transport-tier mint seam; sources without a provider answer null.
+        builder.Services.AddSingleton<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>(
+            sp => new SourceWafTokenBridge(sp.GetServices<MostaqlK.Core.Sources.IWafTokenProvider>()));
+        builder.Services.AddSingleton<SourceTransportPipeline>(sp => new SourceTransportPipeline(
+            sp.GetRequiredService<TransportPluginRegistry>(),
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>(),
+            sp.GetRequiredService<ITransportLadderStateStore>(),
+            sp.GetRequiredService<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>()));
         builder.Services.AddSingleton<AssetDownloadService>(sp => new AssetDownloadService(
             sp.GetRequiredService<IHttpClientPolicyFactory>(),
             sp.GetRequiredService<SourceRegistry>(),
@@ -196,7 +219,8 @@ public sealed class Program
             {
                 MaxBytes = PositiveLong.From(PlainLong.From(options.MaxAttachmentBytes)),
                 AttachmentDirectory = FilePathBrand.From(PlainString.From(options.AttachmentsDirectory)),
-            }));
+            },
+            sp.GetRequiredService<SourceTransportPipeline>()));
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
 
@@ -517,6 +541,7 @@ public sealed class Program
             branch => branch.UseMiddleware<IdempotencyMiddleware>());
         app.UseAntiforgery();
         app.MapAdminAnalyticsEndpoints();
+        app.MapAdminTransportEndpoints();
         app.MapPlatformApiV1();
         // /ff operator surface: Administrator-policy flag registry + kill-switch overrides.
         var adminFlagsGroup = app.MapGroup("/api/v1/admin").RequireAuthorization("Administrator");

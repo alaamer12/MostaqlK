@@ -5,6 +5,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Sources.Mostaql;
 
@@ -73,6 +74,9 @@ public sealed class MostaqlSource : ISourceDescriptor
         HasExecutorInfo: PlainBool.False,
         HasSupervisedFlag: PlainBool.False,
         NeedsSessionForFullEnrichment: PlainBool.True);
+
+    /// <summary>Managed-HTTP baseline — Mostaql's bot filter is satisfied by the session cookie + browser UA.</summary>
+    public TransportRequirement Transport => TransportRequirement.Requests;
 
     /// <summary>
     /// Declarative capability manifest for Mostaql across feature, micro, and schema-column levels.

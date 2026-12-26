@@ -150,6 +150,20 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 
     /// <summary>A 202 after a cached token means the token aged out, not that the site changed: drop it and let the next call re-mint.</summary>
     public void Invalidate() => Volatile.Write(ref _cached, null);
+
+    /// <summary>
+    /// Returns the still-fresh cached token without minting — the transport pipeline attaches it
+    /// on the FIRST attempt so a warm cache never pays a challenge round-trip. Null when empty or
+    /// expired; callers treat null as "send without a token", never as an error.
+    /// </summary>
+    public AuthToken? TryGetFreshCachedToken()
+    {
+        var cached = Volatile.Read(ref _cached);
+        return cached is not null
+            && (UtcTimestamp.Now(_clock).Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value
+                ? cached.Token
+                : null;
+    }
 }
 
 /// <summary>

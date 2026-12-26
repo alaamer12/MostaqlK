@@ -31,6 +31,7 @@ In scope for v1:
 | Sources    | `GET /api/v1/sources`                                      | `sources:read`  |
 | Categories | `GET /api/v1/categories`                                   | `sources:read`  |
 | Skills     | `GET /api/v1/skills`                                       | `projects:read` |
+| Queries    | `POST /api/v1/queries`, `POST /api/v1/queries/{queryId}/subscribers`, `GET /api/v1/queries/{queryId}/projects` | `queries:write` / `projects:read` |
 
 Out of scope for v1 (contract-ready, zero premature tables): `consumers` CRUD,
 outbound `webhooks`,
@@ -350,6 +351,15 @@ through
 into `api_project_query_hits`. Consecutive failures are stamped per query and
 auto-disable at the threshold; a disabled source skips without a failure stamp.
 
+Transport diagnostics (admin-internal, cookie-auth): `GET /api/v1/admin/transports`
+lists every registered source's ladder state (current tier, last
+`TransportSignalKind`, probe timestamps) from `source_transport_state`;
+`POST /api/v1/admin/transports/{sourceId}:resetLadder` (idempotency-keyed,
+`validateOnly` supported) clears the persisted rung so the next fetch restarts
+at the descriptor's declared `TransportRequirement`. See
+[`docs/decisions/transport-tiers-plugin-architecture.md`](../decisions/transport-tiers-plugin-architecture.md)
+for the tier model these endpoints observe.
+
 ---
 
 ## 8. Security Model — 4 Pillars
@@ -379,9 +389,15 @@ auto-disable at the threshold; a disabled source skips without a failure stamp.
    consumers; SSRF IP +
    redirect blocking reserved for future outbound webhooks.
 
-Audit: every consumer call writes `AdminAuditService.RecordConsumerAsync(...)`
-— machine-caller rows
-that never require an interactive `administrator_id`.
+Audit: **no audit rows are emitted for Platform API v1 today** — neither for
+consumer-key lifecycle changes (provision, rotation, revocation via
+`PlatformApiProvisioningCli`/`ApiConsumerStore`) nor per-request consumer
+calls. Authentication, scope checks (BFLA), and rate-limit decisions are
+enforced per request but write nothing to `admin_audit_log`. Consumer-call
+auditing is a reserved extension (it needs a bounded, sampled, or async sink
+to avoid doubling write volume on the hot read path); until it lands, operator
+visibility into consumer traffic is limited to structured request logs keyed
+by `X-Request-Id`/`traceId`.
 
 ---
 

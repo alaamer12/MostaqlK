@@ -1,7 +1,9 @@
 ﻿using MostaqlK.Core;
+using MostaqlK.Core.Business;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
+using MostaqlK.Core.Transport;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services;
@@ -240,6 +242,17 @@ public sealed class EnrichmentWorker
             lastError = result.Error;
             InteractionLogger.Failure(PlainString.From("EnrichmentWorker.Attempt"), lastError, new { WorkerId = _workerId, ProjectId = projectId, Attempt = attempt });
 
+            // Smart retries (transport plan §4.2): terminal transport signals stop the loop
+            // immediately instead of burning the full backoff schedule on a doomed fetch —
+            // 404/410, SSRF/security violations, exhausted WAF mints, and real 4xx statuses are
+            // never auto-retriable; 429/5xx/transient keep the existing 1m→15m backoff.
+            if (IsTerminalTransportError(lastError))
+            {
+                InteractionLogger.Mark(PlainString.From("EnrichmentWorker.TerminalSignal"), PlainString.From("S"),
+                    new { projectId, attempt, code = lastError.Code.Value });
+                return new(false, lastError, true);
+            }
+
             if (attempt < RetryDelays.Length)
             {
                 await Task.Delay(RetryDelays[attempt - 1], cancellationToken).ConfigureAwait(false);
@@ -335,6 +348,23 @@ public sealed class EnrichmentWorker
         }
 
         return new(true);
+    }
+
+    /// <summary>
+    /// True when <paramref name="error"/> carries a transport signal that must never be retried
+    /// on this rung: missing resources, security violations, exhausted WAF mints, and genuine
+    /// HTTP 4xx statuses. Non-transport failures (parse, persistence, unknown) stay retryable —
+    /// <see cref="HttpFailurePolicy.ClassifyTransport"/> maps them to
+    /// <see cref="TransportSignalKind.ClientError4xx"/> only when no status exists, so the 4xx arm
+    /// additionally requires an explicit <see cref="DomainError.HttpStatusCode"/> to avoid
+    /// misclassifying domain failures as terminal HTTP errors.
+    /// </summary>
+    private static bool IsTerminalTransportError(DomainError error)
+    {
+        var assessment = HttpFailurePolicy.ClassifyTransport(error);
+        return assessment.Signal.IsTerminal().Value
+            || (assessment.Signal == TransportSignalKind.ClientError4xx
+                && error.HttpStatusCode is not null);
     }
 
     private static Models.ProjectSummary ToSummary(ProjectDetails details)

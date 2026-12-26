@@ -97,6 +97,9 @@
 	<ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
 		<PackageReference Include="System.Security.Cryptography.ProtectedData" />
 		<PackageReference Include="Microsoft.WindowsAppSDK" />
+		<!-- Cffi transport rung (ADR §4): curl-impersonate for the Windows desktop host only —
+		     never on MacCatalyst (NSUrlSessionHandler strategy) and never inside Runtime. -->
+		<PackageReference Include="Loxifi.CurlImpersonate" />
 	</ItemGroup>
 
 	<ItemGroup>

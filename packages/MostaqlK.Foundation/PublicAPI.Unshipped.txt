@@ -1,5 +1,5 @@
-#nullable enable
-const MostaqlK.Core.Conventions.Placeholder.Unknown = "—" -> string!
+﻿#nullable enable
+const MostaqlK.Core.Conventions.Placeholder.Unknown = "â€”" -> string!
 const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.ClrManagedException = 3762504530 -> uint
 const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.DxgiErrorDeviceRemoved = 2289696773 -> uint
 const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusAccessViolation = 3221225477 -> uint
@@ -1073,3 +1073,12 @@ static MostaqlK.Core.FeatureFlags.StickyBucketHash.IsInRollout(MostaqlK.Types.Br
 ~override MostaqlK.Core.Authority.FeatureFlagOverrideCleared.ToString() -> string
 ~override MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Equals(object obj) -> bool
 ~override MostaqlK.Core.FeatureFlags.FlagEvaluationResult.ToString() -> string
+MostaqlK.Infrastructure.Http.TransportErrors
+static MostaqlK.Infrastructure.Http.TransportErrors.CffiEngineFailure(System.Exception! cause, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.CffiUnavailableUnderAuto() -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.DuplicateCustomPluginKey(MostaqlK.Types.Brands.TransportPluginKey key) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.MandatoryCffiUnavailable() -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.MissingCustomPluginKey(MostaqlK.Types.Shapes.TransportRequirement! requirement) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.ResponseTooLarge(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.PositiveInt bytesRead) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.SecurityViolation(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.NonEmptyString detail) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.TlsOrWafBlocked(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!

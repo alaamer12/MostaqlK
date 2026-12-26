@@ -28,6 +28,7 @@ using MostaqlK.Features.Settings.ViewModels;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.SearchIndex;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
 using MostaqlK.Runtime.Features.Flags;
@@ -180,6 +181,39 @@ public static class MauiProgram
         builder.Services.AddNafezlySource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
+        // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
+        // DefaultRequestsPerMinute (Admin uses the richer SourceRateController instead).
+        builder.Services.AddSingleton<SourceRequestGateBootstrap>();
+        // Transport ladder (Requests/Cffi/Custom/Auto): Android gets AndroidMessageHandler
+        // (authentic Android Chrome/Conscrypt TLS — the platform default anyway); iOS gets
+        // NSUrlSessionHandler (authentic Safari/WebKit TLS & H2, zero native binaries, AOT-safe).
+        // Both wrap the platform-neutral HandlerBackedCffiHttpEngine in Runtime — no vendor or
+        // platform types cross the seam. Unknown TFMs keep the honest Unavailable fallback.
+#if ANDROID
+        builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
+            static () => new Xamarin.Android.Net.AndroidMessageHandler(),
+            (ImpersonationProfile[])[ImpersonationProfile.ChromeLatest]));
+#elif IOS
+        builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
+            static () => new System.Net.Http.NSUrlSessionHandler(),
+            (ImpersonationProfile[])[ImpersonationProfile.SafariIos]));
+#else
+        builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
+#endif
+        builder.Services.AddSingleton<TransportPluginRegistry>(sp => new TransportPluginRegistry(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetServices<ISourceTransportContribution>()));
+        builder.Services.AddSingleton<ITransportLadderStateStore>(sp => new SqliteTransportLadderStateStore(
+            sp.GetRequiredService<SqliteConnectionFactory>()));
+        // Per-source Core IWafTokenProvider contracts bridged onto the pipeline's mint seam.
+        builder.Services.AddSingleton<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>(
+            sp => new SourceWafTokenBridge(sp.GetServices<MostaqlK.Core.Sources.IWafTokenProvider>()));
+        builder.Services.AddSingleton<SourceTransportPipeline>(sp => new SourceTransportPipeline(
+            sp.GetRequiredService<TransportPluginRegistry>(),
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>(),
+            sp.GetRequiredService<ITransportLadderStateStore>(),
+            sp.GetRequiredService<MostaqlK.Infrastructure.Http.Transport.IWafTokenProvider>()));
         builder.Services.AddSingleton<SourceContributionRegistry>(sp =>
             new SourceContributionRegistry(
                 sp.GetServices<ISourcePageContribution>(),
@@ -287,7 +321,8 @@ public static class MauiProgram
             sp.GetRequiredService<SourceRegistry>(),
             sp.GetRequiredService<ICookieJarProvider>(),
             sp.GetRequiredService<SourceReadiness>(),
-            new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(AppPaths.AttachmentsDirectory)) }));
+            new AssetDownloadOptions { AttachmentDirectory = FilePathBrand.From(PlainString.From(AppPaths.AttachmentsDirectory)) },
+            sp.GetRequiredService<SourceTransportPipeline>()));
 
         DetailSchemaRenderer.FaultSink = static (label, ex) =>
         {
@@ -491,6 +526,8 @@ public static class MauiProgram
         // Eagerly construct the bridge so its pipeline subscriptions exist before the first
         // poll cycle can fire (registration order alone would defer it to first resolution).
         _ = app.Services.GetRequiredService<PipelineStoreBridge>();
+        // Registers per-source ISourceRequestGate instances before any fetcher runs.
+        _ = app.Services.GetRequiredService<SourceRequestGateBootstrap>();
         app.Services.GetRequiredService<SourceReadiness>().Initialize(() =>
             app.Services.GetRequiredService<ICookieStoreProvider>().InitializeAllAsync());
 

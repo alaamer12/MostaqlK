@@ -57,7 +57,7 @@ public sealed class SavedQueriesApiModule(
             body = JsonSerializer.Deserialize<SavedQueryRegisterRequest>(
                 bodyRead.Text ?? string.Empty, PlatformApiJson.Options);
         }
-        catch (Exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             await PlatformApiProblemMapper.WriteAsync(http,
                 PlatformApiErrors.InvalidQuery("The request body must be a JSON object with 'text' and optional 'sourceId'."));
@@ -142,7 +142,7 @@ public sealed class SavedQueriesApiModule(
             body = JsonSerializer.Deserialize<SubscriberDeltaRequest>(
                 bodyRead.Text ?? string.Empty, PlatformApiJson.Options);
         }
-        catch (Exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             await PlatformApiProblemMapper.WriteAsync(http,
                 PlatformApiErrors.BadRequest("API-004", "Invalid request", "Body must be a JSON object with 'delta'."));

@@ -2,6 +2,7 @@
 using System.Text;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Models;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
@@ -41,19 +42,22 @@ public sealed class AssetDownloadService
     private readonly ICookieJarProvider _cookieJars;
     private readonly SourceReadiness _readiness;
     private readonly AssetDownloadOptions _options;
+    private readonly SourceTransportPipeline? _transportPipeline;
 
     public AssetDownloadService(
         IHttpClientPolicyFactory httpClients,
         SourceRegistry registry,
         ICookieJarProvider cookieJars,
         SourceReadiness readiness,
-        AssetDownloadOptions? options = null)
+        AssetDownloadOptions? options = null,
+        SourceTransportPipeline? transportPipeline = null)
     {
         _httpClients = httpClients;
         _registry = registry;
         _cookieJars = cookieJars;
         _readiness = readiness;
         _options = options ?? new AssetDownloadOptions();
+        _transportPipeline = transportPipeline;
     }
 
     public Task<AttachmentResolution> ResolveAsync(SourceId source, Asset asset, CancellationToken cancellationToken = default)
@@ -110,6 +114,12 @@ public sealed class AssetDownloadService
                     $"Open this link in your own logged-in browser: {initialUri}")));
         }
 
+        if (_transportPipeline is not null)
+        {
+            return await ResolveViaPipelineAsync(
+                descriptor, asset, initialUri, cookieHeader, rateLimiter, cancellationToken).ConfigureAwait(false);
+        }
+
         using var httpClient = _httpClients.Create(descriptor, new SourceHttpClientOptions(
             AllowAutoRedirect: PlainBool.False,
             RejectPrivateDestinations: PlainBool.True,
@@ -161,6 +171,130 @@ public sealed class AssetDownloadService
         {
             return Failed(asset, initialUri, $"The attachment download failed: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Pipeline path: the download rides the same Ladder-A security/budget/rate-gate boundary
+    /// and pooled <see cref="RequestsTransportPlugin"/> client as page fetches — no per-call
+    /// <see cref="SocketsHttpHandler"/> allocation, SSRF re-validation on every redirect hop,
+    /// and the source's declared transport tier (including <c>Auto</c> escalation) applies.
+    /// The body arrives bounded by <see cref="AssetDownloadOptions.MaxBytes"/>.
+    /// </summary>
+    private async Task<AttachmentResolution> ResolveViaPipelineAsync(
+        ISourceDescriptor descriptor,
+        Asset asset,
+        Uri initialUri,
+        SecretCookie? cookieHeader,
+        TokenBucketRateLimiter? rateLimiter,
+        CancellationToken cancellationToken)
+    {
+        if (rateLimiter is not null)
+        {
+            await rateLimiter.WaitForTokenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var headers = new List<KeyValuePair<string, string>>();
+        if (cookieHeader is { } secretCookie && IsHttps(initialUri))
+        {
+            headers.Add(new KeyValuePair<string, string>(
+                "Cookie", secretCookie.ExposeSecretForBoundary().Value));
+        }
+
+        var sendRequest = new TransportSendRequest(
+            HttpMethod.Get,
+            initialUri,
+            headers,
+            null,
+            TimeSpan.FromSeconds(30),
+            PositiveLong.From(PlainLong.From(_options.MaxBytes.Value)));
+
+        var outcome = await _transportPipeline!.SendAsync(
+            descriptor,
+            sendRequest,
+            new TransportSendOptions(
+                DeadlineBudgetMs.From(PlainInt.From(30_000)),
+                TransportCostUnits.From(PlainInt.From(10)),
+                NonNegativeInt.From(PlainInt.From(8)),
+                PlainBool.True,
+                // Attachment bytes may live on the source's declared CDN hosts
+                // (AttachmentContentHosts); page fetches never pass this predicate.
+                uri => descriptor.AttachmentContentHosts.Any(host =>
+                    string.Equals(uri.Host, host.ToString(), StringComparison.OrdinalIgnoreCase))),
+            cancellationToken).ConfigureAwait(false);
+
+        if (outcome is TransportAttemptOutcome.Won won)
+        {
+            var contentType = won.Response.Headers
+                .FirstOrDefault(pair => string.Equals(pair.Key, "Content-Type", StringComparison.OrdinalIgnoreCase))
+                .Value;
+            return await SaveBytesAsync(asset, won.Response.Body, contentType, cancellationToken).ConfigureAwait(false);
+        }
+
+        var error = ((TransportAttemptOutcome.Exhausted)outcome).LastError;
+        return string.Equals(error.Code.Value, "TR-007", StringComparison.Ordinal)
+            ? Rejected(asset, error.InternalMessage.Value)
+            : Failed(asset, initialUri, error.InternalMessage.Value);
+    }
+
+    private async Task<AttachmentResolution> SaveBytesAsync(
+        Asset asset,
+        byte[] body,
+        string? contentType,
+        CancellationToken cancellationToken)
+    {
+        var (_, localPath, tempPath, rejected) = PrepareDestination(asset);
+        if (rejected is not null)
+        {
+            return rejected;
+        }
+
+        try
+        {
+            await File.WriteAllBytesAsync(tempPath, body, cancellationToken).ConfigureAwait(false);
+
+            var headLength = Math.Min(body.Length, HtmlSniffLength);
+            if (LooksLikeHtml(body, headLength)
+                || (contentType?.Contains("html", StringComparison.OrdinalIgnoreCase) ?? false))
+            {
+                return new AttachmentResolution(
+                    AttachmentStatus.AuthFailed,
+                    null,
+                    null,
+                    DiagnosticMessage.From(PlainString.From(
+                        $"The configured session was not accepted for '{asset.FileName}'; an HTML page was returned instead of a file.")));
+            }
+
+            File.Move(tempPath, localPath, overwrite: true);
+            return new AttachmentResolution(AttachmentStatus.Downloaded, null, FilePathBrand.From(PlainString.From(localPath)), null);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try { File.Delete(tempPath); } catch { /* best-effort: temp file may already be gone */ }
+            }
+        }
+    }
+
+    private (string Directory, string LocalPath, string TempPath, AttachmentResolution? Rejected) PrepareDestination(Asset asset)
+    {
+        var destinationDirectory = Path.GetFullPath(_options.AttachmentDirectory?.Primitive.Value
+            ?? throw new InvalidOperationException("An attachment directory must be configured before downloading files."));
+        Directory.CreateDirectory(destinationDirectory);
+        var fileName = SanitizeFileName(asset.FileName).Value;
+        var localPath = Path.Combine(destinationDirectory, fileName);
+        var rootPrefix = destinationDirectory.EndsWith(Path.DirectorySeparatorChar)
+            ? destinationDirectory
+            : destinationDirectory + Path.DirectorySeparatorChar;
+        var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!Path.GetFullPath(localPath).StartsWith(rootPrefix, comparison))
+        {
+            return (destinationDirectory, localPath, string.Empty,
+                Rejected(asset, "The attachment filename could not be confined to the attachment directory."));
+        }
+
+        return (destinationDirectory, localPath,
+            Path.Combine(destinationDirectory, $".{Guid.NewGuid():N}.part"), null);
     }
 
     private async Task<AttachmentResolution> SaveAsync(

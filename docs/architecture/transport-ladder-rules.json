@@ -1,0 +1,77 @@
+{
+  "ladder": "transport",
+  "title": "MostaqlK 4-tier transport ladder (Ladder A guards + Ladder B Auto escalation)",
+  "spec": "docs/decisions/transport-tiers-plugin-architecture.md",
+  "matching": "first",
+  "ordering_key": "deny-tier -> ask-tier -> allow-tier -> terminal (engine-owned verdict order; rule order inside a tier is the declared priority)",
+  "semantics": {
+    "verdicts": {
+      "deny": "abort the ladder terminally (TR-005..TR-008 / HTTP-002 style DomainError; never retried, never escalated)",
+      "ask": "non-terminal step: retry same rung, mint-and-retry once, escalate to next effective tier, or emit the single Auto probe",
+      "allow": "accept: clean response wins, or the Auto start policy selects this rung"
+    },
+    "facts_source": "TransportLadderFacts (pure, computed by SourceTransportPipeline interpret boundary; zero I/O inside decide)",
+    "note": "Field names deliberately avoid the substring 'http' (impure-token scan) and clocks/randomness. Bool facts are JSON true/false; signal/active_tier are closed enum wire strings."
+  },
+  "facts": [
+    "uri_approved",
+    "cookie_on_cleartext",
+    "tls_downgrade_blocked",
+    "public_ip",
+    "redirect_count",
+    "body_bytes",
+    "cancelled",
+    "deadline_ok",
+    "cost_budget_ok",
+    "retry_budget_ok",
+    "rate_permit_ok",
+    "signal",
+    "method_idempotent",
+    "attempts_remaining",
+    "waf_mint_available",
+    "waf_mint_used",
+    "is_403_block",
+    "escalation_enabled",
+    "cffi_available",
+    "active_tier",
+    "probe_due"
+  ],
+  "rules": [
+    { "id": "sec.approved_uri", "tier": 1, "priority": 1, "verdict": "deny", "action": "abort", "when": { "field": "uri_approved", "op": "eq", "value": false } },
+    { "id": "sec.https_cookies", "tier": 1, "priority": 2, "verdict": "deny", "action": "abort", "when": { "field": "cookie_on_cleartext", "op": "eq", "value": true } },
+    { "id": "sec.no_downgrade", "tier": 1, "priority": 3, "verdict": "deny", "action": "abort", "when": { "field": "tls_downgrade_blocked", "op": "eq", "value": true } },
+    { "id": "sec.public_ip_only", "tier": 1, "priority": 4, "verdict": "deny", "action": "abort", "when": { "field": "public_ip", "op": "eq", "value": false } },
+    { "id": "sec.max_redirects", "tier": 1, "priority": 5, "verdict": "deny", "action": "abort", "when": { "field": "redirect_count", "op": "gt", "value": 3 } },
+    { "id": "sec.max_body_bytes", "tier": 1, "priority": 6, "verdict": "deny", "action": "abort", "when": { "field": "body_bytes", "op": "gt", "value": 8388608 } },
+
+    { "id": "budget.cancelled", "tier": 2, "priority": 1, "verdict": "deny", "action": "abort", "when": { "field": "cancelled", "op": "eq", "value": true } },
+    { "id": "budget.deadline", "tier": 2, "priority": 2, "verdict": "deny", "action": "abort", "when": { "field": "deadline_ok", "op": "eq", "value": false } },
+    { "id": "budget.cost", "tier": 2, "priority": 3, "verdict": "deny", "action": "abort", "when": { "field": "cost_budget_ok", "op": "eq", "value": false } },
+    { "id": "budget.retry_budget", "tier": 2, "priority": 4, "verdict": "deny", "action": "abort", "when": { "field": "retry_budget_ok", "op": "eq", "value": false } },
+    { "id": "budget.rate_gate", "tier": 2, "priority": 5, "verdict": "deny", "action": "abort", "when": { "field": "rate_permit_ok", "op": "eq", "value": false } },
+
+    { "id": "abort.security_violation", "tier": 3, "priority": 1, "verdict": "deny", "action": "abort", "when": { "field": "signal", "op": "eq", "value": "security_violation" } },
+    { "id": "abort.missing", "tier": 3, "priority": 2, "verdict": "deny", "action": "abort", "when": { "field": "signal", "op": "eq", "value": "missing" } },
+    { "id": "abort.rate_limited_429", "tier": 3, "priority": 3, "verdict": "deny", "action": "abort", "when": { "field": "signal", "op": "eq", "value": "rate_limited_429" } },
+    { "id": "abort.server_error", "tier": 3, "priority": 4, "verdict": "deny", "action": "abort", "when": { "all": [ { "field": "signal", "op": "eq", "value": "server_error_5xx" }, { "any": [ { "field": "method_idempotent", "op": "eq", "value": false }, { "field": "attempts_remaining", "op": "eq", "value": 0 } ] } ] } },
+    { "id": "abort.transient", "tier": 3, "priority": 5, "verdict": "deny", "action": "abort", "when": { "all": [ { "field": "signal", "op": "eq", "value": "transient_network" }, { "any": [ { "field": "method_idempotent", "op": "eq", "value": false }, { "field": "attempts_remaining", "op": "eq", "value": 0 } ] } ] } },
+    { "id": "abort.tls_or_waf", "tier": 3, "priority": 6, "verdict": "deny", "action": "abort", "when": { "all": [ { "field": "signal", "op": "eq", "value": "tls_or_waf_blocked" }, { "any": [ { "field": "escalation_enabled", "op": "eq", "value": false }, { "field": "cffi_available", "op": "eq", "value": false } ] } ] } },
+    { "id": "abort.waf_mint_unavailable", "tier": 3, "priority": 7, "verdict": "deny", "action": "abort", "when": { "all": [ { "field": "signal", "op": "eq", "value": "waf_token_required" }, { "field": "waf_mint_available", "op": "eq", "value": false } ] } },
+    { "id": "abort.waf_mint_exhausted", "tier": 3, "priority": 8, "verdict": "deny", "action": "abort", "when": { "all": [ { "field": "signal", "op": "eq", "value": "waf_token_required" }, { "field": "waf_mint_available", "op": "eq", "value": true }, { "field": "waf_mint_used", "op": "eq", "value": true } ] } },
+    { "id": "abort.block_no_escalation", "tier": 3, "priority": 9, "verdict": "deny", "action": "abort", "when": { "all": [ { "field": "signal", "op": "eq", "value": "client_error_4xx" }, { "field": "is_403_block", "op": "eq", "value": true }, { "any": [ { "field": "escalation_enabled", "op": "eq", "value": false }, { "field": "cffi_available", "op": "eq", "value": false } ] } ] } },
+    { "id": "abort.client_error", "tier": 3, "priority": 10, "verdict": "deny", "action": "abort", "when": { "all": [ { "field": "signal", "op": "eq", "value": "client_error_4xx" }, { "not": { "field": "is_403_block", "op": "eq", "value": true } } ] } },
+
+    { "id": "retry.server_error", "tier": 3, "priority": 11, "verdict": "ask", "action": "retry_same_rung", "when": { "all": [ { "field": "signal", "op": "eq", "value": "server_error_5xx" }, { "field": "method_idempotent", "op": "eq", "value": true }, { "field": "attempts_remaining", "op": "gt", "value": 0 } ] } },
+    { "id": "retry.transient", "tier": 3, "priority": 12, "verdict": "ask", "action": "retry_same_rung", "when": { "all": [ { "field": "signal", "op": "eq", "value": "transient_network" }, { "field": "method_idempotent", "op": "eq", "value": true }, { "field": "attempts_remaining", "op": "gt", "value": 0 } ] } },
+    { "id": "waf.mint_retry", "tier": 3, "priority": 13, "verdict": "ask", "action": "mint_and_retry_once", "when": { "all": [ { "field": "signal", "op": "eq", "value": "waf_token_required" }, { "field": "waf_mint_available", "op": "eq", "value": true }, { "field": "waf_mint_used", "op": "eq", "value": false } ] } },
+    { "id": "escalate.tls_or_waf", "tier": 3, "priority": 14, "verdict": "ask", "action": "escalate_next_tier", "when": { "all": [ { "field": "signal", "op": "eq", "value": "tls_or_waf_blocked" }, { "field": "escalation_enabled", "op": "eq", "value": true }, { "field": "cffi_available", "op": "eq", "value": true } ] } },
+    { "id": "escalate.block_threshold", "tier": 3, "priority": 15, "verdict": "ask", "action": "escalate_next_tier", "when": { "all": [ { "field": "signal", "op": "eq", "value": "client_error_4xx" }, { "field": "is_403_block", "op": "eq", "value": true }, { "field": "escalation_enabled", "op": "eq", "value": true }, { "field": "cffi_available", "op": "eq", "value": true } ] } },
+    { "id": "start.probe_requests", "tier": 3, "priority": 16, "verdict": "ask", "action": "probe_requests_once", "when": { "all": [ { "field": "probe_due", "op": "eq", "value": true }, { "field": "active_tier", "op": "eq", "value": "cffi" } ] } },
+
+    { "id": "start.requests", "tier": 3, "priority": 17, "verdict": "allow", "action": "use_requests", "when": { "field": "active_tier", "op": "eq", "value": "requests" } },
+    { "id": "start.stay_cffi", "tier": 3, "priority": 18, "verdict": "allow", "action": "use_cffi", "when": { "all": [ { "field": "active_tier", "op": "eq", "value": "cffi" }, { "field": "probe_due", "op": "eq", "value": false } ] } },
+    { "id": "win.clean", "tier": 3, "priority": 19, "verdict": "allow", "action": "win", "when": { "field": "signal", "op": "eq", "value": "clean" } },
+
+    { "id": "terminal.exhausted", "tier": 3, "priority": 99, "verdict": "deny", "action": "exhausted", "terminal": true, "when": { "always": true } }
+  ]
+}

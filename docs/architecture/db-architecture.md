@@ -63,8 +63,10 @@ every host owns a completely independent local database:
 1. **Modular Migrations (`ISchemaModule`):** `SchemaMigrationRunner` orders
    schema modules topologically (`CoreSchemaModule` in `runtime/`, plus
    `AdminIngestionSchemaModule`, `AdminAnalyticsSchemaModule`, and
-   `AdminPlatformApiSchemaModule` (`admin.platform_api`) in `apps/admin`, and
-   `TelegramBotSchemaModule` (`telegram.bot`) in `apps/telegram`), tracks
+   `AdminPlatformApiSchemaModule` (`admin.platform_api`) in `apps/admin`,
+   `TelegramBotSchemaModule` (`telegram.bot`) in `apps/telegram`), and
+   `TransportStateSchemaModule` (`runtime.transport_state` v1, in
+   `runtime/`), tracks
    checksums in `schema_module_migrations`, and verifies
    `PRAGMA foreign_key_check` (`SchemaParityGate` + `DbMigrationTests`).
 2. **Band-Keyed Cross-Source Identity (`ADR-0016`):** Each `ISourceModule`
@@ -101,6 +103,16 @@ every host owns a completely independent local database:
    `"O"` timestamps, zero JSON rule blobs, `ON DELETE CASCADE` FKs verified by
    `PRAGMA foreign_key_check`. Flags never own feature data: OFF removes
    behavior, never schema.
+7. **`runtime.transport_state` v1 — transport ladder hysteresis:**
+   `source_transport_state(source_id PK, active_tier CHECK IN
+   ('requests','cffi'), consecutive_blocks INTEGER >= 0, escalation_count
+   INTEGER >= 0, escalated_at_utc, next_probe_at_utc, last_signal_kind,
+   updated_at_utc)` persists the `Auto` ladder's de-escalation state per
+   source (UTC ISO-8601 `"O"`, `DbWriteContext`). Rows for unknown/removed
+   `source_id`s stay inert — startup never crashes on stale transport
+   state. Owned by `ITransportLadderStateStore`
+   (`SqliteTransportLadderStateStore`); see
+   [`plugin-architecture.md`](plugin-architecture.md).
 
 ---
 

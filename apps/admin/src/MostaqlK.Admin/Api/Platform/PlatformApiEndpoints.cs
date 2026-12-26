@@ -71,7 +71,19 @@ public static class PlatformApiRequestFilter
 
         // The ops.platform_api.v1 kill-switch is enforced by middleware BEFORE authentication
         // (Program.cs) so a disabled surface returns the byte-identical unknown-route 404 for
-        // every caller. This filter keeps correlation + the NFC ingress guard only.
+        // every caller. This filter keeps correlation, the NFC ingress guard, and the API-011
+        // body cap.
+
+        // API-011 body cap (contract §5.8): mutating bodies are small DTOs — reject declared
+        // oversize payloads before any handler work. Undeclared/chunked lengths still fall
+        // under the Kestrel request-size limit.
+        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method)
+            && http.Request.ContentLength > V1ApiRoutes.MaxMutatingBodyBytes)
+        {
+            await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.PayloadTooLarge());
+            return Results.Empty;
+        }
+
         return await next(context).ConfigureAwait(false);
     }
 

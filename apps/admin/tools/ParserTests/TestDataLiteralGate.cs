@@ -36,6 +36,14 @@ internal static partial class TestDataLiteralGate
         ["apps/admin/tests/MostaqlK.E2E/LiveMostaqlTests.cs"] = 2,
         ["apps/admin/tests/MostaqlK.E2E/TelegramBotLiveTests.cs"] = 0,
         ["apps/admin/tests/MostaqlK.Engine.Tests/TypingBrandsTests.cs"] = 8,
+        // Transport-ladder suites: protocol literals are the test subject (redirect targets,
+        // SSRF addresses, page-URL inputs) — same class as the brand edge-input baselines.
+        ["apps/admin/tests/MostaqlK.Engine.Tests/MostaqlFetcherPipelineTests.cs"] = 1,
+        ["apps/admin/tests/MostaqlK.Engine.Tests/NafezlyFetcherPipelineTests.cs"] = 1,
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportAutoEscalationE2ETests.cs"] = 1,
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportCustomPluginProofTests.cs"] = 2,
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportPipelineContractTests.cs"] = 5,
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportPluginContractTests.cs"] = 2,
     };
 
     public static void Verify(Action<string, bool, string?> check, string root)

@@ -219,9 +219,14 @@ public sealed class MobileBackendWiringE2ETests
         Assert.All(pending.Value, s => Assert.Equal(EnrichmentStatus.Pending, s.EnrichmentStatus));
 
         release.SetResult();
+        // Enriched is a mid-flight proxy: the worker commits the status inside ProcessAsync,
+        // then still persists bidders/notifies before RunAsync removes the backlog row. Wait for
+        // the terminal condition (backlog drained) so the asserts below cannot race the tail.
         await Polling.PollUntilAsync(
-            () => h.Inner.FeedStore.Peek(mostaql)?.Items.All(
-                i => i.Summary?.EnrichmentStatus == EnrichmentStatus.Enriched) == true,
+            async () => h.Inner.FeedStore.Peek(mostaql)?.Items.All(
+                    i => i.Summary?.EnrichmentStatus == EnrichmentStatus.Enriched) == true
+                && await ScalarAsync(h.Db,
+                    $"SELECT COUNT(*) FROM discovery_backlog WHERE source_id = '{mostaql}';") == 0,
             Generous, Tick);
 
         // Backlog rows removed on success; details + owner persisted.
@@ -500,12 +505,14 @@ public sealed class MobileBackendWiringE2ETests
         Assert.True((await nafezlyPipeline.Poll.PollOnceAsync()).IsOk.Value);
 
         var identity = Key(nafezly, target);
-        await Polling.PollUntilAsync(
-            async () => (await h.Inner.Projects.GetDetailsAsync(identity)).Value?.EnrichmentStatus == EnrichmentStatus.Failed,
-            Generous, Tick);
-
-        // A terminal details-level failure drains the backlog row and stamps the project row.
+        // Terminal failure drains the backlog only after ProcessAsync returns — poll the row
+        // itself, not the Failed status (which is stamped mid-flight, before the drain).
         var internalId = h.Registry.ToInternalProjectId(identity).Primitive.Value;
+        await Polling.PollUntilAsync(
+            async () => (await h.Inner.Projects.GetDetailsAsync(identity)).Value?.EnrichmentStatus == EnrichmentStatus.Failed
+                && await ScalarAsync(h.Db,
+                    $"SELECT COUNT(*) FROM discovery_backlog WHERE source_id = '{nafezly}' AND project_id = {internalId};") == 0,
+            Generous, Tick);
         Assert.Equal(0, await ScalarAsync(h.Db,
             $"SELECT COUNT(*) FROM discovery_backlog WHERE source_id = '{nafezly}' AND project_id = {internalId};"));
         Assert.Equal("Failed", await ScalarTextAsync(h.Db,
@@ -536,8 +543,11 @@ public sealed class MobileBackendWiringE2ETests
         // Enqueue into the queue of the source that OWNS the project — never the active source's.
         await h.Inner.Orchestrator.For(identity.Source).Queue.EnqueueAsync(identity);
 
+        // Same mid-flight proxy: Enriched commits before bidders/notification/backlog-drain.
         await Polling.PollUntilAsync(
-            async () => (await h.Inner.Projects.GetDetailsAsync(identity)).Value?.EnrichmentStatus == EnrichmentStatus.Enriched,
+            async () => (await h.Inner.Projects.GetDetailsAsync(identity)).Value?.EnrichmentStatus == EnrichmentStatus.Enriched
+                && await ScalarAsync(h.Db,
+                    $"SELECT COUNT(*) FROM discovery_backlog WHERE source_id = '{nafezly}' AND project_id = {internalId};") == 0,
             Generous, Tick);
 
         Assert.Contains(identity, nafezlySeen);
@@ -610,11 +620,18 @@ public sealed class MobileBackendWiringE2ETests
         var pipeline = h.Inner.Orchestrator.For(mostaql);
         Assert.True((await pipeline.Poll.PollOnceAsync()).IsOk.Value);
 
+        // Enriched is a mid-flight proxy: bidders persist and the sibling's owner link land
+        // after the status commits, and the backlog row is removed only when the worker is
+        // fully done. Wait for the terminal drain or the asserts below race the tail.
         await Polling.PollUntilAsync(
             async () =>
             {
-                var d = await h.Inner.Projects.GetDetailsAsync(Key(mostaql, listing[0]));
-                return d.Value?.EnrichmentStatus == EnrichmentStatus.Enriched;
+                var d0 = await h.Inner.Projects.GetDetailsAsync(Key(mostaql, listing[0]));
+                var d1 = await h.Inner.Projects.GetDetailsAsync(Key(mostaql, listing[1]));
+                return d0.Value?.EnrichmentStatus == EnrichmentStatus.Enriched
+                    && d1.Value?.EnrichmentStatus == EnrichmentStatus.Enriched
+                    && await ScalarAsync(h.Db,
+                        $"SELECT COUNT(*) FROM discovery_backlog WHERE source_id = '{mostaql}';") == 0;
             },
             Generous, Tick);
 

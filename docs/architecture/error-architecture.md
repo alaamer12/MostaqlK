@@ -37,7 +37,11 @@ single structured error payload across all layers:
 
 | Field                 | Contract                                                                                                                                                           | Audience                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| **`Code`**            | Immutable `{DOMAIN}-{NNN}` identifier (`CORE`, `DB`, `HTTP`, `PARSE`, `POLL`, `ENRICH`, `DIFF`, `SCORE`, `PROFILE`, `UI`, `API`, `TG`) — never reused once retired | Logs, Sentry digests, metrics, tests          |
+| **`Code`**            | Immutable `{DOMAIN}-{NNN}` identifier (`CORE`, `DB`, `HTTP`, `PARSE`, `POLL`, `ENRICH`, `DIFF`, `SCORE`, `PROFILE`, `UI`, `API`, `TG`, `TR`) — never reused once retired | Logs, Sentry digests, metrics, tests          |
+| **`InternalMessage`** | Diagnostic context containing dynamic identifiers (URL, selector, source ID, row count) — never leaks raw cookies or tokens                                        | `InteractionLogger`, `crash.log`, developers  |
+| **`ExternalMessage`** | Safe, clear Arabic user message bound directly to UI surfaces                                                                                                      | End users (`LabelWithSubText`, Admin banners) |
+| **`FixMessage`**      | Nullable actionable Arabic guidance (`null` when self-healing, e.g., automatic 429 rate-limit backoff)                                                             | End users (`LabelWithSubText.SubText`)        |
+| **`Cause`**           | Full original `Exception?` preserved intact — log the full tree (`.Flatten()` on `AggregateException`), never `ex.Message` alone                                   | `CrashReporter`, `InteractionLogger.Fault`    |
 
 - **`/ff` × `/fc` families:** The feature-flag/capability matrix adds the
   `FF-NNN` and `FC-NNN` families — expected failures only (e.g. malformed flag
@@ -48,14 +52,36 @@ single structured error payload across all layers:
   declaration `FC-005`, unsafe environment assignment `FC-006`, and
   ops/fallback/expired read unavailable `FC-007`). All carry structured
   `DomainError` payloads; no `throw` for expected cases.
-| **`InternalMessage`** | Diagnostic context containing dynamic identifiers (URL, selector, source ID, row count) — never leaks raw cookies or tokens                                        | `InteractionLogger`, `crash.log`, developers  |
-| **`ExternalMessage`** | Safe, clear Arabic user message bound directly to UI surfaces                                                                                                      | End users (`LabelWithSubText`, Admin banners) |
-| **`FixMessage`**      | Nullable actionable Arabic guidance (`null` when self-healing, e.g., automatic 429 rate-limit backoff)                                                             | End users (`LabelWithSubText.SubText`)        |
-| **`Cause`**           | Full original `Exception?` preserved intact — log the full tree (`.Flatten()` on `AggregateException`), never `ex.Message` alone                                   | `CrashReporter`, `InteractionLogger.Fault`    |
 
 ---
 
-## 3. Native & WinUI Stowed-Exception Guardrails
+## 3. Transport Error Domain (`TR-001`..`TR-008`)
+
+`packages/MostaqlK.Foundation/Infrastructure/Http/TransportErrors.cs` owns the
+transport plugin contract failures; `capabilities/.../Business/HttpFailurePolicy`
+classifies runtime outcomes into `TransportSignalKind` (which the pure
+`TransportLadderDecider` maps to retry/escalate/abort — see
+[`plugin-architecture.md`](plugin-architecture.md)):
+
+| Code | Contract | Meaning |
+|---|---|---|
+| `TR-001` | Throw | Missing/invalid `TransportPluginKey` on a `Custom` requirement |
+| `TR-002` | Throw | Duplicate custom plugin key registered for one source |
+| `TR-003` | Neither (Warning) | `Cffi` unavailable under `Auto` — stays on `Requests`, metric emitted |
+| `TR-004` | `Result.Err` | Mandatory `Cffi` tier unavailable on this host |
+| `TR-005` | `Result.Err` | TLS/WAF block exhausted the ladder (`TlsOrWafBlocked`) |
+| `TR-006` | `Result.Err` | `ICffiHttpEngine` failure |
+| `TR-007` | `Result.Err` | SSRF / redirect-cap / HTTPS-downgrade security block — **never retried, never escalated** |
+| `TR-008` | `Result.Err` | Response body exceeds `HttpContentLimits.MaximumHtmlBytes` (8 MiB) |
+
+Retry eligibility follows the 3-tier matrix (always / never / maybe-idempotent);
+`403` feeds Ladder B escalation, `429` aborts with `Retry-After` (Delta **and**
+HTTP-Date), and `500`/`502`/`504` retry only for `GET` or `Idempotency-Key`
+requests.
+
+---
+
+## 4. Native & WinUI Stowed-Exception Guardrails
 
 1. **Dispatcher & Animation Fail-Fasts (`0xC000027B` / `0xC0000409`):** Managed
    exceptions escaping a `DispatcherQueueTimer` or WinUI composition callback
@@ -87,7 +113,7 @@ single structured error payload across all layers:
 
 ---
 
-## 4. Static Audit Rules (`apps/desktop/tools/ErrorHandlingAudit`)
+## 5. Static Audit Rules (`apps/desktop/tools/ErrorHandlingAudit`)
 
 Four structural syntax rules prevent silent error decay:
 

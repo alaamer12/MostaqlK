@@ -60,6 +60,9 @@ internal static partial class OrphanFakeGate
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceHttpRequestBoundaryTests.cs:RecordingGate"] = "contract-gap — ISourceRequestGate recording shell; gate policy covered by boundary contract tests",
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceHttpRequestBoundaryTests.cs:StubHandler"] = "unmanaged-boundary — HttpMessageHandler stub at the socket edge",
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceRedirectTests.cs:StubHandler"] = "unmanaged-boundary — HttpMessageHandler stub at the socket edge",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/MostaqlFetcherPipelineTests.cs:RecordingHandler"] = "unmanaged-boundary — HttpMessageHandler stub at the socket edge; captures the Cookie header for assertions",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/MostaqlFetcherPipelineTests.cs:StubTokenMint"] = "unmanaged-boundary — ITokenMint WebView-bridge double; mint semantics covered by WafMintContract gate",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportCustomPluginProofTests.cs:ThrowingPolicyFactory"] = "fault-injection — IHttpClientPolicyFactory that throws to prove the Custom path never builds Requests clients",
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceRedirectTests.cs:StubHttpClientFactory"] = "unmanaged-boundary — IHttpClientPolicyFactory stub at the HTTP edge",
         ["apps/desktop/tools/DbMigrationTests/Program.cs:StubDescriptor"] = "unmanaged-boundary — ISourceDescriptor stub inside the migration harness only",
     };

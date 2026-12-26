@@ -28,6 +28,8 @@
 
 | Document                                             | Scope                                                                                                                                               |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`plugin-architecture.md`](plugin-architecture.md)   | 4-tier transport plugin system (`Requests`/`Cffi`/`Custom`/`Auto`), OCP 4-extension gate, seam inventory, two-ladder execution model                |
+| [`transport-ladder-rules.json`](transport-ladder-rules.json) | Machine-auditable declarative spec of the transport ladder (31 rules; `ladder_audit.py` clean)                                                  |
 | [`typing-and-contracts.md`](typing-and-contracts.md) | 3-tier `/typing` discipline (`Primitives`, `Brands`, `Shapes`) in `MostaqlK.Types` and 4-layer Bugfree design                                       |
 | [`styling-architecture.md`](styling-architecture.md) | Two-axis identity (`data-source` hue × theme), state-color separation, `SourceMorphTransition` / `ContentSettle` mechanics, `apps/web` SCSS cascade |
 

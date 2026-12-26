@@ -6,6 +6,7 @@ using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
+using MostaqlK.Types.Shapes;
 
 namespace MostaqlK.Sources.Nafezly;
 
@@ -92,6 +93,16 @@ public sealed class NafezlySource : ISourceDescriptor
         // which is the failure SourceCapabilities exists to prevent; TestV4CapabilityNeedsExtractor
         // keeps that ordering enforced.
         HasBidderRows: PlainBool.True);
+
+    /// <summary>
+    /// Adaptive transport: nafezly.com sits behind Cloudflare (429/1015 bursts, TLS-fingerprint
+    /// blocks), so the persisted hysteresis ladder starts on <c>Requests</c> and escalates to
+    /// <c>Cffi</c> only on block signals — never on a plain 429.
+    /// </summary>
+    public TransportRequirement Transport { get; } = new(
+        TransportTier.Auto,
+        ImpersonationProfile.ChromeLatest,
+        null);
 
     /// <summary>
     /// Declarative capability manifest for Nafezly across feature, micro, and schema-column levels.

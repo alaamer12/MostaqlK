@@ -94,15 +94,24 @@ public static class BoundedBackgroundCycle
         }
 
         // Bounded enrichment drain: start each enabled pool on the budget token so workers
-        // stop when the OS window expires, then StopAsync to release them deterministically.
+        // stop when the OS window expires, then StopAsync to release them deterministically —
+        // but only a pool this cycle actually started. A warm wake finds the app-owned pools
+        // already running (StartAsync reports False); stopping those would cancel their
+        // in-flight items AND Complete() their queue, killing live enrichment for good.
         var drainTasks = orchestrator.All
             .Where(static p => p.Poll is { PlatformEnabled.Value: true } && p.Queue.Count.Value > 0)
             .Select(async pipeline =>
             {
+                var startedHere = false;
                 try
                 {
-                    _ = await pipeline.Pool.StartAsync(cycleToken).ConfigureAwait(false);
-                    while (pipeline.Queue.Count.Value > 0 && !cycleToken.IsCancellationRequested)
+                    var start = await pipeline.Pool.StartAsync(cycleToken).ConfigureAwait(false);
+                    startedHere = start.IsOk.Value && start.Value.Value;
+                    // Queue.Count hits zero when a worker READS an item, not when it finishes:
+                    // draining must also wait for the in-flight tracker to empty, or StopAsync
+                    // cancels workers mid-fetch and the bounded cycle silently abandons work.
+                    while ((pipeline.Queue.Count.Value > 0 || pipeline.Tracker.Snapshot().Count > 0)
+                        && !cycleToken.IsCancellationRequested)
                     {
                         await Task.Delay(200, cycleToken).ConfigureAwait(false);
                     }
@@ -113,13 +122,16 @@ public static class BoundedBackgroundCycle
                 }
                 finally
                 {
-                    try
+                    if (startedHere)
                     {
-                        await pipeline.Pool.StopAsync().ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        InteractionLogger.Fault(PlainString.From("BoundedBackgroundCycle.PoolStop"), ex);
+                        try
+                        {
+                            await pipeline.Pool.StopAsync().ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            InteractionLogger.Fault(PlainString.From("BoundedBackgroundCycle.PoolStop"), ex);
+                        }
                     }
                 }
             })

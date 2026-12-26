@@ -37,6 +37,11 @@ internal static partial class LiveLaneGate
         ["apps/admin/tests/MostaqlK.Engine.Tests/HardeningTests.cs"] = "host literals are attachment RawUrls and stub-handler redirect targets behind StubHttpClientFactory — network is faked",
         ["apps/admin/tests/MostaqlK.Engine.Tests/SourceHttpRequestBoundaryTests.cs"] = "host literals are redirect Location headers behind a stub handler; permit accounting only",
         ["apps/admin/tests/MostaqlK.Engine.Tests/TypingBrandsTests.cs"] = "host literals are pure HttpUrl/DomainName/CanonicalProjectUrl parse inputs — R1, no I/O",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/MostaqlFetcherPipelineTests.cs"] = "host literal is the fetcher's page-URL input behind a scripted HttpMessageHandler; network is faked",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/NafezlyFetcherPipelineTests.cs"] = "host literal is the fetcher's page-URL input behind a scripted HttpMessageHandler; network is faked",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportAutoEscalationE2ETests.cs"] = "host literal is the pipeline request URL behind scripted handler/engine doubles over real SQLite; network is faked",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportCustomPluginProofTests.cs"] = "host literals are the approved request URL and a private-IP redirect target behind scripted plugin doubles; network is faked",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/TransportPipelineContractTests.cs"] = "host literals are request/redirect targets behind scripted plugin doubles; SSRF approval is the test subject",
     };
 
     public static void Verify(Action<string, bool, string?> check, string root)

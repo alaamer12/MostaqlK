@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 ARG CHANNEL=stable
 
@@ -26,7 +26,7 @@ RUN dotnet publish apps/admin/src/MostaqlK.Admin/MostaqlK.Admin.csproj \
     /p:UseAppHost=false \
     /p:Channel=$(CHANNEL)
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 ARG CHANNEL=stable
 
