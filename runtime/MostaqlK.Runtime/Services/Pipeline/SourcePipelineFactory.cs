@@ -31,6 +31,7 @@ public sealed class SourcePipelineFactory
     private readonly Action? _maintenance;
     private readonly IFeatureFlagEvaluator? _featureFlags;
     private readonly IAuthorityBus? _authorityBus;
+    private readonly MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? _medallionCoordinator;
 
     /// <summary>v4 R2.8: the append-only own-profile store, shared by every pipeline but written to
     /// per source, because the row carries the source id.</summary>
@@ -52,12 +53,14 @@ public sealed class SourcePipelineFactory
         Action<Action>? marshal = null,
         Action? maintenance = null,
         IFeatureFlagEvaluator? featureFlags = null,
-        IAuthorityBus? authorityBus = null)
+        IAuthorityBus? authorityBus = null,
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
     {
         _maintenance = maintenance;
         _marshal = marshal;
         _featureFlags = featureFlags;
         _authorityBus = authorityBus;
+        _medallionCoordinator = medallionCoordinator;
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _bidderRepository = bidderRepository;
@@ -106,9 +109,9 @@ public sealed class SourcePipelineFactory
             NonNegativeInt.From(PlainInt.From(Math.Max(0, descriptor.ProfileReadMinIntervalMinutes.Value))),
             featureFlags: _featureFlags,
             authorityBus: _authorityBus);
-        var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, _maintenance, profileCrawls);
+        var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, _maintenance, profileCrawls, medallionCoordinator: _medallionCoordinator);
 
-        var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher, _maintenance, _bidderRepository, _featureFlags);
+        var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher, _maintenance, _bidderRepository, _featureFlags, _medallionCoordinator);
 
         // Seed the pool from the SYSTEM row before StartAsync spawns it. WorkerCount defaulted to 3
         // and only ever changed when someone opened the settings page, so an install that never

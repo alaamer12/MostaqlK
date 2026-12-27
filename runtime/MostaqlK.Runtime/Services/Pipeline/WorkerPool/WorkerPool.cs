@@ -18,6 +18,7 @@ public sealed class WorkerPool
     private readonly IProjectRepository _projectRepository;
     private readonly IOwnerRepository _ownerRepository;
     private readonly IProjectBidderRepository? _bidderRepository;
+    private readonly MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? _medallionCoordinator;
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly Action? _maintenance;
@@ -42,7 +43,8 @@ public sealed class WorkerPool
         INotificationDispatcher notificationDispatcher,
         Action? maintenance = null,
         IProjectBidderRepository? bidderRepository = null,
-        IFeatureFlagEvaluator? featureFlags = null)
+        IFeatureFlagEvaluator? featureFlags = null,
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
     {
         _maintenance = maintenance;
         _discoveryQueue = discoveryQueue;
@@ -51,6 +53,7 @@ public sealed class WorkerPool
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _bidderRepository = bidderRepository;
+        _medallionCoordinator = medallionCoordinator;
         _status = status;
         _notificationDispatcher = notificationDispatcher;
         _featureFlags = featureFlags;
@@ -220,7 +223,8 @@ public sealed class WorkerPool
             () => PlainBool.From(_suspended),
             stopCts.Token,
             lifetimeToken,
-            _featureFlags);
+            _featureFlags,
+            _medallionCoordinator);
         var task = Task.Run(async () =>
         {
             try

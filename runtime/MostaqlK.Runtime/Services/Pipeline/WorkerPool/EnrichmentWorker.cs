@@ -36,6 +36,7 @@ public sealed class EnrichmentWorker
     private readonly IProjectRepository _projectRepository;
     private readonly IOwnerRepository _ownerRepository;
     private readonly IProjectBidderRepository? _bidderRepository;
+    private readonly MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? _medallionCoordinator;
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly IFeatureFlagEvaluator? _featureFlags;
@@ -58,7 +59,8 @@ public sealed class EnrichmentWorker
         Func<PlainBool> platformSuspended,
         CancellationToken dequeueToken,
         CancellationToken processingToken,
-        IFeatureFlagEvaluator? featureFlags = null)
+        IFeatureFlagEvaluator? featureFlags = null,
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
     {
         _workerId = workerId;
         _discoveryQueue = discoveryQueue;
@@ -71,6 +73,7 @@ public sealed class EnrichmentWorker
         _notificationDispatcher = notificationDispatcher;
         _platformSuspended = platformSuspended;
         _featureFlags = featureFlags;
+        _medallionCoordinator = medallionCoordinator;
     }
 
     /// <summary>
@@ -192,6 +195,33 @@ public sealed class EnrichmentWorker
     /// attempt, and R2.8's rule that a failed read never replaces a good one applies here too — the
     /// rivals already on file stay until a crawl that actually sees offers lands.
     /// </summary>
+    /// <summary>Legacy direct-to-Silver detail commit (non-medallion hosts).</summary>
+    private async Task<Result<PlainBool>> CommitDetailsLegacyAsync(
+        ProjectDetails details, SourceProjectId projectId, CancellationToken cancellationToken)
+    {
+        if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
+        {
+            var ownerResult = await _ownerRepository.UpsertAsync(details.Owner, cancellationToken).ConfigureAwait(false);
+            if (ownerResult.IsError.Value)
+            {
+                InteractionLogger.Failure(PlainString.From("EnrichmentWorker.OwnerUpsertFailed"), ownerResult.Error, new { projectId });
+                return Result<PlainBool>.Err(ownerResult.Error);
+            }
+        }
+
+        var upsertResult = await _projectRepository.UpsertDetailsAsync(details, cancellationToken).ConfigureAwait(false);
+        if (upsertResult.IsError.Value || details.Bidders.Count == 0 || _bidderRepository is null)
+        {
+            return upsertResult;
+        }
+
+        var biddersResult = await _bidderRepository.ReplaceForProjectAsync(
+            details.Source, details.ProjectId, details.Bidders, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return biddersResult.IsError.Value
+            ? Result<PlainBool>.Err(biddersResult.Error)
+            : Result<PlainBool>.Ok(PlainBool.True);
+    }
+
     private async Task PersistBiddersAsync(ProjectDetails details, SourceProjectId projectId, CancellationToken cancellationToken)
     {
         if (_bidderRepository is null || details.Bidders.Count == 0)
@@ -276,18 +306,13 @@ public sealed class EnrichmentWorker
 
         try
         {
-            if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
-            {
-                var ownerResult = await _ownerRepository.UpsertAsync(details.Owner, cancellationToken).ConfigureAwait(false);
-                if (ownerResult.IsError.Value)
-                {
-                    InteractionLogger.Failure(PlainString.From("EnrichmentWorker.OwnerUpsertFailed"), ownerResult.Error, new { projectId });
-                    return new(false, ownerResult.Error);
-                }
-            }
-
             InteractionLogger.Mark(PlainString.From("EnrichmentWorker.UpsertStart"), PlainString.From("D"), new { projectId });
-            var upsertResult = await _projectRepository.UpsertDetailsAsync(details, cancellationToken).ConfigureAwait(false);
+            // Medallion path (ADR-0023): atomic Bronze+Silver commit when a
+            // coordinator is wired; it falls back to the legacy sequence for
+            // sources without a Bronze binding.
+            var upsertResult = _medallionCoordinator is not null
+                ? await _medallionCoordinator.CommitDetailsAsync(details, cancellationToken).ConfigureAwait(false)
+                : await CommitDetailsLegacyAsync(details, projectId, cancellationToken).ConfigureAwait(false);
             if (upsertResult.IsError.Value)
             {
                 InteractionLogger.Failure(PlainString.From("EnrichmentWorker.UpsertFailed"), upsertResult.Error, new { projectId });
@@ -312,7 +337,7 @@ public sealed class EnrichmentWorker
                 }
             }
 
-            await PersistBiddersAsync(details, projectId, cancellationToken).ConfigureAwait(false);
+
         }
         catch (OperationCanceledException)
         {

@@ -33,7 +33,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
     {
         try
         {
-            await using var command = context.Connection.CreateCommand();
+            using var command = context.Connection.CreateCommand();
             command.Transaction = context.Transaction;
             command.CommandText = """
                 INSERT INTO elharefa_projects
@@ -84,8 +84,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
     {
         try
         {
-            var siteId = details.ProjectId.Primitive.Value;
-            await using (var command = context.Connection.CreateCommand())
+            using (var command = context.Connection.CreateCommand())
             {
                 command.Transaction = context.Transaction;
                 command.CommandText = """
@@ -181,7 +180,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
         foreach (var row in rows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var details = row.enrichment_status == "Enriched" ? await LoadDetailsAsync(connection, row, cancellationToken).ConfigureAwait(false) : null;
+            var details = string.Equals(row.enrichment_status, "Enriched", StringComparison.Ordinal) ? await LoadDetailsAsync(connection, row, cancellationToken).ConfigureAwait(false) : null;
             var summary = details is null ? LoadSummary(row) : null;
             yield return new ElharefaBronzeSnapshot
             {
@@ -289,7 +288,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
             "DELETE FROM elharefa_owner_attributes WHERE owner_key = @owner_key;",
         })
         {
-            await using var del = context.Connection.CreateCommand();
+            using var del = context.Connection.CreateCommand();
             del.Transaction = context.Transaction;
             del.CommandText = sql;
             del.Parameters.AddWithValue("@id", siteId);
@@ -300,7 +299,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
         var ordinal = 0;
         foreach (var skill in details.Skills)
         {
-            await using var ins = context.Connection.CreateCommand();
+            using var ins = context.Connection.CreateCommand();
             ins.Transaction = context.Transaction;
             ins.CommandText = """
                 INSERT INTO elharefa_project_skills (site_project_id, ordinal, name, url)
@@ -316,7 +315,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
         ordinal = 0;
         foreach (var asset in details.Attachments)
         {
-            await using var ins = context.Connection.CreateCommand();
+            using var ins = context.Connection.CreateCommand();
             ins.Transaction = context.Transaction;
             ins.CommandText = """
                 INSERT INTO elharefa_project_attachments
@@ -333,7 +332,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
             await ins.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await InsertAttributesAsync(details.Attributes, siteId.ToString(), context, cancellationToken).ConfigureAwait(false);
+        await InsertAttributesAsync(details.Attributes, siteId, context, cancellationToken).ConfigureAwait(false);
         var ownerKey = Attr(details, "owner_key");
         if (ownerKey is not null)
         {
@@ -343,23 +342,28 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
 
     private static async Task InsertAttributesAsync(
         IReadOnlyList<ScrapedAttributeValue> attributes,
-        string key,
+        object keyValue,
         DbWriteContext context,
         CancellationToken cancellationToken,
         bool owner = false)
     {
-        var table = owner ? "elharefa_owner_attributes" : "elharefa_project_attributes";
-        var keyColumn = owner ? "owner_key" : "site_project_id";
+        var insertSql = owner
+            ? """
+              INSERT OR REPLACE INTO elharefa_owner_attributes
+                  (owner_key, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
+              VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
+              """
+            : """
+              INSERT OR REPLACE INTO elharefa_project_attributes
+                  (site_project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
+              VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
+              """;
         foreach (var attribute in attributes)
         {
-            await using var ins = context.Connection.CreateCommand();
+            using var ins = context.Connection.CreateCommand();
             ins.Transaction = context.Transaction;
-            ins.CommandText = $"""
-                INSERT OR REPLACE INTO {table}
-                    ({keyColumn}, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
-                VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
-                """;
-            ins.Parameters.AddWithValue("@key", owner ? key : long.Parse(key, System.Globalization.CultureInfo.InvariantCulture));
+            ins.CommandText = insertSql;
+            ins.Parameters.AddWithValue("@key", keyValue);
             ins.Parameters.AddWithValue("@attribute_key", attribute.Key.ToString());
             ins.Parameters.AddWithValue("@section", attribute.Section.ToWire().Value);
             ins.Parameters.AddWithValue("@ordinal", attribute.Ordinal.Value);
@@ -375,7 +379,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
 
     private static string? Attr(ProjectDetails details, string key, bool owner = false) =>
         (owner ? details.Owner.Attributes : details.Attributes)
-            .FirstOrDefault(a => a.Key.ToString() == key)
+            .FirstOrDefault(a => string.Equals(a.Key.ToString(), key, StringComparison.Ordinal))
             is { } a
             ? a.NormalizedValue?.Value ?? a.RawValue?.Value
             : null;
@@ -524,7 +528,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
         {
             Source = ElharefaSource.Instance.Id,
             Name = row.owner_name is { } n ? PlainString.From(n) : PlainString.Empty,
-            Rating = row.owner_total_rating is { } rating ? RatingScore.From(PlainDouble.From((double)rating)) : null,
+            Rating = row.owner_total_rating is { } rating ? RatingScore.From(PlainDouble.From(rating)) : null,
         };
         if (row.owner_key is { } key && ElharefaSource.TryOwnerIdFromOwnerKey(key, out var ownerId))
         {
