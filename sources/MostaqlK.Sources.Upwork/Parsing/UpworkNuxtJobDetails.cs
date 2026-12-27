@@ -3,6 +3,7 @@ using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Models;
+using MostaqlK.Sources.Upwork.Persistence;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -93,6 +94,7 @@ internal static class UpworkNuxtJobDetails
             budgetText = null;
         }
 
+
         var (proposalCount, proposalText) = ReadProposalsFromPayload(activity);
         var publishIso = UpworkNuxtData.Str(UpworkNuxtData.At(job, "publishTime"))
             ?? UpworkNuxtData.Str(UpworkNuxtData.At(job, "postedOn"));
@@ -102,6 +104,7 @@ internal static class UpworkNuxtJobDetails
         DurationDays? deliveryDays = engagementWeeks is > 0
             ? DurationDays.From(PlainInt.From((int)Math.Min(engagementWeeks.Value * 7, int.MaxValue)))
             : null;
+
 
         Record(fields, FieldKey.Title, title, ExtractionPath.Structural);
         Record(fields, FieldKey.Description, description, ExtractionPath.Structural);
@@ -120,7 +123,10 @@ internal static class UpworkNuxtJobDetails
         var buyerCountry = UpworkNuxtData.Str(UpworkNuxtData.At(buyerLocation, "country"));
         var buyerCity = UpworkNuxtData.Str(UpworkNuxtData.At(buyerLocation, "city"));
         var companyName = UpworkNuxtData.Str(UpworkNuxtData.At(company, "name"));
-        var ownerName = !string.IsNullOrWhiteSpace(companyName) ? companyName : "Upwork client";
+        // Upwork hides individual-client names from anonymous visitors; a
+        // company name is used when exposed, otherwise identity is honestly
+        // 'anonymous' — the display layer renders the label (ADR-0023).
+        var ownerName = companyName ?? string.Empty;
         var fingerprint = string.Join("|",
             companyName ?? string.Empty,
             UpworkNuxtData.Str(UpworkNuxtData.At(company, "companyId")) ?? string.Empty,
@@ -130,6 +136,12 @@ internal static class UpworkNuxtJobDetails
             UpworkNuxtData.Num(UpworkNuxtData.At(UpworkNuxtData.Map(UpworkNuxtData.At(buyerStats, "totalCharges")), "amount"))?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             UpworkNuxtData.Str(UpworkNuxtData.At(companyProfile, "industry")) ?? string.Empty,
             UpworkNuxtData.Num(UpworkNuxtData.At(companyProfile, "size"))?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
+        if (fingerprint.Trim('|').Length == 0)
+        {
+            // No buyer facts at all: key the anonymous identity on the project
+            // itself so distinct clients never collapse into one owner row.
+            fingerprint = canonicalUrl ?? projectId.ToString();
+        }
 
         Record(fields, FieldKey.OwnerName, ownerName, ExtractionPath.Structural);
 
@@ -141,11 +153,21 @@ internal static class UpworkNuxtJobDetails
             Rating = RatingFromScore(UpworkNuxtData.Num(UpworkNuxtData.At(buyerStats, "score"))),
             CompletedProjectsCount = CountFrom(UpworkNuxtData.At(buyerStats, "totalAssignments")),
             RegisteredAt = DateOnlyFrom(UpworkNuxtData.Str(UpworkNuxtData.At(company, "contractDate"))),
-            Attributes = BuildOwnerAttributes(buyer, buyerStats, buyerLocation, company, companyProfile, buyerJobs),
+            Attributes = BuildOwnerAttributes(buyer, buyerStats, buyerLocation, company, companyProfile, buyerJobs, fingerprint),
         };
 
         var clientMeta = string.Join(", ", new[] { buyerCity, buyerCountry }
             .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        // Canonical shapes (ADR-0023) via the shared owner also used by the
+        // Bronze projector — live writes and re-projection cannot disagree.
+        var shapes = UpworkShapes.Derive(
+            budgetAmount is > 0 ? (decimal)budgetAmount.Value : null,
+            hourlyMin is > 0 ? (decimal)hourlyMin.Value : null,
+            hourlyMax is > 0 ? (decimal)hourlyMax.Value : null,
+            currency, budgetText is not null,
+            engagementWeeks is > 0 ? (decimal)engagementWeeks.Value : null,
+            !string.IsNullOrWhiteSpace(ownerName));
 
         var now = UtcTimestamp.Now(clock);
         var details = new ProjectDetails
@@ -157,6 +179,12 @@ internal static class UpworkNuxtJobDetails
                 : default,
             Description = PlainString.From(description),
             Budget = string.IsNullOrWhiteSpace(budgetText) ? null : ScrapedText.Budget(PlainString.From(budgetText)),
+            BudgetShape = shapes.BudgetShape,
+            BudgetMin = shapes.BudgetMin,
+            BudgetMax = shapes.BudgetMax,
+            BudgetCurrency = shapes.BudgetCurrency,
+            DurationShape = shapes.DurationShape,
+            ClientIdentityState = shapes.ClientIdentity,
             ProjectType = string.IsNullOrWhiteSpace(projectType) ? null : ScrapedText.ProjectType(PlainString.From(projectType)),
             ProjectStatus = ScrapedText.ProjectStatus(UpworkStates.Open),
             DeliveryDays = deliveryDays,
@@ -175,19 +203,6 @@ internal static class UpworkNuxtJobDetails
             FieldProvenance = fields,
             Mismatches = mismatches,
         };
-
-        // Enriched is a claim the repository contract enforces: downgrade honestly
-        // when the payload could not satisfy a required column.
-        var missing = new List<string>();
-        if (details.Budget is null) missing.Add("budget");
-        if (details.ProjectStatus is null) missing.Add("project_status");
-        if (details.Owner.Name.IsNullOrWhiteSpace) missing.Add("client_name");
-        if (details.DeliveryDays is null) missing.Add("delivery_days");
-        if (missing.Count > 0)
-        {
-            details.EnrichmentStatus = EnrichmentStatus.Failed;
-            details.EnrichedAt = null;
-        }
 
         details.Attributes = attributes
             .Concat(ScrapedAttributeValueFactory.FromMetaTags(ExtractMetaTags(doc.DocumentNode)))
@@ -383,7 +398,8 @@ internal static class UpworkNuxtJobDetails
         IReadOnlyDictionary<string, object?>? location,
         IReadOnlyDictionary<string, object?>? company,
         IReadOnlyDictionary<string, object?>? companyProfile,
-        IReadOnlyDictionary<string, object?>? jobs)
+        IReadOnlyDictionary<string, object?>? jobs,
+        string fingerprint)
     {
         var attributes = new List<ScrapedAttributeValue>();
         var ordinal = 0;
@@ -433,6 +449,15 @@ internal static class UpworkNuxtJobDetails
             AttributeValueKind.Money);
         AddCount("jobs_posted_count", UpworkNuxtData.At(jobs, "postedCount"));
         AddCount("jobs_open_count", UpworkNuxtData.At(jobs, "openCount"));
+
+        // Bronze owner-facts key (ADR-0023): the buyer fingerprint that keys
+        // owner_attributes rows so re-projection never depends on Silver.
+        var ownerKey = ScrapedAttributeValueFactory.Text(
+            "owner_key", section, fingerprint, fingerprint, ordinal: ordinal++);
+        if (ownerKey is not null)
+        {
+            attributes.Add(ownerKey);
+        }
 
         void AddCount(string key, object? value)
         {

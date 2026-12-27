@@ -73,8 +73,13 @@ public static class UpworkDetailParser
         {
             Source = UpworkSource.Instance.Id,
             Name = PlainString.From(clientCard.Name),
-            // Upwork exposes no numeric owner id on public pages; a stable name hash keys the row.
-            OwnerId = OwnerId.From(PlainLong.From(StableHash(clientCard.Name))),
+            // Upwork exposes no numeric owner id on public pages; a stable hash
+            // of the name keys the row, falling back to the project URL so
+            // anonymous clients never collapse into one shared owner.
+            OwnerId = OwnerId.From(PlainLong.From(StableHash(
+                string.IsNullOrWhiteSpace(clientCard.Name)
+                    ? (canonicalUrl ?? projectId.ToString())
+                    : clientCard.Name))),
             HiringRatePercent = ParsePercent(clientCard.HireRate),
         };
         if (!string.IsNullOrWhiteSpace(clientCard.MemberSince))
@@ -83,11 +88,13 @@ public static class UpworkDetailParser
         }
 
         var now = UtcTimestamp.Now(clock);
-        // Same honest contract as the Nuxt path and mostaql: Enriched is claimed
-        // only when every repository-required column has a value. The DOM
-        // fallback never resolves delivery_days/renewal_period, so it can never
-        // satisfy the contract and always downgrades to Failed.
-        var domEnriched = false;
+        // ADR-0023 shapes: DOM budget text is unparsed display text → unknown
+        // when present, unset when absent; no duration facts → unset; an empty
+        // client-card name → anonymous identity (label rendered at UI layer).
+        var domBudgetShape = string.IsNullOrWhiteSpace(budgetText)
+            ? BudgetShapeKind.Unset
+            : BudgetShapeKind.Unknown;
+        var domOwnerName = clientCard.Name;
         var details = new ProjectDetails
         {
             ProjectId = projectId,
@@ -96,7 +103,12 @@ public static class UpworkDetailParser
                 ? ProjectUrl.From(PlainString.From(canonicalUrl))
                 : default,
             Description = PlainString.From(description),
-            Budget = ScrapedText.Budget(PlainString.From(budgetText)),
+            Budget = string.IsNullOrWhiteSpace(budgetText) ? null : ScrapedText.Budget(PlainString.From(budgetText)),
+            BudgetShape = domBudgetShape,
+            DurationShape = DurationShapeKind.Unset,
+            ClientIdentityState = string.IsNullOrWhiteSpace(domOwnerName)
+                ? ClientIdentityState.Anonymous
+                : ClientIdentityState.Named,
             ProjectType = ScrapedText.ProjectType(PlainString.From(projectType)),
             // A fully-rendered public job page is itself the open-state evidence: Upwork
             // drops closed/awarded posts from search and they stop resolving (see
@@ -111,9 +123,9 @@ public static class UpworkDetailParser
             Owner = owner,
             Attachments = [],
             Bidders = [],
-            EnrichmentStatus = domEnriched ? EnrichmentStatus.Enriched : EnrichmentStatus.Failed,
+            EnrichmentStatus = EnrichmentStatus.Enriched,
             DiscoveredAt = now,
-            EnrichedAt = domEnriched ? now : null,
+            EnrichedAt = now,
             FieldProvenance = fields,
             Mismatches = mismatches,
             Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields)
