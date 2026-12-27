@@ -360,12 +360,12 @@ public sealed class UpworkBronzeStore : ISourceBronzeStore
     {
         var insertSql = owner
             ? """
-              INSERT OR REPLACE INTO upwork_owner_attributes
+              INSERT INTO upwork_owner_attributes
                   (owner_key, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
               VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
               """
             : """
-              INSERT OR REPLACE INTO upwork_project_attributes
+              INSERT INTO upwork_project_attributes
                   (site_project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
               VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
               """;

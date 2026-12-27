@@ -1,12 +1,12 @@
-﻿# Table Reference — Core SQLite Schema (v14)
+﻿# Table Reference — Core SQLite Schema (v16)
 
 > Authoritative column-level reference for the shared `core` schema owned by
-> `runtime/MostaqlK.Runtime` (`CoreSchemaModule`, `SchemaVersion = 14`). The
+> `runtime/MostaqlK.Runtime` (`CoreSchemaModule`, `SchemaVersion = 16`). The
 > bootstrap DDL lives in
 > `runtime/MostaqlK.Runtime/Infrastructure/Database/Migrations/0000_bootstrap_v10.sql`
-> (filename is historical — it mirrors the post-v14 shape); numbered upgrade
+> (filename is historical — it mirrors the post-v16 shape); numbered upgrade
 > steps
-> live beside it (`0001`–`0014`). Admin-only tables (`admin_*`,
+> live beside it (`0001`–`0016`). Admin-only tables (`admin_*`,
 > `project_snapshots`,
 > `project_bid_observations`, `ingestion_outbox`, …) are owned by
 > `apps/admin`'s schema modules and documented with the Admin surface, not
@@ -34,14 +34,30 @@
   unread is the *absence* of a row. Every reader LEFT JOINs via
   `ProjectReadStateSql`
   (`runtime/.../Infrastructure/Database/ProjectReadStateSql.cs`).
-- **Enriched contract (v11):** `trg_projects_enriched_contract_{ins,upd}` abort
-  any
-  write that leaves `enrichment_status = 'Enriched'` without `budget`,
-  `project_status`, non-empty `client_name`, `enriched_at`, and either
-  `delivery_days` or `renewal_period`.
-- **URL shape (v12):** `trg_projects_url_shape_{ins,upd}` reject `mostaql.com`
-  /
-  `nafezly.com` URLs that are not canonical `…/project/{id}-{slug}`.
+- **Medallion projection (v16, ADR-0023):** `projects` carries seven polymorphic
+  shape columns — `budget_shape`, `budget_min`, `budget_max`,
+  `budget_currency`, `duration_shape`, `client_identity_state`,
+  `bronze_synced_at_utc` — written by `BronzeSilverCoordinator` from each
+  source's Bronze store + pure projector. Honest states (`unset`,
+  `anonymous`, `auth_gated`, `bucket`, `unknown`) are first-class CHECK
+  values, never fabricated. Source-native facts live in per-source Bronze
+  tables (see [Source-owned Bronze tables](#21-source-owned-bronze-tables-v16));
+  the contract is
+  [`../contract/medallion_bronze_silver_projection.md`](../contract/medallion_bronze_silver_projection.md).
+- **Shape-consistent enriched contract (v16):** `trg_projects_enriched_contract_{ins,upd}`
+  abort any write that leaves `enrichment_status = 'Enriched'` unless:
+  `budget` is present or `budget_shape = 'unset'`; `project_status` is set;
+  `client_name` is non-empty or `client_identity_state` is `anonymous` /
+  `auth_gated`; `enriched_at` is set; and a duration fact exists as
+  `delivery_days`, `renewal_period`, or `duration_shape` in
+  `('recurring', 'bucket', 'unset')`. Companion triggers
+  `trg_projects_budget_shape_{bounds,text}_{ins,upd}` keep bounds, currency,
+  and `budget` text coherent with `budget_shape`. The rigid v11
+  "non-empty client_name" rule is retired — withheld identity is an honest
+  state.
+- **URL shape (v16):** the v12 `trg_projects_url_shape_{ins,upd}` triggers on
+  `projects` were dropped — canonical-URL knowledge is source-owned and now
+  lives in each source's Bronze `ISchemaModule` CHECKs (ADR-0023).
 - **Outbox triggers (Admin):** `trg_projects_outbox_*`,
   `trg_project_skills_outbox_*`,
   `trg_assets_outbox_*`, `trg_snapshots_outbox_*` feed `ingestion_outbox`; they
@@ -77,6 +93,7 @@
 | 18 | [`source_attribute_definitions`](#18-source_attribute_definitions-new-in-v15) | v15              |
 | 19 | [`project_attributes`](#19-project_attributes-new-in-v15)                  | v15              |
 | 20 | [`owner_attributes`](#20-owner_attributes-new-in-v15)                      | v15              |
+| 21 | [Source-owned Bronze tables](#21-source-owned-bronze-tables-v16)            | v16              |
 
 ---
 
@@ -116,12 +133,13 @@ CREATE TABLE app_secrets (
 
 The central market table — one row per scraped project, written once from the
 listing scrape; enrichment columns fill in on the detail pass. **v14 removed
-`is_unread`** (moved to `project_read_state`) — 24 columns.
+`is_unread`** (moved to `project_read_state`); **v16 added the seven
+polymorphic shape columns** (ADR-0023) — 31 columns.
 
 ```sql
 CREATE TABLE projects (
     project_id          INTEGER PRIMARY KEY,          -- internal id (source band applied)
-    source_id           TEXT NOT NULL,                -- 'mostaql' | 'nafezly'
+    source_id           TEXT NOT NULL,                -- 'mostaql' | 'nafezly' | 'elharefa' | 'upwork'
     site_project_id     INTEGER NOT NULL,             -- the platform's own id
     title               TEXT NOT NULL,
     url                 TEXT NOT NULL,                -- canonical /project/{id}-{slug}
@@ -143,7 +161,19 @@ CREATE TABLE projects (
     enrichment_error    TEXT,                         -- v10
     enrichment_error_at TEXT,                         -- v10
     discovered_at       TEXT NOT NULL,                -- UTC ISO-8601
-    enriched_at         TEXT
+    enriched_at         TEXT,
+    -- v16 (ADR-0023): polymorphic canonical shape columns. 'unknown' is the
+    -- honest default; 'unset'/'anonymous'/'auth_gated'/'bucket' are facts.
+    budget_shape        TEXT NOT NULL DEFAULT 'unknown'
+        CHECK (budget_shape IN ('exact','range','hourly_range','qualitative','unset','unknown')),
+    budget_min          REAL,
+    budget_max          REAL,
+    budget_currency     TEXT,
+    duration_shape      TEXT NOT NULL DEFAULT 'unknown'
+        CHECK (duration_shape IN ('exact_days','range_days','recurring','bucket','unset','unknown')),
+    client_identity_state TEXT NOT NULL DEFAULT 'unknown'
+        CHECK (client_identity_state IN ('named','anonymous','auth_gated','unknown')),
+    bronze_synced_at_utc TEXT
 );
 CREATE UNIQUE INDEX ux_projects_source_site ON projects(source_id, site_project_id);
 CREATE INDEX ix_projects_source_id_project_id ON projects(source_id, project_id);  -- v14
@@ -153,7 +183,8 @@ CREATE INDEX ix_projects_source_id_project_id ON projects(source_id, project_id)
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Identity         | `(source_id, site_project_id)` is the natural key; `project_id` is the internal FK target for children.                                                                                                                       |
 | Listing facts    | `title`, `url`, `publish_time_*`, `proposal_count*`, `client_name`, `client_meta`, `owner_id` — present from Tier-1 scrape.                                                                                                   |
-| Enrichment facts | `description`, `budget`, `project_type`, `renewal_period`, `delivery_days`, `project_status`, `executor_name`, `enriched_at` — filled by the detail pass; the v11 contract trigger enforces completeness for `Enriched` rows. |
+| Enrichment facts | `description`, `budget`, `project_type`, `renewal_period`, `delivery_days`, `project_status`, `executor_name`, `enriched_at` — filled by the detail pass; the v16 shape-consistent contract trigger enforces completeness for `Enriched` rows. |
+| Shape metadata (v16) | `budget_shape`, `budget_min`, `budget_max`, `budget_currency`, `duration_shape`, `client_identity_state`, `bronze_synced_at_utc` — polymorphic canonical facts projected from Bronze; `'unknown'` default, honest `unset`/`anonymous`/`auth_gated`/`bucket` states. |
 | Diagnostics      | `enrichment_status` (`Pending`/`Enriched`/…), `enrichment_error(_at)` — never scraped content.                                                                                                                                |
 
 **Normalization (v14):** `is_unread` removed — personal read state is per-user
@@ -521,3 +552,25 @@ CREATE TABLE project_attributes (
 Same shape as `project_attributes`, keyed by `owners(source_id, owner_id)` —
 client-side facts beyond the canonical stat columns (verification badges,
 extra counters). Written only when the owners row already exists.
+
+## 21. Source-owned Bronze tables *(v16)*
+
+Per-source strict-3NF Bronze schemas owned by each `sources/MostaqlK.Sources.*`
+module's `*BronzeSchemaModule` (ADR-0023). Core never names these tables —
+`MedallionBoundaryGate` enforces the boundary. Each source ships a jobs table
+plus skill/attachment/attribute mirrors; authoritative DDL lives in the
+module's schema file, summarized here:
+
+| Source     | Jobs table            | Child tables                                                        |
+| ---------- | --------------------- | ------------------------------------------------------------------- |
+| `elharefa` | `elharefa_projects`   | `elharefa_project_skills`, `elharefa_project_attachments`, `elharefa_project_attributes`, `elharefa_owner_attributes` |
+| `mostaql`  | `mostaql_jobs`        | `mostaql_project_skills`, `mostaql_project_attachments`, `mostaql_project_attributes`, `mostaql_owner_attributes`      |
+| `nafezly`  | `nafezly_jobs`        | `nafezly_project_skills`, `nafezly_project_attachments`, `nafezly_project_attributes`, `nafezly_owner_attributes`      |
+| `upwork`   | `upwork_jobs`         | `upwork_job_skills`, `upwork_project_attributes`, `upwork_owner_attributes`                                             |
+
+Bronze keeps native source facts verbatim (raw enum codes, native currency
+codes, payload hashes, `budget_state` ∈ `exact`/`range`/`unset`) so Silver can
+be re-projected offline via `BronzeSilverCoordinator.ReprojectSourceAsync`
+without any HTTP calls. Unmodeled T→T+1 attribute drift still lands in the
+shared v15 `project_attributes`/`owner_attributes` overflow tables — Bronze
+schemas model only known native columns.

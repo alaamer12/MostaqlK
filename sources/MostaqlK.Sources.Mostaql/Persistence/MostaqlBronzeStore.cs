@@ -279,7 +279,7 @@ public sealed class MostaqlBronzeStore : ISourceBronzeStore
             using var ins = context.Connection.CreateCommand();
             ins.Transaction = context.Transaction;
             ins.CommandText = """
-                INSERT OR REPLACE INTO mostaql_project_attributes
+                INSERT INTO mostaql_project_attributes
                     (site_project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
                 VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
                 """;

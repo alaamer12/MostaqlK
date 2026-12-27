@@ -349,12 +349,12 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
     {
         var insertSql = owner
             ? """
-              INSERT OR REPLACE INTO elharefa_owner_attributes
+              INSERT INTO elharefa_owner_attributes
                   (owner_key, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
               VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
               """
             : """
-              INSERT OR REPLACE INTO elharefa_project_attributes
+              INSERT INTO elharefa_project_attributes
                   (site_project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit)
               VALUES (@key, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit);
               """;
