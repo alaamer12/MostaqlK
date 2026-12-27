@@ -11,7 +11,7 @@ namespace MostaqlK.Sources.Elharefa.Persistence;
 /// <see cref="ProjectDetails"/>/<see cref="ProjectSummary"/> payload rebuilt
 /// from the same row. <see cref="Details"/> is null for summary-only rows.
 /// </summary>
-public sealed record ElharefaBronzeSnapshot : BronzeProjectSnapshot
+internal sealed record ElharefaBronzeSnapshot : BronzeProjectSnapshot
 {
     /// <summary>Canonical detail payload rebuilt from Bronze columns (null on summary rows).</summary>
     public ProjectDetails? Details { get; init; }

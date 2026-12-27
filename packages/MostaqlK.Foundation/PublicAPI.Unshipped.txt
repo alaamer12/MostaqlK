@@ -1,5 +1,5 @@
 ﻿#nullable enable
-const MostaqlK.Core.Conventions.Placeholder.Unknown = "â€”" -> string!
+const MostaqlK.Core.Conventions.Placeholder.Unknown = "—" -> string!
 const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.ClrManagedException = 3762504530 -> uint
 const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.DxgiErrorDeviceRemoved = 2289696773 -> uint
 const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusAccessViolation = 3221225477 -> uint

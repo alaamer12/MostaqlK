@@ -13,7 +13,7 @@ namespace MostaqlK.Sources.Nafezly.Persistence;
 /// shape metadata stays <c>unknown</c> and the legacy required-column
 /// contract applies unchanged.
 /// </summary>
-public sealed record NafezlyBronzeSnapshot : BronzeProjectSnapshot
+internal sealed record NafezlyBronzeSnapshot : BronzeProjectSnapshot
 {
     /// <summary>Canonical detail payload rebuilt from Bronze columns (null on summary rows).</summary>
     public ProjectDetails? Details { get; init; }

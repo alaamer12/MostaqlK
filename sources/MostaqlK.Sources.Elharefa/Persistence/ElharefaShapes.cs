@@ -11,7 +11,7 @@ namespace MostaqlK.Sources.Elharefa.Persistence;
 /// <c>jobType=3</c> is a monthly recurring engagement, and client profiles are
 /// auth-gated (401) so identity is honestly withheld.
 /// </summary>
-public static class ElharefaShapes
+internal static class ElharefaShapes
 {
     /// <summary>Resolved canonical shape metadata for one job.</summary>
     public readonly record struct Shapes(

@@ -14,7 +14,7 @@ namespace MostaqlK.Sources.Upwork.Persistence;
 /// client names from anonymous visitors, so missing company names are
 /// honestly <c>anonymous</c>.
 /// </summary>
-public static class UpworkShapes
+internal static class UpworkShapes
 {
     /// <summary>Resolved canonical shape metadata for one job.</summary>
     public readonly record struct Shapes(
