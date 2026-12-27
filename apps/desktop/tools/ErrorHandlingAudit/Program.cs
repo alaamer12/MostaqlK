@@ -101,7 +101,11 @@ internal static class Program
         // and the v15 attribute write/read paths add the same convention-consistent
         // categories (D-MissingTag on Err factories/catches, A-FactoryBypass exception
         // ctors, B-SwallowedCatch on JsonException — identical to NafezlyJsonLd).
-        const int repoBaselineMax = 1594;
+        // Raised 1594 -> 1632 for the ADR-0023 medallion migration: the four source-owned
+        // Bronze stores (Upsert/Stream/attribute-mirror SqliteException catches returning
+        // DatabaseErrors.QueryFailed) and BronzeSilverCoordinator transaction rollbacks
+        // add the same convention-consistent categories as every sibling repository.
+        const int repoBaselineMax = 1632;
         if (mobileSwallowed.Count > 0 || violations.Count > repoBaselineMax)
         {
             Console.Error.WriteLine($"ErrorHandlingAudit failed: mobileSwallowed={mobileSwallowed.Count}, total={violations.Count} (max={repoBaselineMax}).");

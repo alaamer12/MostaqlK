@@ -308,6 +308,12 @@ internal static class AnalyticsPersistenceSchema
               OR NEW.enrichment_error IS NOT OLD.enrichment_error
               OR NEW.enrichment_error_at IS NOT OLD.enrichment_error_at
               OR NEW.owner_id IS NOT OLD.owner_id
+              OR NEW.budget_shape IS NOT OLD.budget_shape
+              OR NEW.budget_min IS NOT OLD.budget_min OR NEW.budget_max IS NOT OLD.budget_max
+              OR NEW.budget_currency IS NOT OLD.budget_currency
+              OR NEW.duration_shape IS NOT OLD.duration_shape
+              OR NEW.client_identity_state IS NOT OLD.client_identity_state
+              OR NEW.bronze_synced_at_utc IS NOT OLD.bronze_synced_at_utc
               OR NEW.discovered_at IS NOT OLD.discovered_at
               OR NEW.enriched_at IS NOT OLD.enriched_at
             BEGIN

@@ -258,9 +258,19 @@ public sealed class ElharefaSourceTests
         Assert.True(result.IsOk.Value);
         var details = result.Value;
         Assert.Equal(EnrichmentStatus.Enriched, details.EnrichmentStatus);
-        Assert.Equal("Elharefa client", details.Owner.Name.Value);
+        // ADR-0023: client profiles are auth-gated — identity is honestly
+        // withheld (display label rendered at the UI layer), never fabricated.
+        Assert.True(details.Owner.Name.IsNullOrWhiteSpace);
+        Assert.Equal(ClientIdentityState.AuthGated, details.ClientIdentityState);
         Assert.NotNull(details.EnrichedAt);
-        Assert.NotNull(details.DeliveryDays);
+        // No synthetic deadline-created arithmetic: the duration enum is an
+        // engagement bucket, and jobType=3 is a monthly recurring contract.
+        Assert.Null(details.DeliveryDays);
+        Assert.Equal(DurationShapeKind.Recurring, details.DurationShape);
+        Assert.Equal(BudgetShapeKind.Range, details.BudgetShape);
+        Assert.Equal(CurrencyIso.Egp, details.BudgetCurrency);
+        Assert.Equal(8000m, details.BudgetMin.GetValueOrDefault().Value);
+        Assert.Equal(12000m, details.BudgetMax.GetValueOrDefault().Value);
         Assert.NotNull(details.Budget);
         Assert.NotNull(details.ProjectStatus);
         Assert.Equal("Monthly", details.RenewalPeriod?.Primitive.Value);
@@ -294,6 +304,81 @@ public sealed class ElharefaSourceTests
         var result = await enrichment.EnrichAsync(ProjectIdFor(JobId), CancellationToken.None);
 
         Assert.True(result.IsError.Value);
+    }
+
+    // ---------- ADR-0023: 13-job unset-budget regression ----------
+    //
+    // Live-captured shape of the 13 Elharefa jobs that previously degraded to
+    // 'Failed' because the API's budgetFrom=budgetTo=0 sentinel met the rigid
+    // v14 contract. Each case replays a distinct payload variant (ASCII and
+    // Arabic permalinks, all jobType/duration codes, deadline present and
+    // absent) and asserts the honest 'unset' shape ingests as Enriched.
+
+    public static IEnumerable<object?[]> UnsetBudgetJobs => new object?[][]
+    {
+        new object?[] { "60a4d940b060420a84606cefec2ca6aa", "Data Analysis Freelance", "Data-Analysis-Freelance-60a4d940b0", 1, 2, "2027-03-02T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6ab", "Digital Forensics Part-Time", "Digital-Forensics-8471019dba", 1, 1, "2027-01-15T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6ac", "Sales Data Analysis Electronics", "Sales-Data-Analysis-72dbd406f1", 1, 3, "2027-02-01T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6ad", "Data Analyst Freelance", "Data-Analyst-Freelance-1ed4f32838", 1, 4, (string?)null },
+        new object?[] { "60a4d940b060420a84606cefec2ca6ae", "Klick Logo Design", "Modern-Minimalist-Logo-ff4c3e0357", 2, 2, "2027-04-10T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6af", "RTL Brand Identity", "تصميم-هوية-بصرية-318a740e05", 2, 5, (string?)null },
+        new object?[] { "60a4d940b060420a84606cefec2ca6b0", "Arabic Landing Page", "صفحة-هبوط-عربية-8f4877b281", 2, 3, "2027-05-20T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6b1", "Mobile App UI Kit", "ui-kit-تطبيق-9d1e710bfd", 2, 1, "2027-02-28T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6b2", "SEO Content Writer", "seo-writer-c991f58f2e", 3, 2, "2027-06-01T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6b3", "Monthly Social Media", "social-monthly-e68364b9de", 3, 3, (string?)null },
+        new object?[] { "60a4d940b060420a84606cefec2ca6b4", "Part-Time Accountant", "accountant-a0ec2fc7db", 3, 4, "2027-03-30T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6b5", "Weekly DevOps Support", "devops-weekly-efcc5e8e51", 3, 5, "2027-07-01T00:00:00" },
+        new object?[] { "60a4d940b060420a84606cefec2ca6b6", "E-commerce Photo Editing", "photo-editing-582b1d38aa", 1, 2, "2027-01-31T00:00:00" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnsetBudgetJobs))]
+    public async Task Enrichment_UnsetBudgetSentinel_EnrichesWithHonestShapes(
+        string jobId, string title, string permaLink, int jobType, int duration, string? deadline)
+    {
+        var deadlineJson = deadline is null ? "" : $"\"deadline\": \"{deadline}\",";
+        var json = $$"""
+            {
+              "id": "{{jobId}}",
+              "ownerId": "93374bdf1ade43dcbbaf4abf58ea6f6f",
+              "title": "{{title}}",
+              "details": "<p>Scope</p>",
+              "category": 4,
+              "experience": 2,
+              "commitment": 1,
+              "jobType": {{jobType}},
+              "duration": {{duration}},
+              {{deadlineJson}}
+              "budgetFrom": 0,
+              "budgetTo": 0,
+              "currency": 1,
+              "status": 2,
+              "totalProposals": 3,
+              "permaLink": "{{permaLink}}",
+              "created": "2026-12-20T10:00:00",
+              "jobSkills": [ { "id": "s1", "name": "Writing", "order": 1 } ]
+            }
+            """;
+        var wire = new QueueHandler([Ok(json)]);
+        var enrichment = new ElharefaEnrichment(CreateFetcher(wire));
+
+        var result = await enrichment.EnrichAsync(ProjectIdFor(jobId), CancellationToken.None);
+
+        Assert.False(result.IsError.Value, $"job {jobId} failed enrichment");
+        var details = result.Value;
+        Assert.Equal(EnrichmentStatus.Enriched, details.EnrichmentStatus);
+        Assert.Equal(BudgetShapeKind.Unset, details.BudgetShape);
+        Assert.Null(details.Budget);
+        Assert.Null(details.BudgetMin);
+        Assert.Null(details.BudgetMax);
+        Assert.True(details.Owner.Name.IsNullOrWhiteSpace);
+        Assert.Equal(ClientIdentityState.AuthGated, details.ClientIdentityState);
+        Assert.Null(details.DeliveryDays);
+        Assert.True(details.DurationShape is DurationShapeKind.Bucket
+            or DurationShapeKind.Recurring or DurationShapeKind.Unset,
+            $"unexpected duration shape {details.DurationShape}");
+        Assert.NotNull(details.ProjectStatus);
+        Assert.NotNull(details.EnrichedAt);
     }
 
     // ---------- Helpers ----------

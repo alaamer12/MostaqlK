@@ -206,7 +206,7 @@ public sealed class NafezlyBronzeStore : ISourceBronzeStore
             ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive)
             : CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@enriched_at_utc", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
-        command.Parameters.AddWithValue("@payload_hash", details.BronzeSyncedAtUtc is null ? null : PayloadHash(details, siteId));
+        command.Parameters.AddWithValue("@payload_hash", details.BronzeSyncedAtUtc is null ? DBNull.Value : PayloadHash(details, siteId));
     }
 
     private static async Task ReplaceChildrenAsync(

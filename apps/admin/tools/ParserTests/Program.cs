@@ -229,6 +229,7 @@ public static class Program
         Run(nameof(TestCapabilityAndLexiconGate), TestCapabilityAndLexiconGate);
         Run(nameof(TestTypingTiersGate), TestTypingTiersGate);
         Run(nameof(TestTopologyBoundaryGate), TestTopologyBoundaryGate);
+        Run(nameof(TestMedallionBoundaryGate), TestMedallionBoundaryGate);
         Run(nameof(TestTestDataLiteralGate), TestTestDataLiteralGate);
         Run(nameof(TestDatabaseIsolationGate), TestDatabaseIsolationGate);
         Run(nameof(TestRingBudgetGate), TestRingBudgetGate);
@@ -5131,6 +5132,8 @@ public static class Program
     private static void TestTypingTiersGate() => TypingTiersGate.Verify(Check, FindRepoRoot());
 
     private static void TestTopologyBoundaryGate() => TopologyBoundaryGate.Verify(Check, FindRepoRoot());
+
+    private static void TestMedallionBoundaryGate() => MedallionBoundaryGate.Verify(Check, FindRepoRoot());
 
     private static void TestTestDataLiteralGate() => TestDataLiteralGate.Verify(Check, FindRepoRoot());
 

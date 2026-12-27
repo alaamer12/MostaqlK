@@ -48,14 +48,6 @@ public static class BudgetShapeKindExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown BudgetShapeKind value."),
     };
 
-    /// <summary>
-    /// True for shapes carrying a real numeric bound that may enter aggregates
-    /// (<c>exact</c>, <c>range</c>, <c>hourly_range</c>); <c>qualitative</c>,
-    /// <c>unset</c>, and <c>unknown</c> must never be coerced to zero.
-    /// </summary>
-    public static bool HasNumericBounds(this BudgetShapeKind shape) => shape is
-        BudgetShapeKind.Exact or BudgetShapeKind.Range or BudgetShapeKind.HourlyRange;
-
     /// <summary>Attempts to parse a wire name or enum name into <see cref="BudgetShapeKind"/>.</summary>
     public static bool TryParse(PlainString raw, out BudgetShapeKind shape)
     {

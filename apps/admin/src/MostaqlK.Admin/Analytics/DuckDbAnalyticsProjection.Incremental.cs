@@ -273,7 +273,7 @@ public sealed partial class DuckDbAnalyticsProjection
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            facts.Add((ProjectionFactMapper.MapCurrent(reader, registry), !(await reader.IsDBNullAsync(33, cancellationToken).ConfigureAwait(false)) && reader.GetInt64(33) != 0));
+            facts.Add((ProjectionFactMapper.MapCurrent(reader, registry), !(await reader.IsDBNullAsync(40, cancellationToken).ConfigureAwait(false)) && reader.GetInt64(40) != 0));
         }
 
         return facts;
@@ -298,6 +298,7 @@ public sealed partial class DuckDbAnalyticsProjection
 #pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         command.CommandText = $"""
             SELECT {SnapshotProjectionColumns},
+                   p.budget_shape, p.budget_min, p.budget_max, p.budget_currency,
                    'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
                    s.snapshot_id,
                    s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status

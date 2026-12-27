@@ -1,4 +1,4 @@
-﻿{
+{
   "version": 1,
   "comment": "Machine-readable authority for docs/architecture/testing/testing-architecture.md ring classification. Consumed by RingBudgetGate (G1). Rings: R1 pure, R2 sociable, R3 adapter/edge (real SQLite), R4 journey, GATES (ParserTests/contract scans, not a ring), TOOL (console harnesses), SUPPORT (fixtures/helpers/fakes — excluded from ring counts). 'bands' = per-project-dir per-ring file-count bands at manifest time ±30% (ceil); a classified file whose ring has no band for its project is a violation. Update this file deliberately when the topology changes — bands may only move with a manifest edit.",
   "files": {
@@ -76,6 +76,7 @@
     "apps/admin/tests/MostaqlK.Engine.Tests/LanguageDictionaryTests.cs": "R1",
     "apps/admin/tests/MostaqlK.Engine.Tests/MobileBackendWiringE2ETests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/MobileReactiveHarness.cs": "SUPPORT",
+    "apps/admin/tests/MostaqlK.Engine.Tests/MedallionCoordinatorTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/MobileReactivePropagationTests.cs": "R3",
     "apps/admin/tests/MostaqlK.Engine.Tests/MostaqlFetcherPipelineTests.cs": "R2",
     "apps/admin/tests/MostaqlK.Engine.Tests/NafezlyFetcherPipelineTests.cs": "R2",
@@ -145,6 +146,7 @@
     "apps/admin/tools/ParserTests/FeatureFlagGate.cs": "GATES",
     "apps/admin/tools/ParserTests/LiveLaneGate.cs": "GATES",
     "apps/admin/tools/ParserTests/MarkupWallGate.cs": "GATES",
+    "apps/admin/tools/ParserTests/MedallionBoundaryGate.cs": "GATES",
     "apps/admin/tools/ParserTests/MobileContractsGate.cs": "GATES",
     "apps/admin/tools/ParserTests/MockFreeCoreGate.cs": "GATES",
     "apps/admin/tools/ParserTests/NativeSdkWallGate.cs": "GATES",

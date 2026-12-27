@@ -47,6 +47,7 @@ internal static class Program
             TestFreshInstallHasExecutorColumn(Path.Combine(dir, "fresh2.db"));
             TestV5ToV6BacklogOutcomeUpgrade(Path.Combine(dir, "v5.db"));
             TestV13ToV14ThreeNFNormalization(Path.Combine(dir, "v13.db"));
+            TestMedallionShapeContract(Path.Combine(dir, "medallion.db"));
             TestV3ToV4ExecutorUpgrade(Path.Combine(dir, "v3.db"));
             TestCrossSourceCollision(Path.Combine(dir, "upgrade.db"));
             TestNafezlyBandCoexistence(Path.Combine(dir, "coexist.db"));
@@ -761,7 +762,12 @@ internal static class Program
 
             var projectColumns = ReadColumnNames(connection, "projects");
             Check(!projectColumns.Contains("is_unread"), "projects no longer carries is_unread");
-            Check(projectColumns.Count == 24, $"projects holds the 24-column v14 shape (got {projectColumns.Count})");
+            // v16 adds the seven medallion columns (budget/duration/client
+            // shapes + bounds + bronze sync stamp) on top of the v14 shape.
+            Check(projectColumns.Count == 31, $"projects holds the 31-column v16 shape (got {projectColumns.Count})");
+            Check(projectColumns.Contains("budget_shape") && projectColumns.Contains("client_identity_state")
+                    && projectColumns.Contains("bronze_synced_at_utc"),
+                "v16 medallion shape columns present");
             Check(ReadColumnNames(connection, "project_bidders").Contains("performer_key")
                     && !ReadColumnNames(connection, "project_bidders").Contains("display_name"),
                 "project_bidders dropped display_name");
@@ -818,9 +824,14 @@ internal static class Program
                 "ix_projects_source_id_project_id exists");
             Check(ReadIndexNames(connection, "project_skills").Contains("ix_project_skills_project_id"),
                 "ix_project_skills_project_id exists");
+            // v16: the rigid v14 contract/url triggers are replaced by the
+            // shape-consistent medallion set; URL shape checks moved to Bronze.
             Check(SingleScalar(connection,
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_enriched_contract_ins','trg_projects_enriched_contract_upd','trg_projects_url_shape_ins','trg_projects_url_shape_upd');") == 4,
-                "all four projects triggers recreated after the rebuild");
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_budget_bounds_ins','trg_projects_budget_bounds_upd','trg_projects_budget_bounds_order_ins','trg_projects_budget_bounds_order_upd','trg_projects_duration_bucket_ins','trg_projects_duration_bucket_upd','trg_projects_budget_shape_text_ins','trg_projects_budget_shape_text_upd','trg_projects_enriched_contract_ins','trg_projects_enriched_contract_upd');") == 10,
+                "all ten medallion projects triggers present after the rebuild");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_url_shape_ins','trg_projects_url_shape_upd');") == 0,
+                "url shape triggers moved out of Core into source Bronze schemas");
 
             // The runner's contract: FK enforcement restored and zero violations after rebuilds.
             Check(SingleScalar(connection, "PRAGMA foreign_keys;") == 1,
@@ -848,6 +859,110 @@ internal static class Program
                     $"fresh install matches upgraded schema for {table}");
             }
         }
+    }
+
+    /// <summary>
+    /// v16 medallion contract proof (ADR-0023): the shape-consistent triggers
+    /// accept honest 'unset'/'anonymous'/'auth_gated'/'bucket' rows that the
+    /// retired rigid contract rejected, while incoherent shape/text/bounds
+    /// combinations still abort.
+    /// </summary>
+    private static void TestMedallionShapeContract(string dbPath)
+    {
+        Console.WriteLine("== v16 medallion shape contract ==");
+        File.Delete(dbPath);
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
+        using var connection = factory.CreateConnection();
+
+        const string insertSql = """
+            INSERT INTO projects
+                (project_id, source_id, site_project_id, title, url, discovered_at,
+                 enrichment_status, enriched_at, project_status,
+                 budget, client_name, delivery_days, renewal_period,
+                 budget_shape, budget_min, budget_max, budget_currency,
+                 duration_shape, client_identity_state)
+            VALUES
+                (@id, 'elharefa', @sid, 't', 'https://example.com/j', '2026-01-01T00:00:00Z',
+                 'Enriched', '2026-01-01T01:00:00Z', 'Open',
+                 @budget, @client, @days, @renewal,
+                 @bshape, @bmin, @bmax, @bcur,
+                 @dshape, @cidentity);
+            """;
+
+        void TryInsert(string label, string? budget, string? client, int? days, string? renewal,
+            string? bshape, double? bmin, double? bmax, string? bcur,
+            string? dshape, string? cidentity, bool expectSuccess)
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = insertSql;
+            cmd.Parameters.AddWithValue("@id", Random.Shared.Next(1, int.MaxValue));
+            cmd.Parameters.AddWithValue("@sid", Random.Shared.Next(1, int.MaxValue));
+            cmd.Parameters.AddWithValue("@budget", (object?)budget ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@client", (object?)client ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@days", (object?)days ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@renewal", (object?)renewal ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@bshape", (object?)bshape ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@bmin", (object?)bmin ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@bmax", (object?)bmax ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@bcur", (object?)bcur ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@dshape", (object?)dshape ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@cidentity", (object?)cidentity ?? DBNull.Value);
+            var threw = false;
+            try
+            {
+                cmd.ExecuteNonQuery();
+            }
+            catch (SqliteException)
+            {
+                threw = true;
+            }
+
+            Check(threw != expectSuccess, $"{label} (expected {(expectSuccess ? "accept" : "reject")})");
+        }
+
+        // Honest absences the v14 contract rejected are now first-class.
+        TryInsert("unset budget + auth_gated client + unset duration accepted",
+            budget: null, client: null, days: null, renewal: null,
+            bshape: "unset", bmin: null, bmax: null, bcur: null,
+            dshape: "unset", cidentity: "auth_gated", expectSuccess: true);
+        TryInsert("anonymous client with real budget accepted",
+            budget: "$500 USD", client: null, days: 30, renewal: null,
+            bshape: "qualitative", bmin: null, bmax: null, bcur: null,
+            dshape: "exact_days", cidentity: "anonymous", expectSuccess: true);
+        TryInsert("bucket duration without delivery_days accepted",
+            budget: "500 - 900 EGP", client: "Client", days: null, renewal: null,
+            bshape: "range", bmin: 500, bmax: 900, bcur: "EGP",
+            dshape: "bucket", cidentity: "named", expectSuccess: true);
+
+        // Incoherent combinations still abort.
+        TryInsert("unset shape carrying budget text rejected",
+            budget: "0 - 0 EGP", client: "Client", days: 10, renewal: null,
+            bshape: "unset", bmin: null, bmax: null, bcur: null,
+            dshape: "exact_days", cidentity: "named", expectSuccess: false);
+        TryInsert("unknown shape with NULL budget rejected by enriched contract",
+            budget: null, client: "Client", days: 10, renewal: null,
+            bshape: null, bmin: null, bmax: null, bcur: null,
+            dshape: "exact_days", cidentity: "named", expectSuccess: false);
+        TryInsert("named shape with empty client_name rejected",
+            budget: "$500 USD", client: "", days: 10, renewal: null,
+            bshape: "qualitative", bmin: null, bmax: null, bcur: null,
+            dshape: "exact_days", cidentity: "named", expectSuccess: false);
+        TryInsert("numeric bounds without currency rejected",
+            budget: "$500 USD", client: "Client", days: 10, renewal: null,
+            bshape: "exact", bmin: 500, bmax: 500, bcur: null,
+            dshape: "exact_days", cidentity: "named", expectSuccess: false);
+        TryInsert("unordered bounds rejected",
+            budget: "$900 - $500 USD", client: "Client", days: 10, renewal: null,
+            bshape: "range", bmin: 900, bmax: 500, bcur: "USD",
+            dshape: "exact_days", cidentity: "named", expectSuccess: false);
+        TryInsert("bucket duration carrying delivery_days rejected",
+            budget: "$500 USD", client: "Client", days: 10, renewal: null,
+            bshape: "qualitative", bmin: null, bmax: null, bcur: null,
+            dshape: "bucket", cidentity: "named", expectSuccess: false);
+        TryInsert("exact shape without budget text rejected",
+            budget: null, client: "Client", days: 10, renewal: null,
+            bshape: "exact", bmin: 500, bmax: 500, bcur: "USD",
+            dshape: "exact_days", cidentity: "named", expectSuccess: false);
     }
 
     /// <summary>

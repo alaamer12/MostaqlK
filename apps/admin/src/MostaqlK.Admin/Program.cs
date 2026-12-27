@@ -125,6 +125,12 @@ public sealed class Program
             return await PlatformApiProvisioningCli.RunAsync(args, options);
         }
 
+        // Medallion offline re-projection (ADR-0023) — same pre-host pattern.
+        if (args.Length > 0 && args[0] is "--reproject")
+        {
+            return (await MedallionReprojectCli.RunAsync(args.Select(PlainString.From).ToArray(), options)).Value;
+        }
+
         var port = builder.Configuration.GetValue("PORT", 8080);
 #pragma warning disable S5332 // HTTP bind is intentional: the admin app runs behind a TLS-terminating proxy and binds the container PORT.
         builder.WebHost.UseUrls($"http://0.0.0.0:{port}");

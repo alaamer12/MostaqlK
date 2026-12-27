@@ -78,7 +78,9 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
         {CoreSchemaCatalog.SkillsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value},
         {CoreSchemaCatalog.AssetsAggregateSql(NonEmptyString.From(PlainString.From("p.project_id"))).Value},
         p.client_meta, p.project_type, p.renewal_period, p.executor_name,
-        p.enrichment_error, p.enrichment_error_at
+        p.enrichment_error, p.enrichment_error_at,
+        p.budget_shape, p.budget_min, p.budget_max, p.budget_currency,
+        p.duration_shape, p.client_identity_state, p.bronze_synced_at_utc
         """;
 
     private static readonly string SnapshotProjectionColumns = $"""
@@ -919,6 +921,7 @@ public sealed partial class DuckDbAnalyticsProjection : IAnalyticsProjection, ID
 #pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                     command.CommandText = $"""
                         SELECT {SnapshotProjectionColumns},
+                               p.budget_shape, p.budget_min, p.budget_max, p.budget_currency,
                                'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
                                s.snapshot_id,
                                s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status

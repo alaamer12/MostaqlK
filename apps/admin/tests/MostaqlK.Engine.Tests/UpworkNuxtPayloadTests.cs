@@ -50,8 +50,10 @@ public sealed class UpworkNuxtPayloadTests
     {
         var details = ParseFixture();
 
-        // Individual client: company.name is null, so the honest generic label is used.
-        Assert.Equal("Upwork client", details.Owner.Name.Value);
+        // ADR-0023: company.name is null → identity is honestly 'anonymous';
+        // the display layer renders the localized label, never a fabrication.
+        Assert.True(details.Owner.Name.IsNullOrWhiteSpace);
+        Assert.Equal(ClientIdentityState.Anonymous, details.ClientIdentityState);
         Assert.Equal(4.8, details.Owner.Rating?.Primitive.Value);
         Assert.Equal(10, details.Owner.CompletedProjectsCount?.Value);
         Assert.Equal("2024-10-08", details.Owner.RegisteredAt?.Value);
@@ -89,15 +91,22 @@ public sealed class UpworkNuxtPayloadTests
     }
 
     [Fact]
-    public void Payload_less_page_falls_back_to_dom_and_downgrades()
+    public void Payload_less_page_falls_back_to_dom_and_enriches_honestly()
     {
-        // A page without __NUXT_DATA__ takes the DOM heuristic path, which can
-        // never satisfy the Enriched contract (no delivery_days) — it must mark
-        // Failed honestly instead of emitting a row the repository rejects.
+        // A page without __NUXT_DATA__ takes the DOM heuristic path. Under
+        // ADR-0023 the shape-consistent contract no longer requires
+        // delivery_days: absent budget text is 'unset', absent duration is
+        // 'unset', and an empty client card is 'anonymous' — so the row is an
+        // honest Enriched with polymorphic shapes instead of a fabricated
+        // Failed downgrade.
         var html = "<html><head><title>x</title></head><body><h1>Only Title</h1></body></html>";
         var details = UpworkDetailParser.Parse(FixtureProjectId, PlainString.From(html));
 
-        Assert.Equal(EnrichmentStatus.Failed, details.EnrichmentStatus);
-        Assert.Null(details.EnrichedAt);
+        Assert.Equal(EnrichmentStatus.Enriched, details.EnrichmentStatus);
+        Assert.NotNull(details.EnrichedAt);
+        Assert.Equal(BudgetShapeKind.Unset, details.BudgetShape);
+        Assert.Null(details.Budget);
+        Assert.Equal(DurationShapeKind.Unset, details.DurationShape);
+        Assert.Equal(ClientIdentityState.Anonymous, details.ClientIdentityState);
     }
 }

@@ -230,7 +230,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
     {
         var siteId = details.ProjectId.Primitive.Value;
         command.Parameters.AddWithValue("@site_project_id", siteId);
-        command.Parameters.AddWithValue("@perma_link", Attr(details, "perma_link") ?? Attr(details, "job_slug"));
+        command.Parameters.AddWithValue("@perma_link", Attr(details, "perma_link") ?? Attr(details, "job_slug") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@title", details.Title.Primitive.Value);
         command.Parameters.AddWithValue("@url", details.Url.Primitive.Value);
         command.Parameters.AddWithValue("@description", details.Description.Value);
@@ -238,22 +238,22 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
         command.Parameters.AddWithValue("@budget_from", details.BudgetMin is null ? DBNull.Value : details.BudgetMin.Value.Value);
         command.Parameters.AddWithValue("@budget_to", details.BudgetMax is null ? DBNull.Value : details.BudgetMax.Value.Value);
         command.Parameters.AddWithValue("@currency_code", details.BudgetCurrency is null ? DBNull.Value : CurrencyCodeFor(details.BudgetCurrency.Value));
-        command.Parameters.AddWithValue("@job_type_code", IntAttr(details, "job_type"));
-        command.Parameters.AddWithValue("@category_code", IntAttr(details, "category"));
-        command.Parameters.AddWithValue("@experience_code", IntAttr(details, "experience"));
-        command.Parameters.AddWithValue("@commitment_code", IntAttr(details, "commitment"));
-        command.Parameters.AddWithValue("@duration_code", IntAttr(details, "duration"));
-        command.Parameters.AddWithValue("@status_code", IntAttr(details, "status"));
-        command.Parameters.AddWithValue("@total_proposals", IntAttr(details, "total_proposals"));
-        command.Parameters.AddWithValue("@deadline_at_utc", Attr(details, "deadline"));
-        command.Parameters.AddWithValue("@created_at_utc", Attr(details, "created"));
-        command.Parameters.AddWithValue("@last_modified_at_utc", Attr(details, "last_modified"));
-        command.Parameters.AddWithValue("@owner_key", Attr(details, "owner_key"));
-        command.Parameters.AddWithValue("@owner_name", OwnerName(details));
-        command.Parameters.AddWithValue("@owner_country", Attr(details, "owner_country"));
-        command.Parameters.AddWithValue("@owner_total_rating", DecimalAttr(details, "total_rating", owner: true));
-        command.Parameters.AddWithValue("@owner_total_reviews", IntAttr(details, "total_reviews", owner: true));
-        command.Parameters.AddWithValue("@owner_completed_projects", IntAttr(details, "completed_projects", owner: true));
+        command.Parameters.AddWithValue("@job_type_code", IntAttr(details, "job_type") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@category_code", IntAttr(details, "category") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@experience_code", IntAttr(details, "experience") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@commitment_code", IntAttr(details, "commitment") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@duration_code", IntAttr(details, "duration") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@status_code", IntAttr(details, "status") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@total_proposals", IntAttr(details, "total_proposals") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@deadline_at_utc", Attr(details, "deadline") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@created_at_utc", Attr(details, "created") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@last_modified_at_utc", Attr(details, "last_modified") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@owner_key", Attr(details, "owner_key") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@owner_name", OwnerName(details) ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@owner_country", Attr(details, "owner_country") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@owner_total_rating", DecimalAttr(details, "total_rating", owner: true) ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@owner_total_reviews", IntAttr(details, "total_reviews", owner: true) ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("@owner_completed_projects", IntAttr(details, "completed_projects", owner: true) ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@delivery_days", details.DeliveryDays is null ? DBNull.Value : details.DeliveryDays.Value.Primitive.Value);
         command.Parameters.AddWithValue("@project_type", details.ProjectType is null ? DBNull.Value : details.ProjectType.Value.Primitive.Value);
         command.Parameters.AddWithValue("@renewal_period", details.RenewalPeriod is null ? DBNull.Value : details.RenewalPeriod.Value.Primitive.Value);
@@ -271,7 +271,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
             ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive)
             : CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@enriched_at_utc", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
-        command.Parameters.AddWithValue("@payload_hash", details.BronzeSyncedAtUtc is null ? null : PayloadHash(details, siteId));
+        command.Parameters.AddWithValue("@payload_hash", details.BronzeSyncedAtUtc is null ? DBNull.Value : PayloadHash(details, siteId));
     }
 
     private static async Task ReplaceChildrenAsync(
