@@ -106,6 +106,7 @@ public sealed class UpworkNuxtPayloadTests
         Assert.NotNull(details.EnrichedAt);
         Assert.Equal(BudgetShapeKind.Unset, details.BudgetShape);
         Assert.Null(details.Budget);
+        Assert.Null(details.BudgetCurrency);
         Assert.Equal(DurationShapeKind.Unset, details.DurationShape);
         Assert.Equal(ClientIdentityState.Anonymous, details.ClientIdentityState);
     }

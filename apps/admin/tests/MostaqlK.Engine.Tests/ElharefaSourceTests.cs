@@ -376,6 +376,9 @@ public sealed class ElharefaSourceTests
         Assert.Null(details.Budget);
         Assert.Null(details.BudgetMin);
         Assert.Null(details.BudgetMax);
+        // ADR-0023: an 'unset' budget carries no currency either — the Silver
+        // bounds trigger rejects currency under a non-numeric shape.
+        Assert.Null(details.BudgetCurrency);
         Assert.True(details.Owner.Name.IsNullOrWhiteSpace);
         Assert.Equal(ClientIdentityState.AuthGated, details.ClientIdentityState);
         Assert.Null(details.DeliveryDays);

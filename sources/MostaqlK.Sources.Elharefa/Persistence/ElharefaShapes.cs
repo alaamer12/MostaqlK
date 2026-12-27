@@ -40,7 +40,13 @@ internal static class ElharefaShapes
             budgetShape,
             min,
             max,
-            CurrencyFor(currencyCode),
+            // Currency describes the budget's denomination — non-numeric shapes
+            // ('unset', 'qualitative') have no bounds, and the Silver bounds
+            // trigger rejects currency under a non-numeric shape. The raw code
+            // stays lossless in Bronze.
+            budgetShape is BudgetShapeKind.Exact or BudgetShapeKind.Range or BudgetShapeKind.HourlyRange
+                ? CurrencyFor(currencyCode)
+                : null,
             DeriveDuration(jobTypeCode, durationCode),
             hasClientName ? ClientIdentityState.Named : ClientIdentityState.AuthGated);
     }

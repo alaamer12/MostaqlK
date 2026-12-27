@@ -51,7 +51,12 @@ internal static class UpworkShapes
             budgetShape,
             min,
             max,
-            budgetShape is BudgetShapeKind.Unset ? null : iso,
+            // Currency denotes a numeric budget's denomination — 'unset' and
+            // 'qualitative' shapes carry no bounds, and the Silver bounds
+            // trigger rejects currency under a non-numeric shape.
+            budgetShape is BudgetShapeKind.Exact or BudgetShapeKind.Range or BudgetShapeKind.HourlyRange
+                ? iso
+                : null,
             engagementWeeks is > 0 ? DurationShapeKind.ExactDays : DurationShapeKind.Unset,
             hasClientName ? ClientIdentityState.Named : ClientIdentityState.Anonymous);
     }

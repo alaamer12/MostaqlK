@@ -1,9 +1,12 @@
-// Permanent instrument: live end-to-end ingest proof for the v15 attribute schema
-// (ADR-0022). Exercises the REAL production components — ISourceDiscovery listing
-// fetch -> ProjectSummary insert -> ISourceEnrichment detail fetch -> owner upsert ->
-// ProjectRepository.UpsertDetailsAsync (attributes included, one transaction) —
-// against a scratch SQLite DB migrated to the current schema, then verifies the
-// persisted rows including project_attributes / owner_attributes counts.
+// Permanent instrument: live end-to-end ingest proof for the ADR-0023 medallion
+// Bronze/Silver pipeline (supersedes the v15 attribute-schema proof). Exercises
+// the REAL production components — ISourceDiscovery listing fetch ->
+// BronzeSilverCoordinator.CommitSummaryAsync (Bronze upsert + Silver summary,
+// one transaction) -> ISourceEnrichment detail fetch ->
+// BronzeSilverCoordinator.CommitDetailsAsync (Bronze + owner + Silver details +
+// bidders, one transaction) — against a scratch SQLite DB migrated to the
+// current schema, then verifies the persisted Bronze and Silver rows including
+// project_attributes / owner_attributes counts and the v16 shape columns.
 //
 // Usage:
 //   dotnet run -- [perSource=25] [sources=mostaql,nafezly,upwork,elharefa] [--keep-db]
@@ -12,14 +15,19 @@ using MostaqlK.Admin.Persistence;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Database.Medallion;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Models;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Elharefa;
+using MostaqlK.Sources.Elharefa.Persistence;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Mostaql.Persistence;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Sources.Nafezly.Persistence;
 using MostaqlK.Sources.Upwork;
+using MostaqlK.Sources.Upwork.Persistence;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -95,11 +103,32 @@ var descriptors = new ISourceDescriptor[]
 var active = descriptors.Where(d => wanted.Contains(d.Id.ToString())).ToArray();
 Check(active.Length > 0, "at least one source selected", sourceFilter);
 
-var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
-using (factory.CreateConnection()) { } // applies migrations through CoreSchemaModule (sv15)
+var factory = new SqliteConnectionFactory(
+    FilePathBrand.From(PlainString.From(dbPath)),
+    schemaModules:
+    [
+        new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
+        new ElharefaBronzeSchemaModule(),
+        new MostaqlBronzeSchemaModule(),
+        new NafezlyBronzeSchemaModule(),
+        new UpworkBronzeSchemaModule(),
+    ]);
+using (factory.CreateConnection()) { } // applies migrations through the registered modules (sv16 + Bronze)
 var registry = new SourceRegistry(active);
 var projectRepository = new ProjectRepository(factory, registry);
 var ownerRepository = new OwnerRepository(factory, registry);
+var bidderRepository = new ProjectBidderRepository(factory);
+var coordinator = new BronzeSilverCoordinator(
+    factory,
+    projectRepository,
+    ownerRepository,
+    bidderRepository,
+    [
+        new BronzeSilverCoordinator.SourceMedallionBinding(new ElharefaBronzeStore(), new ElharefaProjector()),
+        new BronzeSilverCoordinator.SourceMedallionBinding(new MostaqlBronzeStore(), new MostaqlProjector()),
+        new BronzeSilverCoordinator.SourceMedallionBinding(new NafezlyBronzeStore(), new NafezlyProjector()),
+        new BronzeSilverCoordinator.SourceMedallionBinding(new UpworkBronzeStore(), new UpworkProjector()),
+    ]);
 
 var policyFactory = new HttpClientPolicyFactory();
 var jars = new CookieJarProvider(descriptors);
@@ -280,7 +309,7 @@ foreach (var descriptor in active)
     for (var i = 0; i < summaries.Length; i++)
     {
         var summary = summaries[i];
-        var insert = await projectRepository.InsertSummaryAsync(summary, CancellationToken.None);
+        var insert = await coordinator.CommitSummaryAsync(summary, CancellationToken.None);
         if (insert.IsError.Value)
         {
             Console.WriteLine($"  summary insert failed for {summary.ProjectId}: {insert.Error}");
@@ -337,17 +366,9 @@ foreach (var descriptor in active)
 
         attributeRows += details.Attributes.Count + details.Owner.Attributes.Count;
 
-        // Worker order: owner first (owner_attributes FK), then details (project_attributes FK).
-        if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
-        {
-            var ownerResult = await ownerRepository.UpsertAsync(details.Owner, CancellationToken.None);
-            if (ownerResult.IsError.Value)
-            {
-                Console.WriteLine($"  owner upsert failed {summary.ProjectId}: {ownerResult.Error}");
-            }
-        }
-
-        var upsert = await projectRepository.UpsertDetailsAsync(details, CancellationToken.None);
+        // Medallion path: Bronze upsert + owner + Silver details + bidders in one
+        // transaction (owner upsert is handled inside the coordinator).
+        var upsert = await coordinator.CommitDetailsAsync(details, CancellationToken.None);
         if (upsert.IsError.Value)
         {
             Console.WriteLine($"  details upsert failed {summary.ProjectId}: {upsert.Error}");
@@ -379,14 +400,29 @@ await using (var conn = factory.CreateConnection())
     var projectAttrCount = await ScalarAsync("SELECT COUNT(*) FROM project_attributes;");
     var ownerAttrCount = await ScalarAsync("SELECT COUNT(*) FROM owner_attributes;");
     var definitionCount = await ScalarAsync("SELECT COUNT(*) FROM source_attribute_definitions;");
+    var bronzeCounts = new Dictionary<string, long>
+    {
+        ["elharefa"] = await ScalarAsync("SELECT COUNT(*) FROM elharefa_projects;"),
+        ["mostaql"] = await ScalarAsync("SELECT COUNT(*) FROM mostaql_jobs;"),
+        ["nafezly"] = await ScalarAsync("SELECT COUNT(*) FROM nafezly_jobs;"),
+        ["upwork"] = await ScalarAsync("SELECT COUNT(*) FROM upwork_jobs;"),
+    };
+    var bronzeTotal = bronzeCounts.Values.Sum();
+    var unsetBudgets = await ScalarAsync("SELECT COUNT(*) FROM projects WHERE budget_shape = 'unset';");
+    var shapedBudgets = await ScalarAsync("SELECT COUNT(*) FROM projects WHERE budget_shape IS NOT NULL AND budget_shape <> 'unknown';");
+    var syncedRows = await ScalarAsync("SELECT COUNT(*) FROM projects WHERE bronze_synced_at_utc IS NOT NULL;");
 
     Console.WriteLine($"\n=== DB truth ===\n  projects={projectCount} enriched={enrichedCount} " +
         $"project_attrs={projectAttrCount} owner_attrs={ownerAttrCount} definitions={definitionCount}");
+    Console.WriteLine($"  bronze={bronzeTotal} ({string.Join(", ", bronzeCounts.Select(kv => $"{kv.Key}={kv.Value}"))}) " +
+        $"silverShapes: unset={unsetBudgets} shaped={shapedBudgets} synced={syncedRows}");
 
     Check(projectCount >= totalEnriched, "projects rows persisted", $"{projectCount} vs {totalEnriched}");
     Check(enrichedCount >= totalEnriched, "enriched rows persisted", $"{enrichedCount} vs {totalEnriched}");
     Check(projectAttrCount > 0, "project_attributes populated");
     Check(definitionCount > 0, "source_attribute_definitions populated");
+    Check(bronzeTotal >= enrichedCount, "Bronze rows cover every Enriched Silver row", $"bronze={bronzeTotal} enriched={enrichedCount}");
+    Check(syncedRows >= enrichedCount, "bronze_synced_at_utc stamped on medallion writes", $"synced={syncedRows} enriched={enrichedCount}");
 
     // Read-back proof: GetDetailsAsync must return the attribute layer (Phase-2 gap closed).
     // Sample the first active source that actually persisted an Enriched row.
