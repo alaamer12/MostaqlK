@@ -80,14 +80,21 @@ Findings that Phase 2+ must respect — they override plan assumptions where the
   under `/projects/skill/`.
 - **elharefa.com** — **NOT an HTML site.** Angular SPA: every route returns the same
   ~19 KB app shell. Public data lives on `api.elharefa.com` (no auth for reads):
-  - listing = `jobs-sitemap.xml` (`<loc>` → `/en|ar/jobs/o/{slug}-{8-16 hex}`)
+  - listing (production) = paginated `GET api.elharefa.com/jobs?Index={i}&Size={n}`
+    — every item carries the complete job payload, so discovery needs zero
+    per-job calls. *(Amended 2026-12-27: an earlier probe note claimed this
+    endpoint hangs; it was wrong — `Index`+`Size` together work fine.)*
+  - listing (this probe) = `jobs-sitemap.xml` (`<loc>` → `/en|ar/jobs/o/{slug}`)
+    still works and remains the probe's permalink-discovery path.
   - detail = `GET /jobs/find-by-permalink/{slug}` → complete job JSON
     (budgetFrom/To, currency, jobType, experience, commitment, duration, deadline,
-    totalProposals, commission, tax, timestamps, ownerId)
+    totalProposals, commission, tax, timestamps, ownerId). `permaLink` contains
+    Arabic text — always `Uri.EscapeDataString` it.
   - `/jobrequests*` and `/clients/{id}` are **401 auth-gated** — owner attributes
     are not publicly reachable; the probe records `ownerId` only.
-  - `/jobs?Index=` hangs server-side (broken endpoint) — do not use.
-  Production implication: Elharefa needs a **JSON-API fetcher**, not an HTML parser.
+  Production implication: Elharefa needs a **JSON-API fetcher**, not an HTML parser
+  (shipped: `sources/MostaqlK.Sources.Elharefa`, primary HttpClient path +
+  admin-only Playwright fallback seam `ops.sources.elharefa_fallback.enabled`).
 - **upwork.com** — Tier 2 CFFI **required and sufficient**. `nx/search/jobs` listing
   returns real job tiles (~50 `/jobs/{slug}_~{id}` links); the detail page 403s on a
   fresh client but **200s when the same client/session is reused** (WAF clearance

@@ -18,10 +18,10 @@ and this project adheres to
   from field provenance; `ProjectDetails`/`Owner` carry
   `ScrapedAttributeValue` lists written atomically with the canonical upsert.
 - Elharefa source module (`sources/MostaqlK.Sources.Elharefa`): JSON-API
-  fetcher over `SourceTransportPipeline` (sitemap listing +
-  `find-by-permalink` detail — the site is an Angular SPA with no public HTML
-  data), mounted desktop-canary behind `rel.sources.elharefa.enabled`
-  (safe-default off).
+  fetcher over `SourceTransportPipeline` (paginated `/jobs` listing +
+  URI-escaped `find-by-permalink` detail — the site is an Angular SPA with no
+  public HTML data), mounted desktop-canary behind
+  `rel.sources.elharefa.enabled` (safe-default off).
 - Upwork fetcher migrated onto `SourceTransportPipeline` so
   `TransportTier.Auto` escalates Requests→Cffi on DataDome signals (live
   probes proved detail pages need WAF session reuse).

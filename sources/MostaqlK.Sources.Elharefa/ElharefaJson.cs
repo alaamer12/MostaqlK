@@ -13,8 +13,9 @@ namespace MostaqlK.Sources.Elharefa;
 /// verified against live responses (ADR-0022 probe capture). Numeric enum
 /// fields (<c>jobType</c>, <c>category</c>, <c>experience</c>,
 /// <c>commitment</c>, <c>duration</c>, <c>status</c>, <c>currency</c>) are kept
-/// raw — their code maps are not public, so they persist as attributes rather
-/// than guessed labels.
+/// raw AND mapped through <see cref="Codes"/>/verified i18n labels recovered
+/// from the site's own Angular bundle and locale files — unknown codes still
+/// persist as raw-code attributes only.
 /// </summary>
 public sealed class ElharefaJob
 {
@@ -102,51 +103,6 @@ public static class ElharefaJson
         {
             return null;
         }
-    }
-
-    /// <summary>
-    /// Extracts job slugs from <c>jobs-sitemap.xml</c>: every
-    /// <c>&lt;loc&gt;…/{lang}/jobs/o/{slug}&lt;/loc&gt;</c> entry, deduplicated
-    /// across the ar/en locale twins, preserving document order.
-    /// </summary>
-    public static IReadOnlyList<string> ExtractJobSlugs(string sitemapXml, int maxCount = 12)
-    {
-        var slugs = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var searchFrom = 0;
-        while (slugs.Count < maxCount)
-        {
-            var open = sitemapXml.IndexOf("<loc>", searchFrom, StringComparison.OrdinalIgnoreCase);
-            if (open < 0)
-            {
-                break;
-            }
-
-            var close = sitemapXml.IndexOf("</loc>", open + 5, StringComparison.OrdinalIgnoreCase);
-            if (close < 0)
-            {
-                break;
-            }
-
-            searchFrom = close + 6;
-            var url = sitemapXml[(open + 5)..close].Trim();
-            var cut = url.IndexOfAny(['?', '#']);
-            var path = (cut < 0 ? url : url[..cut]).TrimEnd('/');
-            const string marker = "/jobs/o/";
-            var index = path.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
-            if (index < 0)
-            {
-                continue;
-            }
-
-            var slug = path[(index + marker.Length)..];
-            if (slug.Length > 0 && seen.Add(slug))
-            {
-                slugs.Add(slug);
-            }
-        }
-
-        return slugs;
     }
 
     /// <summary>

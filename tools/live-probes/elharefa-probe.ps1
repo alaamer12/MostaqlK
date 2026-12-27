@@ -1,10 +1,12 @@
 # elharefa-probe.ps1 - Tier 1 (Requests/HttpClient) live probe for elharefa.com.
 #
-# GROUND TRUTH (verified live 2026-12-26): elharefa is an Angular SPA with NO SSR -
-# every route returns the same ~19KB app shell. Real data lives on the public JSON
-# API at api.elharefa.com:
-#   listing : https://www.elharefa.com/jobs-sitemap.xml  (<loc> job permalinks)
-#   detail  : https://api.elharefa.com/jobs/find-by-permalink/{slug}  (full JSON job)
+# GROUND TRUTH (verified live 2026-12-26, amended 2026-12-27): elharefa is an Angular
+# SPA with NO SSR - every route returns the same ~19KB app shell. Real data lives on
+# the public JSON API at api.elharefa.com:
+#   listing (production): GET api.elharefa.com/jobs?Index={i}&Size={n}  (full payloads)
+#   listing (this probe) : https://www.elharefa.com/jobs-sitemap.xml  (<loc> permalinks)
+#   detail  : https://api.elharefa.com/jobs/find-by-permalink/{slug}  (full JSON job;
+#             permaLink is often Arabic - always URI-escape it)
 #   owner   : /clients/{id} is 401 (auth-gated) - owner fields stay empty.
 # This probe therefore runs the engine's sitemap+jsonapi mode, not HTML scraping.
 # Outputs: scratch/live-probes/elharefa/{listing.html,listing.json,detail-api.json,
