@@ -67,6 +67,9 @@ contract: either single-layer ownership (`OoU`) or an all-layer shared protocol
 - [Language Pack Resolution](language_pack_resolution.md) — resolves immutable
   BCP-47 fallback chains, lexical numeric rules, and localized vocabularies
   without embedded strings.
+- [Medallion Bronze/Silver Projection](medallion_bronze_silver_projection.md)
+  — owns source-native Bronze 3NF schemas, the polymorphic Silver projection
+  contract, atomic commits, offline re-projection, and anti-poisoning rules.
 - [Opaque Page Token Cursors](opaque_page_token_cursors.md) — mints and
   validates AES-GCM page-token cursors bound to feed position and filter digest.
 - [Platform API Consumer Credentials](platform_api_consumer_credentials.md) —

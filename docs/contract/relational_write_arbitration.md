@@ -14,6 +14,10 @@
 
 ## References
 
+- [Medallion Bronze/Silver Projection](medallion_bronze_silver_projection.md)
+  — the `BronzeSilverCoordinator` commits Bronze upsert → Silver projection →
+  drift overflow → FTS/outbox inside the single `DbWriteContext` transaction
+  this contract serializes.
 - Schema Migration Ordering — installs the relational tables and constraints
   governed during writes.
 - Schema Version File Isolation — ensures writes target only the active schema

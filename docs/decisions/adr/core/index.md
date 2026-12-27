@@ -17,3 +17,4 @@
 | `ADR-0020` | Core v14 3NF Normalization            | [`ADR-0020-core-v14-3nf-normalization.md`](ADR-0020-core-v14-3nf-normalization.md)                     |
 | `ADR-0021` | Multi-Soul Access Vessel & Config Bounds | [`ADR-0021-multi-soul-access-vessel-and-config-bounds.md`](ADR-0021-multi-soul-access-vessel-and-config-bounds.md) |
 | `ADR-0022` | Lossless Full-Parse 3NF & Live Probes | [`ADR-0022-lossless-full-parse-3nf-and-live-probes.md`](ADR-0022-lossless-full-parse-3nf-and-live-probes.md) |
+| `ADR-0023` | Medallion Bronze/Silver Source Schemas | [`ADR-0023-medallion-bronze-silver-source-schemas.md`](ADR-0023-medallion-bronze-silver-source-schemas.md) |

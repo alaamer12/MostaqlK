@@ -30,6 +30,7 @@
 | [`transport-tiers-plugin-architecture.md`](transport-tiers-plugin-architecture.md)               | **Accepted Transport ADR:** 4-tier `Requests`/`Cffi`/`Custom`/`Auto` plugin ladder, Ladder A guards + Ladder B Auto escalation, `ICffiHttpEngine` host matrix, `TR-001..008` |
 | [`adr/core/ADR-0021-multi-soul-access-vessel-and-config-bounds.md`](adr/core/ADR-0021-multi-soul-access-vessel-and-config-bounds.md) | **Accepted Access ADR:** fixed-tier soul ladder (`/ff`→`/fc`→entitlement→quota) returning typed `AccessVerdict`, plus 6-layer `EffectiveConfigResolver` bounds intersection with clamping provenance |
 | [`adr/core/ADR-0022-lossless-full-parse-3nf-and-live-probes.md`](adr/core/ADR-0022-lossless-full-parse-3nf-and-live-probes.md) | **Accepted ADR:** Lossless Full-Parse 3NF Persistence & Live-Probe Onboarding (core schema v15, `tools/live-probes/`, Upwork/Elharefa sources) | 2026-12-26 |
+| [`adr/core/ADR-0023-medallion-bronze-silver-source-schemas.md`](adr/core/ADR-0023-medallion-bronze-silver-source-schemas.md) | **Accepted ADR:** Medallion Bronze/Silver — source-owned 3NF Bronze schemas + polymorphic Silver projection (core schema v16, `budget_shape`/`duration_shape`/`client_identity_state`, retires fabricated labels) | 2026-12-27 |
 
 ## Execution Ledger
 
