@@ -40,6 +40,8 @@ using MostaqlK.Runtime.Authority;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Sources.Elharefa.Persistence;
+using MostaqlK.Sources.Mostaql.Persistence;
+using MostaqlK.Sources.Nafezly.Persistence;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
@@ -157,8 +159,14 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, TransportStateSchemaModule>();
         // Medallion Bronze modules (ADR-0023): source-owned native schemas.
         builder.Services.AddSingleton<ISchemaModule, ElharefaBronzeSchemaModule>();
-        builder.Services.AddSingleton<ISourceBronzeStore, ElharefaBronzeStore>();
-        builder.Services.AddSingleton<ISourceToCanonicalProjector, ElharefaProjector>();
+        builder.Services.AddSingleton<ISchemaModule, MostaqlBronzeSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, NafezlyBronzeSchemaModule>();
+        builder.Services.AddSingleton<ElharefaBronzeStore>();
+        builder.Services.AddSingleton<MostaqlBronzeStore>();
+        builder.Services.AddSingleton<NafezlyBronzeStore>();
+        builder.Services.AddSingleton<ElharefaProjector>();
+        builder.Services.AddSingleton<MostaqlProjector>();
+        builder.Services.AddSingleton<NafezlyProjector>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
@@ -190,9 +198,17 @@ public sealed class Program
             sp.GetRequiredService<IProjectRepository>(),
             sp.GetRequiredService<IOwnerRepository>(),
             sp.GetRequiredService<IProjectBidderRepository>(),
-            [new BronzeSilverCoordinator.SourceMedallionBinding(
-                sp.GetRequiredService<ISourceBronzeStore>(),
-                sp.GetRequiredService<ISourceToCanonicalProjector>())]));
+            [
+                new BronzeSilverCoordinator.SourceMedallionBinding(
+                    sp.GetRequiredService<ElharefaBronzeStore>(),
+                    sp.GetRequiredService<ElharefaProjector>()),
+                new BronzeSilverCoordinator.SourceMedallionBinding(
+                    sp.GetRequiredService<MostaqlBronzeStore>(),
+                    sp.GetRequiredService<MostaqlProjector>()),
+                new BronzeSilverCoordinator.SourceMedallionBinding(
+                    sp.GetRequiredService<NafezlyBronzeStore>(),
+                    sp.GetRequiredService<NafezlyProjector>()),
+            ]));
         // IAssetRepository/AssetRepository were retired with the velvet merge — no consumer
         // resolves them; attachments flow through AssetDownloadService instead.
         builder.Services.AddSingleton<ISecretRepository, SecretRepository>();

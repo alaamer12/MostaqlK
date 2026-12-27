@@ -166,6 +166,8 @@ public static class MauiProgram
             {
                 new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
                 new MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeSchemaModule(),
+                new MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeSchemaModule(),
+                new MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeSchemaModule(),
             }));
         builder.Services.AddSingleton<SourceReadiness>();
 
@@ -356,13 +358,19 @@ public static class MauiProgram
             sp.GetRequiredService<IProjectBidderRepository>(),
             new MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator.SourceMedallionBinding[]
             {
-                new(sp.GetRequiredService<MostaqlK.Infrastructure.Database.Medallion.ISourceBronzeStore>(),
-                    sp.GetRequiredService<MostaqlK.Infrastructure.Database.Medallion.ISourceToCanonicalProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Mostaql.Persistence.MostaqlProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Nafezly.Persistence.NafezlyProjector>()),
             }));
-        builder.Services.AddSingleton<MostaqlK.Infrastructure.Database.Medallion.ISourceBronzeStore,
-            MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>();
-        builder.Services.AddSingleton<MostaqlK.Infrastructure.Database.Medallion.ISourceToCanonicalProjector,
-            MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Mostaql.Persistence.MostaqlProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Nafezly.Persistence.NafezlyProjector>();
         builder.Services.AddSingleton(sp => new SourcePipelineFactory(
             sp.GetRequiredService<IProjectRepository>(),
             sp.GetRequiredService<IOwnerRepository>(),
