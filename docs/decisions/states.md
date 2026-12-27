@@ -274,3 +274,26 @@ findings:
 - Deferred by design: LegacyAliases removal (one release cycle + min-version
   hold), DormantFF tombstones (no hard-off flags yet), Upwork parser fidelity
   (pending live capture), ff_audit monthly cadence (operator-run).
+
+## 2026-12-27 — deep-audit reconciliation + residual verification
+
+- 3-agent docs census drove four committed correction waves (`9b178a5`,
+  `a779baa`, `c5d6573`): flag-docs safe-default rule, states.md ledger entry,
+  units catalogs for the access-vessel surface, configuration-reference
+  bound cells, G1–G10 marked active in gates-architecture, FF-004..008 +
+  ACC-001..008 registered in error-architecture, 16 dossier plan links
+  linkified.
+- Doctrine re-audits on post-vessel code: `SharedSourceHttpClient` extracted
+  as the single owner of the shared-HttpClient fallback (`75b64cd`);
+  `EnvelopeBoundsFor` rebranded to `(PlainInt, PlainInt)` (`b52b655`);
+  `TelegramCallbackCodec.Category` rebranded to `NonNegativeInt` (`0e98f70`).
+- Residuals verified to ground truth: `ff_check.py --drift --strict` re-run
+  clean (0/0, all 15 dossier anchors); `ff_audit.py --age` executed — only
+  heuristic false positives; zero `FlagMode.HardOff` flags exist (DormantFF
+  vacuous); `git tag --contains` proves the scale tier is in zero tags so
+  LegacyAliases Step B stays correctly held; live fetch confirms upwork.com
+  returns 403/DataDome so parser fidelity still needs a real browser capture.
+- Full `quality-gate.ps1` (16 steps, not -Quick): initial run caught
+  IMPORTS-ordering drift → `dotnet format style` fix (`211d6d1`); analyzer
+  warnings in new test files cleared (`cab1f57`); final run 16/16 PASS.
+  Mobile `net11.0-android` build verified 0/0 under JDK 21.
