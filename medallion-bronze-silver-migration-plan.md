@@ -3,7 +3,7 @@
 > **Target Worktree & Branch:** `F:\Projects\Mobile\CSharp\MostaqlK-sources` · branch `feat/sources-upwork-elharefa` (audited at HEAD `6313e0d`).
 > **Context:** Direct architectural follow-up to the 13 failed Elharefa jobs (`budgetFrom: 0, budgetTo: 0, currency: 1`) and companion to `ADR-0022` (`0015_full_parse_3nf_attributes.sql`).
 > **Core Principle:** Each marketplace owns a **real, native 3NF Bronze schema** matching its *own* business domain (`source.mostaql`, `source.nafezly`, `source.upwork`, `source.elharefa`). The shared canonical `projects` / `owners` tables become a **polymorphic Silver projection** — never a rigid mold that forces fake strings, fake durations, or `Failed` states onto valid upstream jobs.
-> **Status:** Ready for autonomous execution by the `MostaqlK-sources` agent.
+> **Status:** **Executed** — all phases landed on `feat/sources-upwork-elharefa` (through `d3bc90e`). Table names and column lists below are the *proposed* design; the as-built schema is authoritative in [`docs/architecture/table-reference.md`](docs/architecture/table-reference.md) §21 (Bronze) and migration `0016_medallion_canonical_projection.sql`. Known deltas: Bronze project tables shipped as `mostaql_jobs`, `nafezly_jobs`, `upwork_jobs`, `elharefa_projects` (not the `*_projects`/`elharefa_jobs` names sketched below).
 
 ---
 
