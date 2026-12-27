@@ -37,7 +37,7 @@ public sealed class ElharefaSource : ISourceDescriptor
     internal const string JobsApiPath = "/jobs";
     internal const string FindByPermalinkTemplate = "/jobs/find-by-permalink/{0}";
 
-    private string? _apiBase;
+    private HttpUrl? _apiBase;
 
     /// <summary>
     /// Effective JSON-API base: the canonical <see cref="ApiRoot"/> unless the
@@ -45,17 +45,18 @@ public sealed class ElharefaSource : ISourceDescriptor
     /// SSOT — emulator/proxy seam). Invalid overrides fall back to the canonical
     /// root rather than producing a broken fetch target.
     /// </summary>
-    public string ApiBase => _apiBase ??= ResolveApiBase();
+    public HttpUrl ApiBase => _apiBase ??= ResolveApiBase();
 
-    private static string ResolveApiBase()
+    private static HttpUrl ResolveApiBase()
     {
         var raw = ProcessEnvironment.GetOrDefault(
-            EnvironmentVariableNames.SharedElharefaApiBaseUrl, ApiRoot);
-        return Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri)
+            EnvironmentVariableNames.SharedElharefaApiBaseUrl, ApiRoot).Trim().TrimEnd('/');
+        return Uri.TryCreate(raw, UriKind.Absolute, out var uri)
             && (string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
                 || string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal))
-            ? raw.Trim().TrimEnd('/')
-            : ApiRoot;
+            && HttpUrl.TryFrom(PlainString.From(raw), out var url)
+                ? url
+                : HttpUrl.From(PlainString.From(ApiRoot));
     }
 
     public DomainName Domain { get; } = DomainName.From(PlainString.From(Host));
@@ -219,8 +220,10 @@ public sealed class ElharefaSource : ISourceDescriptor
     /// payload, so discovery needs no per-job detail calls. <paramref name="index"/>
     /// is the zero-based page offset and <paramref name="size"/> the page size.
     /// </summary>
-    public string BuildApiListUrl(int index, int size) =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{ApiBase}{JobsApiPath}?Index={index}&Size={size}");
+    public HttpUrl BuildApiListUrl(NonNegativeInt index, PositiveInt size) =>
+        HttpUrl.From(PlainString.From(string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{ApiBase.Primitive.Value}{JobsApiPath}?Index={index.Value}&Size={size.Value}")));
 
     /// <summary>
     /// Public site listing URL kept for callers that need the human-facing jobs
@@ -250,39 +253,19 @@ public sealed class ElharefaSource : ISourceDescriptor
     public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) =>
         ProjectUrl.From(PlainString.From($"{SiteRoot}/ar/jobs/o/job-{PermalinkSuffixFromSiteProjectId(siteProjectId)}"));
 
-    /// <summary>Canonical project address <inheritdoc cref="BuildProjectUrl"/>.</summary>
-    public static ProjectUrl BuildProjectUrlFromSlug(string slug) =>
-        ProjectUrl.From(PlainString.From($"{SiteRoot}/ar/jobs/o/{slug}"));
-
     /// <summary>
     /// API detail URL for a permalink segment — always URI-escaped because
     /// permaLinks routinely contain spaces and Arabic text.
     /// </summary>
-    public string BuildApiDetailUrl(string slug) =>
-        ApiBase + string.Format(
-            System.Globalization.CultureInfo.InvariantCulture,
-            FindByPermalinkTemplate,
-            Uri.EscapeDataString(slug));
-
-    /// <summary>API detail URL derived from the stored canonical project URL's slug.</summary>
-    public string? TryApiDetailUrlFromProjectUrl(PlainString projectUrl)
-    {
-        var rawPath = projectUrl.Value;
-        var cut = rawPath.IndexOfAny(['?', '#']);
-        var path = (cut < 0 ? rawPath : rawPath[..cut]).TrimEnd('/');
-        var marker = "/jobs/o/";
-        var index = path.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var slug = path[(index + marker.Length)..];
-        return slug.Length == 0 ? null : BuildApiDetailUrl(slug);
-    }
+    public HttpUrl BuildApiDetailUrl(PlainString slug) =>
+        HttpUrl.From(PlainString.From(
+            ApiBase.Primitive.Value + string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                FindByPermalinkTemplate,
+                Uri.EscapeDataString(slug.Value))));
 
     /// <summary>Site-local numeric id: the job id's first 10 hex chars as a long (40-bit).</summary>
-    public static bool TrySiteProjectIdFromJobId(string jobId, out SiteProjectId id)
+    public static bool TrySiteProjectIdFromJobId(PlainString jobId, out SiteProjectId id)
     {
         id = default;
         if (jobId.Length < 10)
@@ -290,7 +273,7 @@ public sealed class ElharefaSource : ISourceDescriptor
             return false;
         }
 
-        var prefix = jobId[..10];
+        var prefix = jobId.Value[..10];
         if (!ulong.TryParse(prefix, System.Globalization.NumberStyles.HexNumber, null, out var value) || value == 0)
         {
             return false;
@@ -300,15 +283,15 @@ public sealed class ElharefaSource : ISourceDescriptor
     }
 
     /// <summary>Inverse of <see cref="TrySiteProjectIdFromJobId"/> — the API permalink suffix.</summary>
-    public static string PermalinkSuffixFromSiteProjectId(SiteProjectId id) =>
-        id.Primitive.Value.ToString("x10");
+    public static PlainString PermalinkSuffixFromSiteProjectId(SiteProjectId id) =>
+        PlainString.From(id.Primitive.Value.ToString("x10"));
 
     /// <summary>Site-local owner id: same 10-hex-prefix encoding applied to ownerId.</summary>
-    public static bool TryOwnerIdFromOwnerKey(string ownerKey, out OwnerId id)
+    public static bool TryOwnerIdFromOwnerKey(PlainString ownerKey, out OwnerId id)
     {
         id = default;
         if (ownerKey.Length < 10
-            || !ulong.TryParse(ownerKey[..10], System.Globalization.NumberStyles.HexNumber, null, out var value)
+            || !ulong.TryParse(ownerKey.Value[..10], System.Globalization.NumberStyles.HexNumber, null, out var value)
             || value == 0)
         {
             return false;

@@ -44,12 +44,13 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
         var summaries = new List<ProjectSummary>();
         var now = UtcTimestamp.Now();
         var pageIndex = 0;
+        var pageSize = PositiveInt.From(PlainInt.From(PageSize));
 
         while (summaries.Count < MaxJobsPerDiscovery)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var apiUrl = HttpUrl.From(PlainString.From(
-                ElharefaSource.Instance.BuildApiListUrl(pageIndex, PageSize)));
+            var apiUrl = ElharefaSource.Instance.BuildApiListUrl(
+                NonNegativeInt.From(PlainInt.From(pageIndex)), pageSize);
 
             var jsonResult = await _fetcher.GetStringAsync(apiUrl, cancellationToken).ConfigureAwait(false);
             if (jsonResult.IsError.Value)
@@ -100,7 +101,7 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
 
     private static ProjectSummary? TryBuildSummary(ElharefaJob job, UtcTimestamp now)
     {
-        if (!ElharefaSource.TrySiteProjectIdFromJobId(job.Id ?? string.Empty, out var siteId))
+        if (!ElharefaSource.TrySiteProjectIdFromJobId(PlainString.From(job.Id ?? string.Empty), out var siteId))
         {
             return null;
         }
@@ -169,7 +170,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
         CancellationToken cancellationToken = default)
     {
         var apiUrl = BuildApiUrlFromSiteId(projectId.ProjectId);
-        if (apiUrl is null)
+        if (apiUrl is not { } httpUrl)
         {
             return Result<ProjectDetails>.Err(HttpErrors.ParseFailed(
                 HttpUrl.From(PlainString.From(ElharefaSource.ApiRoot)),
@@ -177,7 +178,6 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
                 ElharefaSource.Instance.DisplayNameAr));
         }
 
-        var httpUrl = HttpUrl.From(PlainString.From(apiUrl));
         var jsonResult = await _fetcher.GetStringAsync(httpUrl, cancellationToken).ConfigureAwait(false);
 
         ElharefaJob? job = null;
@@ -215,7 +215,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
     /// Resolves the API URL from the site-local id alone: the id IS the job's
     /// 10-hex prefix, which <c>find-by-permalink</c> accepts directly (probe-verified).
     /// </summary>
-    private static string? BuildApiUrlFromSiteId(SiteProjectId siteProjectId)
+    private static HttpUrl? BuildApiUrlFromSiteId(SiteProjectId siteProjectId)
     {
         var suffix = ElharefaSource.PermalinkSuffixFromSiteProjectId(siteProjectId);
         return suffix.Length == 10 ? ElharefaSource.Instance.BuildApiDetailUrl(suffix) : null;
@@ -225,7 +225,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
     {
         var now = UtcTimestamp.Now();
         var slug = job.PermaLink ?? job.Id ?? string.Empty;
-        var siteId = ElharefaSource.TrySiteProjectIdFromJobId(job.Id ?? string.Empty, out var parsed)
+        var siteId = ElharefaSource.TrySiteProjectIdFromJobId(PlainString.From(job.Id ?? string.Empty), out var parsed)
             ? parsed
             : projectId.ProjectId;
 
@@ -256,7 +256,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
         var owner = new Owner
         {
             Source = ElharefaSource.Instance.Id,
-            OwnerId = ElharefaSource.TryOwnerIdFromOwnerKey(job.OwnerId ?? string.Empty, out var ownerId)
+            OwnerId = ElharefaSource.TryOwnerIdFromOwnerKey(PlainString.From(job.OwnerId ?? string.Empty), out var ownerId)
                 ? ownerId
                 : default,
             Name = PlainString.Empty,

@@ -141,7 +141,8 @@ public sealed class ElharefaSourceTests
     [Fact]
     public void BuildApiDetailUrl_EscapesArabicAndSpacedPermalinks()
     {
-        var url = ElharefaSource.Instance.BuildApiDetailUrl("وظيفة تسويق رقمي 60a4d940b0");
+        var url = ElharefaSource.Instance.BuildApiDetailUrl(
+            PlainString.From("وظيفة تسويق رقمي 60a4d940b0")).ToString();
 
         Assert.StartsWith(ApiRoot + "/jobs/find-by-permalink/", url);
         Assert.DoesNotContain(" ", url);
@@ -156,7 +157,9 @@ public sealed class ElharefaSourceTests
     {
         Assert.Equal(
             ApiRoot + "/jobs?Index=2&Size=24",
-            ElharefaSource.Instance.BuildApiListUrl(2, 24));
+            ElharefaSource.Instance.BuildApiListUrl(
+                NonNegativeInt.From(PlainInt.From(2)),
+                PositiveInt.From(PlainInt.From(24))).ToString());
     }
 
     [Fact]
@@ -167,10 +170,12 @@ public sealed class ElharefaSourceTests
         try
         {
             var source = new ElharefaSource();
-            Assert.Equal(LoopbackApi, source.ApiBase);
+            Assert.Equal(LoopbackApi, source.ApiBase.ToString());
             Assert.Equal(
                 LoopbackApi + "/jobs?Index=0&Size=24",
-                source.BuildApiListUrl(0, 24));
+                source.BuildApiListUrl(
+                    NonNegativeInt.From(PlainInt.From(0)),
+                    PositiveInt.From(PlainInt.From(24))).ToString());
         }
         finally
         {
@@ -185,7 +190,7 @@ public sealed class ElharefaSourceTests
             string.Equals(name, "MOSTAQLK_ELHAREFA_API_BASE_URL", StringComparison.Ordinal) ? "not a url" : null);
         try
         {
-            Assert.Equal(ApiRoot, new ElharefaSource().ApiBase);
+            Assert.Equal(ApiRoot, new ElharefaSource().ApiBase.ToString());
         }
         finally
         {
@@ -389,7 +394,7 @@ public sealed class ElharefaSourceTests
 
     private static SourceProjectId ProjectIdFor(string jobId)
     {
-        Assert.True(ElharefaSource.TrySiteProjectIdFromJobId(jobId, out var siteId));
+        Assert.True(ElharefaSource.TrySiteProjectIdFromJobId(PlainString.From(jobId), out var siteId));
         return new SourceProjectId(ElharefaSource.Instance.Id, siteId);
     }
 

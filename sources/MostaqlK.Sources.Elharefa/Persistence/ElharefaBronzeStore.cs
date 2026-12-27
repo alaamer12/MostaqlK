@@ -530,7 +530,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
             Name = row.owner_name is { } n ? PlainString.From(n) : PlainString.Empty,
             Rating = row.owner_total_rating is { } rating ? RatingScore.From(PlainDouble.From(rating)) : null,
         };
-        if (row.owner_key is { } key && ElharefaSource.TryOwnerIdFromOwnerKey(key, out var ownerId))
+        if (row.owner_key is { } key && ElharefaSource.TryOwnerIdFromOwnerKey(PlainString.From(key), out var ownerId))
         {
             owner.OwnerId = ownerId;
             owner.Attributes = await LoadOwnerAttributesAsync(connection, key, cancellationToken).ConfigureAwait(false);
