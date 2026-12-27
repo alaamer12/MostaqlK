@@ -45,6 +45,14 @@ public sealed class BronzeSilverCoordinator
     public bool IsMedallionSource(SourceId source) => _bindings.ContainsKey(source);
 
     /// <summary>
+    /// Resolves the Bronze binding for callers that manage their own transaction
+    /// (e.g. <c>AdminIngestionStore</c>) and need the store inside an existing
+    /// <see cref="DbWriteContext"/>.
+    /// </summary>
+    public bool TryGetBinding(SourceId source, out SourceMedallionBinding binding) =>
+        _bindings.TryGetValue(source, out binding!);
+
+    /// <summary>
     /// Commits a discovery summary: Bronze upsert + Silver summary insert in one
     /// transaction. Returns the Silver result; when no binding exists the legacy
     /// direct write is used.

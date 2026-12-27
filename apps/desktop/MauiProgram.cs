@@ -174,7 +174,15 @@ public static class MauiProgram
         builder.Services.AddSingleton<HttpClient>(sp =>
             sp.GetRequiredService<IHttpClientPolicyFactory>()
                 .Create(sp.GetRequiredService<SourceRegistry>().Get(SourceId.LegacyDefaultSource)));
-        builder.Services.AddSingleton(SqliteConnectionFactory.ForApplicationDatabase(AppPaths.DataDirectory));
+        builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
+            FilePathBrand.From(PlainString.From(SchemaVersionedDatabasePath.Resolve(
+                AppPaths.DataDirectory, SqliteConnectionFactory.CurrentSchemaVersion))),
+            ensureSchema: true,
+            schemaModules: new MostaqlK.Infrastructure.Database.Schema.ISchemaModule[]
+            {
+                new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
+                new MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeSchemaModule(),
+            }));
         builder.Services.AddSingleton<SourceReadiness>();
         // Platform-specific WAF token mints are registered by the MAUI host BEFORE AddMostaqlSource()
         // so MostaqlK.Engine stays platform-neutral and Admin/headless hosts fall back to UnavailableTokenMint.
@@ -355,6 +363,20 @@ public static class MauiProgram
         // (tray, dispatcher) capture the active instances at their own construction, exactly as
         // before. Object identity is unchanged while the active source is stable — same engine,
         // same budget, same telemetry; only a switch changes what a fresh resolution sees.
+        builder.Services.AddSingleton(sp => new MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator(
+            sp.GetRequiredService<SqliteConnectionFactory>(),
+            sp.GetRequiredService<IProjectRepository>(),
+            sp.GetRequiredService<IOwnerRepository>(),
+            sp.GetRequiredService<IProjectBidderRepository>(),
+            new MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator.SourceMedallionBinding[]
+            {
+                new(sp.GetRequiredService<MostaqlK.Infrastructure.Database.Medallion.ISourceBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Infrastructure.Database.Medallion.ISourceToCanonicalProjector>()),
+            }));
+        builder.Services.AddSingleton<MostaqlK.Infrastructure.Database.Medallion.ISourceBronzeStore,
+            MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Infrastructure.Database.Medallion.ISourceToCanonicalProjector,
+            MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>();
         builder.Services.AddSingleton(sp => new SourcePipelineFactory(
             sp.GetRequiredService<IProjectRepository>(),
             sp.GetRequiredService<IOwnerRepository>(),
@@ -384,7 +406,8 @@ public static class MauiProgram
             },
             () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
             sp.GetService<IFeatureFlagEvaluator>(),
-            sp.GetService<IAuthorityBus>()));
+            sp.GetService<IAuthorityBus>(),
+            sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>()));
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         // App-lifetime pipeline→store bridge (reactive-UI plan R0.3): the shared
         // ProjectFeedViewModel no longer subscribes to pipeline events itself, so desktop

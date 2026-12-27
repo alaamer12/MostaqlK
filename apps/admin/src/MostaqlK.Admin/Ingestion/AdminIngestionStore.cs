@@ -36,6 +36,7 @@ public sealed class AdminIngestionStore
     private readonly IProjectBidderRepository _bidders;
     private readonly IAnalyticsFeatureFacade _analytics;
     private readonly FieldDriftLogger? _driftLogger;
+    private readonly MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? _medallion;
 
     [ActivatorUtilitiesConstructor]
     public AdminIngestionStore(
@@ -46,7 +47,8 @@ public sealed class AdminIngestionStore
         IPerformerRepository performers,
         IProjectBidderRepository bidders,
         IFeatureFlagEvaluator featureFlags,
-        FieldDriftLogger? driftLogger = null)
+        FieldDriftLogger? driftLogger = null,
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
     {
         _connectionFactory = connectionFactory;
         _registry = registry;
@@ -56,6 +58,7 @@ public sealed class AdminIngestionStore
         _bidders = bidders;
         _analytics = new AnalyticsFeatureFacade(featureFlags);
         _driftLogger = driftLogger;
+        _medallion = medallionCoordinator;
         IngestionSchema.Ensure(connectionFactory);
         InitializeSources(registry.All.Select(descriptor => descriptor.Id));
     }
@@ -669,6 +672,16 @@ public sealed class AdminIngestionStore
             {
                 details.Owner.Source = lease.Source;
                 await UpsertOwnerAsync(writeContext, details.Owner, now, cancellationToken);
+            }
+
+            // Medallion Bronze upsert inside the same lease-guarded transaction
+            // (ADR-0023): Silver projection follows in UpsertDetailsProjectAsync.
+            if (_medallion is not null
+                && _medallion.TryGetBinding(details.Source, out var binding))
+            {
+                details.BronzeSyncedAtUtc = UtcTimestamp.Now();
+                var bronzeResult = await binding.Store.UpsertDetailsAsync(details, writeContext, cancellationToken).ConfigureAwait(false);
+                EnsureOk(bronzeResult);
             }
 
             await UpsertDetailsProjectAsync(writeContext, details, cancellationToken);
@@ -1453,10 +1466,18 @@ public sealed class AdminIngestionStore
             summary.DiscoveredAt = UtcTimestamp.From(UtcInstant.From(now));
         }
 
+        var writeContext = new DbWriteContext(connection, transaction);
+        if (_medallion is not null
+            && _medallion.TryGetBinding(summary.Source, out var binding))
+        {
+            var bronzeResult = await binding.Store.UpsertSummaryAsync(summary, writeContext, cancellationToken).ConfigureAwait(false);
+            EnsureOk(bronzeResult);
+        }
+
         var result = await _projects.InsertSummaryAsync(
             summary,
             ProjectSummaryWritePolicy.UpsertMutableFields,
-            new DbWriteContext(connection, transaction),
+            writeContext,
             cancellationToken);
         EnsureOk(result);
     }
