@@ -188,11 +188,17 @@ public sealed class ProjectRepository : IProjectRepository
     /// </summary>
     private static string? EnrichedContractViolation(ProjectDetails details)
     {
-        if (details.Budget is null) return "budget";
+        // Shape-aware contract (ADR-0023, core v16): honest absences satisfy the
+        // requirement — 'unset' budget, withheld client identity, and bucket/
+        // recurring/unset duration are first-class states, not missing data.
+        if (details.Budget is null && details.BudgetShape != BudgetShapeKind.Unset) return "budget";
         if (details.ProjectStatus is null) return "project_status";
-        if (details.Owner.Name.IsNullOrWhiteSpace) return "client_name";
+        var identityWithheld = details.ClientIdentityState is ClientIdentityState.Anonymous or ClientIdentityState.AuthGated;
+        if (details.Owner.Name.IsNullOrWhiteSpace && !identityWithheld) return "client_name";
         if (details.EnrichedAt is null) return "enriched_at";
-        if (details.DeliveryDays is null && details.RenewalPeriod is null) return "delivery_days";
+        var durationHonest = details.DeliveryDays is not null || details.RenewalPeriod is not null
+            || details.DurationShape is DurationShapeKind.Recurring or DurationShapeKind.Bucket or DurationShapeKind.Unset;
+        if (!durationHonest) return "delivery_days";
         return null;
     }
 
@@ -288,13 +294,17 @@ public sealed class ProjectRepository : IProjectRepository
                          publish_time_number, publish_time_text,
                          proposal_count, proposal_count_text, description, budget, project_type,
                          renewal_period, delivery_days,
-                         project_status, executor_name, owner_id, enrichment_status, discovered_at, enriched_at)
+                         project_status, executor_name, owner_id, enrichment_status, discovered_at, enriched_at,
+                         budget_shape, budget_min, budget_max, budget_currency,
+                         duration_shape, client_identity_state, bronze_synced_at_utc)
                     VALUES
                         (@project_id, @source_id, @site_project_id, @title, @url, @client_name, @client_meta,
                          @publish_time_number, @publish_time_text,
                          @proposal_count, @proposal_count_text, @description, @budget, @project_type,
                          @renewal_period, @delivery_days,
-                         @project_status, @executor_name, @owner_id, @enrichment_status, @discovered_at, @enriched_at)
+                         @project_status, @executor_name, @owner_id, @enrichment_status, @discovered_at, @enriched_at,
+                         COALESCE(@budget_shape, 'unknown'), @budget_min, @budget_max, @budget_currency,
+                         COALESCE(@duration_shape, 'unknown'), COALESCE(@client_identity_state, 'unknown'), @bronze_synced_at_utc)
                     ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                         title = excluded.title,
                         url = excluded.url,
@@ -344,14 +354,35 @@ public sealed class ProjectRepository : IProjectRepository
                         enrichment_status = excluded.enrichment_status,
                         enrichment_error = NULL,
                         enrichment_error_at = NULL,
-                        enriched_at = COALESCE(excluded.enriched_at, projects.enriched_at);
+                        enriched_at = COALESCE(excluded.enriched_at, projects.enriched_at),
+                        -- Medallion shape columns (ADR-0023): the raw parameter is
+                        -- NULL when the projector did not set it, so COALESCE keeps
+                        -- the stored shape instead of overwriting with 'unknown'.
+                        budget_shape = COALESCE(@budget_shape, projects.budget_shape),
+                        -- An explicit 'unset' shape clears stale bounds so the row
+                        -- can never carry numeric residue under a non-numeric shape.
+                        budget_min = CASE WHEN @budget_shape = 'unset' THEN NULL
+                            ELSE COALESCE(@budget_min, projects.budget_min) END,
+                        budget_max = CASE WHEN @budget_shape = 'unset' THEN NULL
+                            ELSE COALESCE(@budget_max, projects.budget_max) END,
+                        budget_currency = CASE WHEN @budget_shape = 'unset' THEN NULL
+                            ELSE COALESCE(@budget_currency, projects.budget_currency) END,
+                        duration_shape = COALESCE(@duration_shape, projects.duration_shape),
+                        client_identity_state = COALESCE(@client_identity_state, projects.client_identity_state),
+                        bronze_synced_at_utc = COALESCE(@bronze_synced_at_utc, projects.bronze_synced_at_utc);
                     """;
                 upsertCommand.Parameters.AddWithValue("@project_id", internalId);
                 upsertCommand.Parameters.AddWithValue("@source_id", details.Source.ToString());
                 upsertCommand.Parameters.AddWithValue("@site_project_id", details.ProjectId.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@title", details.Title.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@url", details.Url.Primitive.Value);
-                upsertCommand.Parameters.AddWithValue("@client_name", details.Owner.Name.Value);
+                // Withheld client identity (anonymous/auth_gated) or an empty name
+                // stores NULL — the display layer renders the honest label.
+                upsertCommand.Parameters.AddWithValue("@client_name",
+                    details.Owner.Name.IsNullOrWhiteSpace
+                    || details.ClientIdentityState is ClientIdentityState.Anonymous or ClientIdentityState.AuthGated
+                        ? DBNull.Value
+                        : details.Owner.Name.Value);
                 upsertCommand.Parameters.AddWithValue("@client_meta", details.ClientMeta is null ? DBNull.Value : details.ClientMeta.Value.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_number", details.PublishTimeNumber.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_text", details.PublishTimeText.Value);
@@ -368,6 +399,13 @@ public sealed class ProjectRepository : IProjectRepository
                 upsertCommand.Parameters.AddWithValue("@enrichment_status", details.EnrichmentStatus.ToString());
                 upsertCommand.Parameters.AddWithValue("@discovered_at", details.DiscoveredAt != default ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive) : CanonicalTimestamp.NowUtcIso());
                 upsertCommand.Parameters.AddWithValue("@enriched_at", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
+                upsertCommand.Parameters.AddWithValue("@budget_shape", details.BudgetShape is null ? DBNull.Value : details.BudgetShape.Value.ToWire().Value);
+                upsertCommand.Parameters.AddWithValue("@budget_min", details.BudgetMin is null ? DBNull.Value : details.BudgetMin.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@budget_max", details.BudgetMax is null ? DBNull.Value : details.BudgetMax.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@budget_currency", details.BudgetCurrency is null ? DBNull.Value : details.BudgetCurrency.Value.ToString());
+                upsertCommand.Parameters.AddWithValue("@duration_shape", details.DurationShape is null ? DBNull.Value : details.DurationShape.Value.ToWire().Value);
+                upsertCommand.Parameters.AddWithValue("@client_identity_state", details.ClientIdentityState is null ? DBNull.Value : details.ClientIdentityState.Value.ToWire().Value);
+                upsertCommand.Parameters.AddWithValue("@bronze_synced_at_utc", details.BronzeSyncedAtUtc is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.BronzeSyncedAtUtc.Value.Primitive));
                 await upsertCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 

@@ -1899,3 +1899,56 @@ static MostaqlK.Types.Brands.AttributeSectionKindExtensions.TryParseWire(Mostaql
 static MostaqlK.Types.Brands.AttributeValueKindExtensions.ToWire(this MostaqlK.Types.Brands.AttributeValueKind kind) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.AttributeValueKindExtensions.TryParseWire(MostaqlK.Types.Primitives.PlainString wire, out MostaqlK.Types.Brands.AttributeValueKind kind) -> bool
 ~override MostaqlK.Types.Brands.AttributeKey.Equals(object obj) -> bool
+MostaqlK.Types.Brands.BudgetShapeKind.Exact = 0 -> MostaqlK.Types.Brands.BudgetShapeKind
+MostaqlK.Types.Brands.BudgetShapeKind.Range = 1 -> MostaqlK.Types.Brands.BudgetShapeKind
+MostaqlK.Types.Brands.BudgetShapeKind.HourlyRange = 2 -> MostaqlK.Types.Brands.BudgetShapeKind
+MostaqlK.Types.Brands.BudgetShapeKind.Qualitative = 3 -> MostaqlK.Types.Brands.BudgetShapeKind
+MostaqlK.Types.Brands.BudgetShapeKind.Unset = 4 -> MostaqlK.Types.Brands.BudgetShapeKind
+MostaqlK.Types.Brands.BudgetShapeKind.Unknown = 5 -> MostaqlK.Types.Brands.BudgetShapeKind
+MostaqlK.Types.Brands.BudgetShapeKind
+MostaqlK.Types.Brands.DurationShapeKind.ExactDays = 0 -> MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.DurationShapeKind.RangeDays = 1 -> MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.BudgetShapeKindExtensions
+MostaqlK.Types.Brands.DurationShapeKind.Recurring = 2 -> MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.BudgetShapeKindJsonConverter
+MostaqlK.Types.Brands.BudgetShapeKindJsonConverter.BudgetShapeKindJsonConverter() -> void
+MostaqlK.Types.Brands.DurationShapeKind.Bucket = 3 -> MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.DurationShapeKind.Unset = 4 -> MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.DurationShapeKind.Unknown = 5 -> MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.ClientIdentityState.Named = 0 -> MostaqlK.Types.Brands.ClientIdentityState
+MostaqlK.Types.Brands.ClientIdentityState.Anonymous = 1 -> MostaqlK.Types.Brands.ClientIdentityState
+MostaqlK.Types.Brands.ClientIdentityState.AuthGated = 2 -> MostaqlK.Types.Brands.ClientIdentityState
+MostaqlK.Types.Brands.DurationShapeKindJsonConverter
+MostaqlK.Types.Brands.DurationShapeKindJsonConverter.DurationShapeKindJsonConverter() -> void
+MostaqlK.Types.Brands.ClientIdentityState
+MostaqlK.Types.Brands.ClientIdentityState.Unknown = 3 -> MostaqlK.Types.Brands.ClientIdentityState
+MostaqlK.Types.Brands.DurationShapeKindExtensions
+MostaqlK.Types.Brands.ClientIdentityStateJsonConverter
+MostaqlK.Types.Brands.ClientIdentityStateJsonConverter.ClientIdentityStateJsonConverter() -> void
+MostaqlK.Types.Brands.ClientIdentityStateExtensions
+MostaqlK.Types.Brands.BronzePayloadHash
+MostaqlK.Types.Brands.BronzePayloadHash.BronzePayloadHash() -> void
+static MostaqlK.Types.Brands.BronzePayloadHash.operator !=(MostaqlK.Types.Brands.BronzePayloadHash left, MostaqlK.Types.Brands.BronzePayloadHash right) -> bool
+static MostaqlK.Types.Brands.BronzePayloadHash.operator ==(MostaqlK.Types.Brands.BronzePayloadHash left, MostaqlK.Types.Brands.BronzePayloadHash right) -> bool
+override MostaqlK.Types.Brands.BronzePayloadHash.GetHashCode() -> int
+~override MostaqlK.Types.Brands.BronzePayloadHash.Equals(object obj) -> bool
+MostaqlK.Types.Brands.BronzePayloadHash.Equals(MostaqlK.Types.Brands.BronzePayloadHash other) -> bool
+MostaqlK.Types.Brands.BronzePayloadHashJsonConverter
+MostaqlK.Types.Brands.BronzePayloadHashJsonConverter.BronzePayloadHashJsonConverter() -> void
+MostaqlK.Types.Brands.BronzePayloadHash.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.BronzePayloadHash.AsPlain() -> MostaqlK.Types.Primitives.PlainString
+static MostaqlK.Types.Brands.BronzePayloadHash.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.BronzePayloadHash
+static MostaqlK.Types.Brands.BronzePayloadHash.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.BronzePayloadHash hash) -> bool
+static MostaqlK.Types.Brands.ClientIdentityStateExtensions.ToWire(this MostaqlK.Types.Brands.ClientIdentityState state) -> MostaqlK.Types.Primitives.LowercaseString
+override MostaqlK.Types.Brands.BronzePayloadHash.ToString() -> string!
+static MostaqlK.Types.Brands.BronzePayloadHash.Compute(MostaqlK.Types.Primitives.PlainString payload) -> MostaqlK.Types.Brands.BronzePayloadHash
+static MostaqlK.Types.Brands.ClientIdentityStateExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.ClientIdentityState state) -> bool
+static MostaqlK.Types.Brands.ClientIdentityStateExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.ClientIdentityState fallback = MostaqlK.Types.Brands.ClientIdentityState.Unknown) -> MostaqlK.Types.Brands.ClientIdentityState
+static MostaqlK.Types.Brands.DurationShapeKindExtensions.ToWire(this MostaqlK.Types.Brands.DurationShapeKind shape) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.BudgetShapeKindExtensions.ToWire(this MostaqlK.Types.Brands.BudgetShapeKind shape) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.BudgetShapeKindExtensions.HasNumericBounds(this MostaqlK.Types.Brands.BudgetShapeKind shape) -> bool
+static MostaqlK.Types.Brands.BudgetShapeKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.BudgetShapeKind fallback = MostaqlK.Types.Brands.BudgetShapeKind.Unknown) -> MostaqlK.Types.Brands.BudgetShapeKind
+static MostaqlK.Types.Brands.DurationShapeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.DurationShapeKind shape) -> bool
+static MostaqlK.Types.Brands.BudgetShapeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.BudgetShapeKind shape) -> bool
+static MostaqlK.Types.Brands.DurationShapeKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.DurationShapeKind fallback = MostaqlK.Types.Brands.DurationShapeKind.Unknown) -> MostaqlK.Types.Brands.DurationShapeKind

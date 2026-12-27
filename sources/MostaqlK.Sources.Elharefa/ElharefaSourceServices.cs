@@ -246,25 +246,32 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             .ToList();
 
         var statusText = ElharefaJson.StatusText(job.Status);
-        var deliveryDays = DeliveryDaysFrom(job);
         var renewalPeriod = job.JobType == 3
             ? ScrapedText.RenewalPeriod(PlainString.From("Monthly"))
             : null;
 
-        // Client profiles are auth-gated (401); the generic label mirrors the
-        // Upwork module's honest "Upwork client" fallback.
+        // Client profiles are auth-gated (401 upstream): the owner name stays
+        // honestly empty and client_identity_state records why (ADR-0023). The
+        // display layer renders the localized label — nothing is fabricated.
         var owner = new Owner
         {
             Source = ElharefaSource.Instance.Id,
             OwnerId = ElharefaSource.TryOwnerIdFromOwnerKey(job.OwnerId ?? string.Empty, out var ownerId)
                 ? ownerId
                 : default,
-            Name = PlainString.From("Elharefa client"),
+            Name = PlainString.Empty,
             Rating = RatingFromScore(job.TotalRating),
             Attributes = ElharefaJson.BuildOwnerAttributes(job),
         };
 
-        var details = new ProjectDetails
+        // Canonical shapes come from the single shared derivation (ADR-0023):
+        // 0/0 budget → 'unset', duration enum → 'bucket', jobType=3 → 'recurring',
+        // withheld client identity → 'auth_gated'. No synthetic day arithmetic.
+        var shapes = Persistence.ElharefaShapes.Derive(
+            job.BudgetFrom, job.BudgetTo, job.Currency, job.JobType, job.Duration,
+            hasClientName: false);
+
+        return new ProjectDetails
         {
             Source = ElharefaSource.Instance.Id,
             ProjectId = siteId,
@@ -272,64 +279,29 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             Url = ElharefaSource.Instance.BuildProjectUrl(siteId),
             Description = PlainString.From(job.Details ?? string.Empty),
             Budget = ElharefaJson.BudgetValue(job),
+            BudgetShape = shapes.BudgetShape,
+            BudgetMin = shapes.BudgetMin,
+            BudgetMax = shapes.BudgetMax,
+            BudgetCurrency = shapes.BudgetCurrency,
+            DurationShape = shapes.DurationShape,
+            ClientIdentityState = shapes.ClientIdentity,
             ProjectStatus = statusText is { } st ? ProjectStatusText.From(PlainString.From(st)) : null,
             PublishTimeText = job.Created is { } created ? PlainString.From(created) : PlainString.Empty,
             ProposalCount = job.TotalProposals is { } proposals
                 ? ProposalCount.From(PlainInt.From(proposals))
                 : default,
             ProposalCountText = ElharefaJson.ProposalCountText(job),
-            DeliveryDays = deliveryDays,
             RenewalPeriod = renewalPeriod,
             Skills = skills,
             Owner = owner,
             Attachments = attachments,
             Attributes = ElharefaJson.BuildAttributes(job, slug),
-            EnrichmentStatus = EnrichmentStatus.Enriched,
+            EnrichmentStatus = statusText is null ? EnrichmentStatus.Failed : EnrichmentStatus.Enriched,
             DiscoveredAt = now,
-            EnrichedAt = now,
+            EnrichedAt = statusText is null ? null : now,
         };
-
-        // Enriched is a claim the repository contract enforces: downgrade honestly
-        // when the payload could not satisfy a required column.
-        var missing = new List<string>();
-        if (details.Budget is null) missing.Add("budget");
-        if (details.ProjectStatus is null) missing.Add("project_status");
-        if (details.Owner.Name.IsNullOrWhiteSpace) missing.Add("client_name");
-        if (details.DeliveryDays is null && details.RenewalPeriod is null) missing.Add("delivery_days");
-        if (missing.Count > 0)
-        {
-            details.EnrichmentStatus = EnrichmentStatus.Failed;
-            details.EnrichedAt = null;
-        }
-
-        return details;
     }
 
     private static RatingScore? RatingFromScore(decimal? score) =>
         score is >= 0 and <= 5 ? RatingScore.From(PlainDouble.From((double)score.Value)) : null;
-
-    /// <summary>
-    /// <c>deadline − created</c> in whole days when both ISO timestamps parse and
-    /// the span is positive — the API exposes no explicit duration-in-days field,
-    /// and the verified <c>duration</c> enum is an engagement bucket, not a count.
-    /// </summary>
-    private static DurationDays? DeliveryDaysFrom(ElharefaJob job)
-    {
-        if (!DateTimeOffset.TryParse(
-                job.Created,
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None,
-                out var created)
-            || !DateTimeOffset.TryParse(
-                job.Deadline,
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None,
-                out var deadline))
-        {
-            return null;
-        }
-
-        var days = (int)Math.Round((deadline - created).TotalDays);
-        return days is > 0 and <= 3650 ? DurationDays.From(PlainInt.From(days)) : null;
-    }
 }
