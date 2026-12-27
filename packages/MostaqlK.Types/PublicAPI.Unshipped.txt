@@ -1948,6 +1948,7 @@ static MostaqlK.Types.Brands.ClientIdentityStateExtensions.ParseOrDefault(Mostaq
 static MostaqlK.Types.Brands.DurationShapeKindExtensions.ToWire(this MostaqlK.Types.Brands.DurationShapeKind shape) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.BudgetShapeKindExtensions.ToWire(this MostaqlK.Types.Brands.BudgetShapeKind shape) -> MostaqlK.Types.Primitives.LowercaseString
 static MostaqlK.Types.Brands.BudgetShapeKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.BudgetShapeKind fallback = MostaqlK.Types.Brands.BudgetShapeKind.Unknown) -> MostaqlK.Types.Brands.BudgetShapeKind
+static MostaqlK.Types.Brands.BudgetShapeKindExtensions.HasNumericBounds(this MostaqlK.Types.Brands.BudgetShapeKind shape) -> bool
 static MostaqlK.Types.Brands.DurationShapeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.DurationShapeKind shape) -> bool
 static MostaqlK.Types.Brands.BudgetShapeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.BudgetShapeKind shape) -> bool
 static MostaqlK.Types.Brands.DurationShapeKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.DurationShapeKind fallback = MostaqlK.Types.Brands.DurationShapeKind.Unknown) -> MostaqlK.Types.Brands.DurationShapeKind

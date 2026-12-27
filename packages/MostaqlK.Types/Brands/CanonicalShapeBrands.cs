@@ -48,6 +48,17 @@ public static class BudgetShapeKindExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown BudgetShapeKind value."),
     };
 
+    /// <summary>
+    /// Whether the shape may carry numeric budget bounds and a currency
+    /// (ADR-0023). Mirrors the Silver <c>trg_projects_budget_bounds</c>
+    /// trigger: only <see cref="BudgetShapeKind.Exact"/>,
+    /// <see cref="BudgetShapeKind.Range"/> and
+    /// <see cref="BudgetShapeKind.HourlyRange"/> qualify — qualitative,
+    /// unset and unknown shapes must project NULL bounds/currency.
+    /// </summary>
+    public static bool HasNumericBounds(this BudgetShapeKind shape) => shape is
+        BudgetShapeKind.Exact or BudgetShapeKind.Range or BudgetShapeKind.HourlyRange;
+
     /// <summary>Attempts to parse a wire name or enum name into <see cref="BudgetShapeKind"/>.</summary>
     public static bool TryParse(PlainString raw, out BudgetShapeKind shape)
     {
