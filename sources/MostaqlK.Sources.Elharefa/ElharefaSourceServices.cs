@@ -106,7 +106,7 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
         }
 
         var slug = job.PermaLink ?? job.Id ?? string.Empty;
-        var title = (job.Title ?? slug).Trim();
+        var title = ElharefaJson.TitleText(job, slug);
         if (title.Length == 0)
         {
             return null;
@@ -115,10 +115,6 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
         var skillsText = job.JobSkills is { Count: > 0 }
             ? PlainString.From(string.Join(" ", job.JobSkills.Select(s => s.Name).Where(n => !string.IsNullOrWhiteSpace(n))))
             : PlainString.Empty;
-
-        BudgetText? budgetText = ElharefaJson.BudgetText(job) is { } budget
-            ? BudgetText.From(PlainString.From(budget))
-            : null;
 
         return new ProjectSummary
         {
@@ -131,8 +127,8 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
             ProposalCount = job.TotalProposals is { } proposals
                 ? ProposalCount.From(PlainInt.From(proposals))
                 : default,
-            ProposalCountText = PlainString.From(job.TotalProposals?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty),
-            Budget = budgetText,
+            ProposalCountText = ElharefaJson.ProposalCountText(job),
+            Budget = ElharefaJson.BudgetValue(job),
             SkillsText = skillsText,
             Description = PlainString.From(job.Details ?? string.Empty),
             ProjectStatus = ElharefaJson.StatusText(job.Status) is { } status
@@ -142,6 +138,7 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
             DiscoveredAt = now,
         };
     }
+
 }
 
 /// <summary>
@@ -248,10 +245,6 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             })
             .ToList();
 
-        BudgetText? budgetText = ElharefaJson.BudgetText(job) is { } budget
-            ? BudgetText.From(PlainString.From(budget))
-            : null;
-
         var statusText = ElharefaJson.StatusText(job.Status);
         var deliveryDays = DeliveryDaysFrom(job);
         var renewalPeriod = job.JobType == 3
@@ -271,21 +264,20 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             Attributes = ElharefaJson.BuildOwnerAttributes(job),
         };
 
-        var now2 = now;
         var details = new ProjectDetails
         {
             Source = ElharefaSource.Instance.Id,
             ProjectId = siteId,
-            Title = ProjectTitle.From(PlainString.From((job.Title ?? slug).Trim())),
+            Title = ProjectTitle.From(PlainString.From(ElharefaJson.TitleText(job, slug))),
             Url = ElharefaSource.Instance.BuildProjectUrl(siteId),
             Description = PlainString.From(job.Details ?? string.Empty),
-            Budget = budgetText,
+            Budget = ElharefaJson.BudgetValue(job),
             ProjectStatus = statusText is { } st ? ProjectStatusText.From(PlainString.From(st)) : null,
             PublishTimeText = job.Created is { } created ? PlainString.From(created) : PlainString.Empty,
             ProposalCount = job.TotalProposals is { } proposals
                 ? ProposalCount.From(PlainInt.From(proposals))
                 : default,
-            ProposalCountText = PlainString.From(job.TotalProposals?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty),
+            ProposalCountText = ElharefaJson.ProposalCountText(job),
             DeliveryDays = deliveryDays,
             RenewalPeriod = renewalPeriod,
             Skills = skills,
@@ -293,8 +285,8 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             Attachments = attachments,
             Attributes = ElharefaJson.BuildAttributes(job, slug),
             EnrichmentStatus = EnrichmentStatus.Enriched,
-            DiscoveredAt = now2,
-            EnrichedAt = now2,
+            DiscoveredAt = now,
+            EnrichedAt = now,
         };
 
         // Enriched is a claim the repository contract enforces: downgrade honestly

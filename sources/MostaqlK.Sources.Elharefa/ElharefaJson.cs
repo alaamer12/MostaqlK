@@ -17,7 +17,7 @@ namespace MostaqlK.Sources.Elharefa;
 /// from the site's own Angular bundle and locale files — unknown codes still
 /// persist as raw-code attributes only.
 /// </summary>
-public sealed class ElharefaJob
+internal sealed class ElharefaJob
 {
     [JsonPropertyName("id")] public string? Id { get; set; }
     [JsonPropertyName("ownerId")] public string? OwnerId { get; set; }
@@ -50,7 +50,7 @@ public sealed class ElharefaJob
 /// Every <see cref="Items"/> entry is a complete job payload — the same shape
 /// <c>find-by-permalink</c> returns — so bulk discovery needs no per-job calls.
 /// </summary>
-public sealed class ElharefaJobListResponse
+internal sealed class ElharefaJobListResponse
 {
     [JsonPropertyName("items")] public List<ElharefaJob>? Items { get; set; }
     [JsonPropertyName("index")] public int? Index { get; set; }
@@ -59,14 +59,14 @@ public sealed class ElharefaJobListResponse
     [JsonPropertyName("totalPages")] public int? TotalPages { get; set; }
 }
 
-public sealed class ElharefaJobSkill
+internal sealed class ElharefaJobSkill
 {
     [JsonPropertyName("id")] public string? Id { get; set; }
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("order")] public int? Order { get; set; }
 }
 
-public sealed class ElharefaAttachment
+internal sealed class ElharefaAttachment
 {
     [JsonPropertyName("id")] public string? Id { get; set; }
     [JsonPropertyName("name")] public string? Name { get; set; }
@@ -75,7 +75,7 @@ public sealed class ElharefaAttachment
 }
 
 /// <summary>JSON boundary helpers — parse once, map to domain models.</summary>
-public static class ElharefaJson
+internal static class ElharefaJson
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -179,6 +179,17 @@ public static class ElharefaJson
         var range = to is null ? from : $"{from} - {to}";
         return Codes.CurrencyLabel(job.Currency) is { } currency ? $"{range} {currency}" : range;
     }
+
+    /// <summary>Budget brand for domain mapping; null when <see cref="BudgetText(ElharefaJob)"/> yields no budget.</summary>
+    public static MostaqlK.Types.Brands.BudgetText? BudgetValue(ElharefaJob job) =>
+        BudgetText(job) is { } text ? MostaqlK.Types.Brands.BudgetText.From(PlainString.From(text)) : null;
+
+    /// <summary>Display title: the API title, falling back to the permalink slug; trimmed, may be empty.</summary>
+    public static string TitleText(ElharefaJob job, string slug) => (job.Title ?? slug).Trim();
+
+    /// <summary>Proposal-count display text in invariant digits (empty when the API omits the field).</summary>
+    public static PlainString ProposalCountText(ElharefaJob job) =>
+        PlainString.From(job.TotalProposals?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
 
     /// <summary>
     /// Job-status code → Arabic display text, verified against the site's own

@@ -220,7 +220,7 @@ public sealed class ElharefaSource : ISourceDescriptor
     /// is the zero-based page offset and <paramref name="size"/> the page size.
     /// </summary>
     public string BuildApiListUrl(int index, int size) =>
-        $"{ApiBase}{JobsApiPath}?Index={index}&Size={size}";
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{ApiBase}{JobsApiPath}?Index={index}&Size={size}");
 
     /// <summary>
     /// Public site listing URL kept for callers that need the human-facing jobs
