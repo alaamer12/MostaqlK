@@ -206,7 +206,7 @@ public sealed class SchemaMigrationTests
     }
 
     [Fact]
-    public async Task Core_v14_schema_is_normalized_fk_clean_and_fk_pragma_restored()
+    public async Task Core_current_schema_is_normalized_fk_clean_and_fk_pragma_restored()
     {
         using var fixture = new SchemaFixture();
         using (SqliteConnection connection = fixture.Factory.CreateConnection())
@@ -249,7 +249,11 @@ public sealed class SchemaMigrationTests
                 }
 
                 Assert.DoesNotContain(names, n => string.Equals(n, "is_unread", StringComparison.Ordinal));
-                Assert.Equal(24, names.Count);
+                // core v16: 24 normalized columns + 7 medallion shape columns (ADR-0023).
+                Assert.Equal(31, names.Count);
+                Assert.Contains(names, n => string.Equals(n, "budget_shape", StringComparison.Ordinal));
+                Assert.Contains(names, n => string.Equals(n, "client_identity_state", StringComparison.Ordinal));
+                Assert.Contains(names, n => string.Equals(n, "bronze_synced_at_utc", StringComparison.Ordinal));
             }
         }
     }

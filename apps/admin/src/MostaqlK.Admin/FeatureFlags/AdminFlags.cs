@@ -16,6 +16,10 @@ public static class AdminFlags
     // owner: admin · type: ops · review-by: 2027-06-01
     public static FeatureFlagKey OpsPlatformApiV1 { get; } = Key("ops.platform_api.v1.enabled");
 
+    // owner: admin · type: ops · review-by: 2027-06-01
+    public static FeatureFlagKey OpsSourcesElharefaBrowserFallback { get; } =
+        Key("ops.sources.elharefa_fallback.enabled");
+
     /// <summary>Admin-owned definitions.</summary>
     public static IReadOnlyList<FeatureFlagDefinition> Definitions { get; } =
     [
@@ -30,6 +34,18 @@ public static class AdminFlags
             PlainString.From("2027-06-01"),
             CleanupTicket: null,
             NonEmptyString.From(PlainString.From("Platform API v1 consumer surface."))),
+        new FeatureFlagDefinition(
+            OpsSourcesElharefaBrowserFallback,
+            FlagType.Ops,
+            FlagMode.SoftGate,
+            FlagStatus.Off,
+            Parent: MostaqlKFlags.RelSourcesElharefa,
+            NonEmptyString.From(PlainString.From("admin")),
+            PlainBool.False,
+            PlainString.From("2027-06-01"),
+            CleanupTicket: null,
+            NonEmptyString.From(PlainString.From(
+                "Playwright browser fallback for the Elharefa JSON API — last resort when the primary HttpClient path is blocked."))),
     ];
 
     /// <summary>Cross-surface catalog merged with the admin-owned definitions.</summary>

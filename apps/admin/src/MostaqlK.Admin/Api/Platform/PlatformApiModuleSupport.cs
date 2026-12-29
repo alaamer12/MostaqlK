@@ -25,6 +25,7 @@ public static class PlatformApiModuleSupport
         "durationText", "ownerRating", "skills", "firstEnrichedAtUtc",
         "clientName", "projectStatus", "projectType", "renewalPeriod",
         "deliveryDays", "executorName", "discoveredAtUtc", "enrichedAtUtc",
+        "attributes", "ownerAttributes",
     };
 
     /// <summary>Reads and validates <c>maxPageSize</c> (contract: strict 400 on 0/&lt;0/&gt;100/non-integer).</summary>
@@ -167,7 +168,9 @@ public static class PlatformApiModuleSupport
         PlatformFeedStore.FeedRow row,
         IReadOnlyList<string> skills,
         bool detail,
-        SourceRegistry sources)
+        SourceRegistry sources,
+        IReadOnlyList<PlatformFeedStore.AttributeRow>? attributes = null,
+        IReadOnlyList<PlatformFeedStore.AttributeRow>? ownerAttributes = null)
     {
         var (currencyIso, placement) = ResolveCurrency(row.SourceId, sources);
         var obj = new JsonObject
@@ -206,10 +209,25 @@ public static class PlatformApiModuleSupport
             obj["executorName"] = row.ExecutorName;
             obj["discoveredAtUtc"] = row.DiscoveredAtUtc;
             obj["enrichedAtUtc"] = row.EnrichedAtUtc;
+            obj["attributes"] = attributes is null ? null : AttributesJson(attributes);
+            obj["ownerAttributes"] = ownerAttributes is null ? null : AttributesJson(ownerAttributes);
         }
 
         return obj;
     }
+
+    /// <summary>Projects one attribute row list into the contract's lossless shape.</summary>
+    private static JsonArray AttributesJson(IReadOnlyList<PlatformFeedStore.AttributeRow> rows) =>
+        new([.. rows.Select(r => (JsonNode?)new JsonObject
+        {
+            ["key"] = r.Key,
+            ["section"] = r.Section,
+            ["ordinal"] = r.Ordinal,
+            ["valueKind"] = r.ValueKind,
+            ["rawValue"] = r.RawValue,
+            ["normalizedValue"] = r.NormalizedValue,
+            ["unit"] = r.Unit,
+        })]);
 
     /// <summary>Resolves display currency from the source descriptor; USD/suffix fallback.</summary>
     private static (string Iso, string Placement) ResolveCurrency(string sourceId, SourceRegistry sources)

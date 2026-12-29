@@ -30,6 +30,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Sources.Upwork;
 using MostaqlK.Types.Brands;
@@ -175,7 +176,18 @@ public static class MauiProgram
         builder.Services.AddSingleton<HttpClient>(sp => SharedSourceHttpClient.Create(
             sp.GetRequiredService<SourceRegistry>(),
             sp.GetRequiredService<IHttpClientPolicyFactory>()));
-        builder.Services.AddSingleton(SqliteConnectionFactory.ForApplicationDatabase(AppPaths.DataDirectory));
+        builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
+            FilePathBrand.From(PlainString.From(SchemaVersionedDatabasePath.Resolve(
+                AppPaths.DataDirectory, SqliteConnectionFactory.CurrentSchemaVersion))),
+            ensureSchema: true,
+            schemaModules: new MostaqlK.Infrastructure.Database.Schema.ISchemaModule[]
+            {
+                new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
+                new MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeSchemaModule(),
+                new MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeSchemaModule(),
+                new MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeSchemaModule(),
+                new MostaqlK.Sources.Upwork.Persistence.UpworkBronzeSchemaModule(),
+            }));
         builder.Services.AddSingleton<SourceReadiness>();
         // Platform-specific WAF token mints are registered by the MAUI host BEFORE AddMostaqlSource()
         // so MostaqlK.Engine stays platform-neutral and Admin/headless hosts fall back to UnavailableTokenMint.
@@ -190,6 +202,7 @@ public static class MauiProgram
         // Desktop-canary only: Upwork mounts here as the OCP proof for rel.sources.upwork.enabled.
         // Mobile/Admin/Telegram do not mount it — the rollout flag stays Desktop-Canary scoped.
         builder.Services.AddUpworkSource();
+        builder.Services.AddElharefaSource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
         // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
@@ -361,6 +374,30 @@ public static class MauiProgram
         // (tray, dispatcher) capture the active instances at their own construction, exactly as
         // before. Object identity is unchanged while the active source is stable — same engine,
         // same budget, same telemetry; only a switch changes what a fresh resolution sees.
+        builder.Services.AddSingleton(sp => new MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator(
+            sp.GetRequiredService<SqliteConnectionFactory>(),
+            sp.GetRequiredService<IProjectRepository>(),
+            sp.GetRequiredService<IOwnerRepository>(),
+            sp.GetRequiredService<IProjectBidderRepository>(),
+            new MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator.SourceMedallionBinding[]
+            {
+                new(sp.GetRequiredService<MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Mostaql.Persistence.MostaqlProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Nafezly.Persistence.NafezlyProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Upwork.Persistence.UpworkBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Upwork.Persistence.UpworkProjector>()),
+            }));
+        builder.Services.AddSingleton<MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Upwork.Persistence.UpworkBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Mostaql.Persistence.MostaqlProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Nafezly.Persistence.NafezlyProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Upwork.Persistence.UpworkProjector>();
         builder.Services.AddSingleton(sp =>
         {
             var registry = sp.GetRequiredService<SourceRegistry>();
@@ -395,7 +432,8 @@ public static class MauiProgram
             sp.GetService<IFeatureFlagEvaluator>(),
             sp.GetService<IAuthorityBus>(),
             ConfigBoundsComposition.Create(registry),
-            FeatureSurface.MauiDesktop);
+            FeatureSurface.MauiDesktop,
+            sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>());
         });
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         // App-lifetime pipeline→store bridge (reactive-UI plan R0.3): the shared

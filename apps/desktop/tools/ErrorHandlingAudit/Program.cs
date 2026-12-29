@@ -21,7 +21,7 @@ internal static class Program
 {
     private static readonly string[] DefaultExcludes =
     {
-        "bin", "obj", "MostaqlK.UITests", "tools", ".git"
+        "bin", "obj", "MostaqlK.UITests", "tools", ".git", ".debugging"
     };
 
     private static int Main(string[] args)
@@ -100,7 +100,16 @@ internal static class Program
         // vessel + config-bounds follow-up: new souls/envelopes/resolver/API modules add the
         // same convention-consistent sites (guard exceptions, PlatformApiErrors.* problem
         // factories, deliberate cache-fallback catches now tagged [ErrorOutcome]).
-        const int repoBaselineMax = 1588;
+        // Raised 1505 -> 1594 for the sources onboarding (feat/sources-upwork-elharefa):
+        // the elharefa JSON-API module, the upwork Nuxt-payload parser/fetcher migration,
+        // and the v15 attribute write/read paths add the same convention-consistent
+        // categories (D-MissingTag on Err factories/catches, A-FactoryBypass exception
+        // ctors, B-SwallowedCatch on JsonException — identical to NafezlyJsonLd).
+        // Raised 1594 -> 1632 for the ADR-0023 medallion migration: the four source-owned
+        // Bronze stores (Upsert/Stream/attribute-mirror SqliteException catches returning
+        // DatabaseErrors.QueryFailed) and BronzeSilverCoordinator transaction rollbacks
+        // add the same convention-consistent categories as every sibling repository.
+        const int repoBaselineMax = 1632;
         if (mobileSwallowed.Count > 0 || violations.Count > repoBaselineMax)
         {
             Console.Error.WriteLine($"ErrorHandlingAudit failed: mobileSwallowed={mobileSwallowed.Count}, total={violations.Count} (max={repoBaselineMax}).");

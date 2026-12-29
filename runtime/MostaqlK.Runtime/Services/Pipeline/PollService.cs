@@ -17,6 +17,7 @@ public sealed class PollService : IPollService
     private readonly DiscoveryQueue _discoveryQueue;
     private readonly InFlightTracker _inFlightTracker;
     private readonly IProjectRepository _projectRepository;
+    private readonly MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? _medallionCoordinator;
     private readonly SourcePipelineStatus _status;
     private readonly TokenBucketRateLimiter _rateLimiter;
     /// <summary>Null when this source ships no own-profile read, or reads it on a cadence of zero.</summary>
@@ -61,7 +62,8 @@ public sealed class PollService : IPollService
         TokenBucketRateLimiter rateLimiter,
         Action? maintenance = null,
         ProfileCrawlRunner? profileCrawls = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
     {
         _maintenance = maintenance;
         _discovery = discovery;
@@ -73,6 +75,7 @@ public sealed class PollService : IPollService
         _rateLimiter = rateLimiter;
         _profileCrawls = profileCrawls;
         _clock = clock ?? TimeProvider.System;
+        _medallionCoordinator = medallionCoordinator;
     }
 
     public Task<Result<PlainBool>> StartAsync(CancellationToken cancellationToken = default)
@@ -274,7 +277,11 @@ public sealed class PollService : IPollService
 
                     // FIX: Discovery summarizes must be persisted immediately, otherwise they only
                     // hit the DB after enrichment (which might be minutes later or never).
-                    var summaryResult = await _projectRepository.InsertSummaryAsync(summary, cancellationToken).ConfigureAwait(false);
+                    // Medallion path (ADR-0023): atomic Bronze+Silver summary
+                    // commit; falls back to the direct insert without a binding.
+                    var summaryResult = _medallionCoordinator is not null
+                        ? await _medallionCoordinator.CommitSummaryAsync(summary, cancellationToken).ConfigureAwait(false)
+                        : await _projectRepository.InsertSummaryAsync(summary, cancellationToken).ConfigureAwait(false);
                     if (summaryResult.IsError.Value)
                     {
                         _status.DiscoveryProgress = UnitIntervalDouble.Zero;

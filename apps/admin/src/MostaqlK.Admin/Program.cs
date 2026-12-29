@@ -33,6 +33,7 @@ using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Database.Medallion;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Http.Transport;
@@ -40,9 +41,13 @@ using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
+using MostaqlK.Sources.Elharefa.Persistence;
+using MostaqlK.Sources.Mostaql.Persistence;
+using MostaqlK.Sources.Nafezly.Persistence;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -122,6 +127,12 @@ public sealed class Program
             return await PlatformApiProvisioningCli.RunAsync(args, options);
         }
 
+        // Medallion offline re-projection (ADR-0023) — same pre-host pattern.
+        if (args.Length > 0 && args[0] is "--reproject")
+        {
+            return (await MedallionReprojectCli.RunAsync(args.Select(PlainString.From).ToArray(), options)).Value;
+        }
+
         var port = builder.Configuration.GetValue("PORT", 8080);
 #pragma warning disable S5332 // HTTP bind is intentional: the admin app runs behind a TLS-terminating proxy and binds the container PORT.
         builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
@@ -155,6 +166,16 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, AdminFeatureFlagSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, AdminEntitlementSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, TransportStateSchemaModule>();
+        // Medallion Bronze modules (ADR-0023): source-owned native schemas.
+        builder.Services.AddSingleton<ISchemaModule, ElharefaBronzeSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, MostaqlBronzeSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, NafezlyBronzeSchemaModule>();
+        builder.Services.AddSingleton<ElharefaBronzeStore>();
+        builder.Services.AddSingleton<MostaqlBronzeStore>();
+        builder.Services.AddSingleton<NafezlyBronzeStore>();
+        builder.Services.AddSingleton<ElharefaProjector>();
+        builder.Services.AddSingleton<MostaqlProjector>();
+        builder.Services.AddSingleton<NafezlyProjector>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
@@ -181,6 +202,22 @@ public sealed class Program
         builder.Services.AddSingleton<IOwnerRepository, OwnerRepository>();
         builder.Services.AddSingleton<IPerformerRepository, PerformerRepository>();
         builder.Services.AddSingleton<IProjectBidderRepository, ProjectBidderRepository>();
+        builder.Services.AddSingleton(sp => new BronzeSilverCoordinator(
+            sp.GetRequiredService<SqliteConnectionFactory>(),
+            sp.GetRequiredService<IProjectRepository>(),
+            sp.GetRequiredService<IOwnerRepository>(),
+            sp.GetRequiredService<IProjectBidderRepository>(),
+            [
+                new BronzeSilverCoordinator.SourceMedallionBinding(
+                    sp.GetRequiredService<ElharefaBronzeStore>(),
+                    sp.GetRequiredService<ElharefaProjector>()),
+                new BronzeSilverCoordinator.SourceMedallionBinding(
+                    sp.GetRequiredService<MostaqlBronzeStore>(),
+                    sp.GetRequiredService<MostaqlProjector>()),
+                new BronzeSilverCoordinator.SourceMedallionBinding(
+                    sp.GetRequiredService<NafezlyBronzeStore>(),
+                    sp.GetRequiredService<NafezlyProjector>()),
+            ]));
         // IAssetRepository/AssetRepository were retired with the velvet merge — no consumer
         // resolves them; attachments flow through AssetDownloadService instead.
         builder.Services.AddSingleton<ISecretRepository, SecretRepository>();
@@ -231,6 +268,11 @@ public sealed class Program
             sp.GetRequiredService<SourceTransportPipeline>()));
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
+        builder.Services.AddElharefaSource();
+        // Browser fallback seam: overrides the module's no-op default. The impl
+        // self-gates on ops.sources.elharefa_fallback.enabled (default off) and
+        // only ever runs after a primary API failure — never on the happy path.
+        builder.Services.AddSingleton<IElharefaBrowserFallback, PlaywrightElharefaBrowserFallback>();
 
         // Gate-0 frozen seams: platform descriptors, page/chart modules, and domain dashboard
         // readers. New pages, exclusive charts, or platform-aware features register by adding a

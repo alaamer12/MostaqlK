@@ -40,6 +40,14 @@ public static class CoreSchemaCatalog
         Col("enrichment_error_at"),
         Col("discovered_at"),
         Col("enriched_at"),
+        // v16 (ADR-0023): polymorphic canonical shape columns.
+        Col("budget_shape"),
+        Col("budget_min"),
+        Col("budget_max"),
+        Col("budget_currency"),
+        Col("duration_shape"),
+        Col("client_identity_state"),
+        Col("bronze_synced_at_utc"),
     ];
 
     public static readonly IReadOnlyList<ColumnName> OwnersPrimaryKeyColumns =

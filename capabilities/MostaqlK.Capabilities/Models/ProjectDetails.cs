@@ -111,6 +111,42 @@ public sealed class ProjectDetails
     /// pipeline.py's <c>mismatches</c> list), kept for drift detection.
     /// </summary>
     public List<FieldMismatch> Mismatches { get; set; } = [];
+
+    /// <summary>
+    /// Lossless source-declared attribute facts scraped from this project's pages
+    /// (ADR-0022, core v15). Persisted to <c>project_attributes</c> alongside the
+    /// canonical columns; empty when the source exposes nothing beyond the
+    /// canonical fields. Never a partial list presented as complete — parsers
+    /// only append facts they actually observed.
+    /// </summary>
+    public List<ScrapedAttributeValue> Attributes { get; set; } = [];
+
+    // ── Medallion canonical shape metadata (ADR-0023, core v16) ──────────────
+    // Populated by each source's ISourceToCanonicalProjector; null means the
+    // write path is not medallion-aware and the repository stores the honest
+    // 'unknown' default. These never fabricate: 'unset'/'anonymous'/
+    // 'auth_gated' are first-class states, not missing data.
+
+    /// <summary>Polymorphic budget shape — how <see cref="Budget"/> should be read.</summary>
+    public BudgetShapeKind? BudgetShape { get; set; }
+
+    /// <summary>Lower bound in <see cref="BudgetCurrency"/> when the shape carries one.</summary>
+    public NonNegativeDecimal? BudgetMin { get; set; }
+
+    /// <summary>Upper bound in <see cref="BudgetCurrency"/> when the shape carries one.</summary>
+    public NonNegativeDecimal? BudgetMax { get; set; }
+
+    /// <summary>ISO-4217 currency of <see cref="BudgetMin"/>/<see cref="BudgetMax"/>.</summary>
+    public CurrencyIso? BudgetCurrency { get; set; }
+
+    /// <summary>Polymorphic duration shape — how delivery time should be read.</summary>
+    public DurationShapeKind? DurationShape { get; set; }
+
+    /// <summary>Whether the client identity is named, anonymous, or auth-gated.</summary>
+    public ClientIdentityState? ClientIdentityState { get; set; }
+
+    /// <summary>UTC instant the owning Bronze row was last synced (set by BronzeSilverCoordinator).</summary>
+    public UtcTimestamp? BronzeSyncedAtUtc { get; set; }
 }
 
 /// <summary>Resolved value plus provenance for a single meta-row field. See <see cref="ProjectDetails.FieldProvenance"/>.</summary>

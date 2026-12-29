@@ -32,6 +32,15 @@ public static class UpworkDetailParser
         doc.LoadHtml(html.Value);
         var root = doc.DocumentNode;
 
+        // Modern Upwork pages render all job/client facts from the embedded Nuxt
+        // payload; the anonymous DOM carries no client card. Prefer the payload
+        // path and fall back to DOM heuristics for older/stripped pages.
+        var nuxt = UpworkNuxtJobDetails.TryBuild(projectId, html.Value, doc, clock);
+        if (nuxt is not null)
+        {
+            return nuxt;
+        }
+
         var fields = new Dictionary<FieldKey, FieldResolution>();
         var mismatches = new List<FieldMismatch>();
 
@@ -64,8 +73,13 @@ public static class UpworkDetailParser
         {
             Source = UpworkSource.Instance.Id,
             Name = PlainString.From(clientCard.Name),
-            // Upwork exposes no numeric owner id on public pages; a stable name hash keys the row.
-            OwnerId = OwnerId.From(PlainLong.From(StableHash(clientCard.Name))),
+            // Upwork exposes no numeric owner id on public pages; a stable hash
+            // of the name keys the row, falling back to the project URL so
+            // anonymous clients never collapse into one shared owner.
+            OwnerId = OwnerId.From(PlainLong.From(StableHash(
+                string.IsNullOrWhiteSpace(clientCard.Name)
+                    ? (canonicalUrl ?? projectId.ToString())
+                    : clientCard.Name))),
             HiringRatePercent = ParsePercent(clientCard.HireRate),
         };
         if (!string.IsNullOrWhiteSpace(clientCard.MemberSince))
@@ -74,6 +88,13 @@ public static class UpworkDetailParser
         }
 
         var now = UtcTimestamp.Now(clock);
+        // ADR-0023 shapes: DOM budget text is unparsed display text → unknown
+        // when present, unset when absent; no duration facts → unset; an empty
+        // client-card name → anonymous identity (label rendered at UI layer).
+        var domBudgetShape = string.IsNullOrWhiteSpace(budgetText)
+            ? BudgetShapeKind.Unset
+            : BudgetShapeKind.Unknown;
+        var domOwnerName = clientCard.Name;
         var details = new ProjectDetails
         {
             ProjectId = projectId,
@@ -82,9 +103,17 @@ public static class UpworkDetailParser
                 ? ProjectUrl.From(PlainString.From(canonicalUrl))
                 : default,
             Description = PlainString.From(description),
-            Budget = ScrapedText.Budget(PlainString.From(budgetText)),
+            Budget = string.IsNullOrWhiteSpace(budgetText) ? null : ScrapedText.Budget(PlainString.From(budgetText)),
+            BudgetShape = domBudgetShape,
+            DurationShape = DurationShapeKind.Unset,
+            ClientIdentityState = string.IsNullOrWhiteSpace(domOwnerName)
+                ? ClientIdentityState.Anonymous
+                : ClientIdentityState.Named,
             ProjectType = ScrapedText.ProjectType(PlainString.From(projectType)),
-            ProjectStatus = ScrapedText.ProjectStatus(null),
+            // A fully-rendered public job page is itself the open-state evidence: Upwork
+            // drops closed/awarded posts from search and they stop resolving (see
+            // UpworkStates). There is no on-page status badge to scrape.
+            ProjectStatus = ScrapedText.ProjectStatus(UpworkStates.Open),
             ClientMeta = ScrapedText.ClientMeta(PlainString.From(clientCard.Meta)),
             PublishTimeNumber = publishNumber,
             PublishTimeText = PlainString.From(publishText),
@@ -99,6 +128,9 @@ public static class UpworkDetailParser
             EnrichedAt = now,
             FieldProvenance = fields,
             Mismatches = mismatches,
+            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields)
+                .Concat(ScrapedAttributeValueFactory.FromMetaTags(ExtractMetaTags(root)))
+                .ToList(),
         };
 
         return details;
@@ -110,6 +142,26 @@ public static class UpworkDetailParser
             string.IsNullOrWhiteSpace(value) ? null : PlainString.From(value),
             string.IsNullOrWhiteSpace(value) ? ExtractionPath.Unknown : path,
             UnitIntervalDouble.One);
+    }
+
+    private static IEnumerable<(string Key, string? Content)> ExtractMetaTags(HtmlNode root)
+    {
+        var nodes = root.SelectNodes("//meta[@content]");
+        if (nodes is null)
+        {
+            yield break;
+        }
+
+        foreach (var node in nodes)
+        {
+            var key = node.GetAttributeValue("property", string.Empty);
+            if (key.Length == 0)
+            {
+                key = node.GetAttributeValue("name", string.Empty);
+            }
+
+            yield return (key, node.GetAttributeValue("content", string.Empty));
+        }
     }
 
     private static string ExtractTitle(HtmlNode root)

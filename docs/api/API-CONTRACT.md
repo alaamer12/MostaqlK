@@ -239,6 +239,14 @@ and consumer caching safe.
   `404 API-008`.
 - Strong `ETag` over the canonical projection; `If-None-Match` → `304`.
 - `?fieldMask=` supported.
+- Detail-only extensions: `clientName`, `projectStatus`, `projectType`,
+  `renewalPeriod`, `deliveryDays`, `executorName`, `discoveredAtUtc`,
+  `enrichedAtUtc`, plus the ADR-0022 lossless attribute surfaces
+  `attributes[]` and `ownerAttributes[]`. Each attribute row is
+  `{ key, section, ordinal, valueKind, rawValue, normalizedValue, unit }` —
+  `rawValue` is the verbatim scraped fact, `normalizedValue` its typed form;
+  repeated keys (e.g. skill lists scraped as attributes) are distinguished by
+  `ordinal`. Both fields are `fieldMask`-addressable.
 - Unsupported methods → `405` + `Allow: GET, HEAD`.
 
 ### `GET /api/v1/sources` / `GET /api/v1/categories`

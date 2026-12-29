@@ -278,6 +278,7 @@ public sealed partial class DuckDbAnalyticsProjection
 #pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
                 command.CommandText = $"""
                     SELECT {SnapshotProjectionColumns},
+                           p.budget_shape, p.budget_min, p.budget_max, p.budget_currency,
                            'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
                            s.snapshot_id,
                            s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status

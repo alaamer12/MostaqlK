@@ -188,11 +188,17 @@ public sealed class ProjectRepository : IProjectRepository
     /// </summary>
     private static string? EnrichedContractViolation(ProjectDetails details)
     {
-        if (details.Budget is null) return "budget";
+        // Shape-aware contract (ADR-0023, core v16): honest absences satisfy the
+        // requirement — 'unset' budget, withheld client identity, and bucket/
+        // recurring/unset duration are first-class states, not missing data.
+        if (details.Budget is null && details.BudgetShape != BudgetShapeKind.Unset) return "budget";
         if (details.ProjectStatus is null) return "project_status";
-        if (details.Owner.Name.IsNullOrWhiteSpace) return "client_name";
+        var identityWithheld = details.ClientIdentityState is ClientIdentityState.Anonymous or ClientIdentityState.AuthGated;
+        if (details.Owner.Name.IsNullOrWhiteSpace && !identityWithheld) return "client_name";
         if (details.EnrichedAt is null) return "enriched_at";
-        if (details.DeliveryDays is null && details.RenewalPeriod is null) return "delivery_days";
+        var durationHonest = details.DeliveryDays is not null || details.RenewalPeriod is not null
+            || details.DurationShape is DurationShapeKind.Recurring or DurationShapeKind.Bucket or DurationShapeKind.Unset;
+        if (!durationHonest) return "delivery_days";
         return null;
     }
 
@@ -288,13 +294,17 @@ public sealed class ProjectRepository : IProjectRepository
                          publish_time_number, publish_time_text,
                          proposal_count, proposal_count_text, description, budget, project_type,
                          renewal_period, delivery_days,
-                         project_status, executor_name, owner_id, enrichment_status, discovered_at, enriched_at)
+                         project_status, executor_name, owner_id, enrichment_status, discovered_at, enriched_at,
+                         budget_shape, budget_min, budget_max, budget_currency,
+                         duration_shape, client_identity_state, bronze_synced_at_utc)
                     VALUES
                         (@project_id, @source_id, @site_project_id, @title, @url, @client_name, @client_meta,
                          @publish_time_number, @publish_time_text,
                          @proposal_count, @proposal_count_text, @description, @budget, @project_type,
                          @renewal_period, @delivery_days,
-                         @project_status, @executor_name, @owner_id, @enrichment_status, @discovered_at, @enriched_at)
+                         @project_status, @executor_name, @owner_id, @enrichment_status, @discovered_at, @enriched_at,
+                         COALESCE(@budget_shape, 'unknown'), @budget_min, @budget_max, @budget_currency,
+                         COALESCE(@duration_shape, 'unknown'), COALESCE(@client_identity_state, 'unknown'), @bronze_synced_at_utc)
                     ON CONFLICT(source_id, site_project_id) DO UPDATE SET
                         title = excluded.title,
                         url = excluded.url,
@@ -344,14 +354,35 @@ public sealed class ProjectRepository : IProjectRepository
                         enrichment_status = excluded.enrichment_status,
                         enrichment_error = NULL,
                         enrichment_error_at = NULL,
-                        enriched_at = COALESCE(excluded.enriched_at, projects.enriched_at);
+                        enriched_at = COALESCE(excluded.enriched_at, projects.enriched_at),
+                        -- Medallion shape columns (ADR-0023): the raw parameter is
+                        -- NULL when the projector did not set it, so COALESCE keeps
+                        -- the stored shape instead of overwriting with 'unknown'.
+                        budget_shape = COALESCE(@budget_shape, projects.budget_shape),
+                        -- An explicit 'unset' shape clears stale bounds so the row
+                        -- can never carry numeric residue under a non-numeric shape.
+                        budget_min = CASE WHEN @budget_shape = 'unset' THEN NULL
+                            ELSE COALESCE(@budget_min, projects.budget_min) END,
+                        budget_max = CASE WHEN @budget_shape = 'unset' THEN NULL
+                            ELSE COALESCE(@budget_max, projects.budget_max) END,
+                        budget_currency = CASE WHEN @budget_shape = 'unset' THEN NULL
+                            ELSE COALESCE(@budget_currency, projects.budget_currency) END,
+                        duration_shape = COALESCE(@duration_shape, projects.duration_shape),
+                        client_identity_state = COALESCE(@client_identity_state, projects.client_identity_state),
+                        bronze_synced_at_utc = COALESCE(@bronze_synced_at_utc, projects.bronze_synced_at_utc);
                     """;
                 upsertCommand.Parameters.AddWithValue("@project_id", internalId);
                 upsertCommand.Parameters.AddWithValue("@source_id", details.Source.ToString());
                 upsertCommand.Parameters.AddWithValue("@site_project_id", details.ProjectId.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@title", details.Title.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@url", details.Url.Primitive.Value);
-                upsertCommand.Parameters.AddWithValue("@client_name", details.Owner.Name.Value);
+                // Withheld client identity (anonymous/auth_gated) or an empty name
+                // stores NULL — the display layer renders the honest label.
+                upsertCommand.Parameters.AddWithValue("@client_name",
+                    details.Owner.Name.IsNullOrWhiteSpace
+                    || details.ClientIdentityState is ClientIdentityState.Anonymous or ClientIdentityState.AuthGated
+                        ? DBNull.Value
+                        : details.Owner.Name.Value);
                 upsertCommand.Parameters.AddWithValue("@client_meta", details.ClientMeta is null ? DBNull.Value : details.ClientMeta.Value.Primitive.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_number", details.PublishTimeNumber.Value);
                 upsertCommand.Parameters.AddWithValue("@publish_time_text", details.PublishTimeText.Value);
@@ -368,6 +399,13 @@ public sealed class ProjectRepository : IProjectRepository
                 upsertCommand.Parameters.AddWithValue("@enrichment_status", details.EnrichmentStatus.ToString());
                 upsertCommand.Parameters.AddWithValue("@discovered_at", details.DiscoveredAt != default ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive) : CanonicalTimestamp.NowUtcIso());
                 upsertCommand.Parameters.AddWithValue("@enriched_at", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
+                upsertCommand.Parameters.AddWithValue("@budget_shape", details.BudgetShape is null ? DBNull.Value : details.BudgetShape.Value.ToWire().Value);
+                upsertCommand.Parameters.AddWithValue("@budget_min", details.BudgetMin is null ? DBNull.Value : details.BudgetMin.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@budget_max", details.BudgetMax is null ? DBNull.Value : details.BudgetMax.Value.Value);
+                upsertCommand.Parameters.AddWithValue("@budget_currency", details.BudgetCurrency is null ? DBNull.Value : details.BudgetCurrency.Value.ToString());
+                upsertCommand.Parameters.AddWithValue("@duration_shape", details.DurationShape is null ? DBNull.Value : details.DurationShape.Value.ToWire().Value);
+                upsertCommand.Parameters.AddWithValue("@client_identity_state", details.ClientIdentityState is null ? DBNull.Value : details.ClientIdentityState.Value.ToWire().Value);
+                upsertCommand.Parameters.AddWithValue("@bronze_synced_at_utc", details.BronzeSyncedAtUtc is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.BronzeSyncedAtUtc.Value.Primitive));
                 await upsertCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
@@ -377,6 +415,14 @@ public sealed class ProjectRepository : IProjectRepository
                 internalId,
                 details.Skills,
                 details.Attachments,
+                cancellationToken).ConfigureAwait(false);
+
+            await ReplaceAttributesCoreAsync(
+                connection,
+                transaction,
+                internalId,
+                internalOwnerId,
+                details,
                 cancellationToken).ConfigureAwait(false);
 
             if (ownedTransaction is not null)
@@ -517,6 +563,142 @@ public sealed class ProjectRepository : IProjectRepository
             insertFtsCommand.Parameters.AddWithValue("@skills", skillsText);
             await insertFtsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Replaces the project's and owner's v15 attribute rows (ADR-0022) inside the
+    /// caller's transaction. Definitions self-heal via <c>INSERT OR IGNORE</c>;
+    /// value rows are delete-then-insert so a degraded re-parse that observes
+    /// fewer facts never leaves stale attributes behind. Owner attributes are
+    /// only written when the owners row already exists (EnrichmentWorker upserts
+    /// the owner first; direct repository callers may not have).
+    /// </summary>
+    private static async Task ReplaceAttributesCoreAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        long internalProjectId,
+        long? internalOwnerId,
+        ProjectDetails details,
+        CancellationToken cancellationToken)
+    {
+        string capturedAt = CanonicalTimestamp.NowUtcIso();
+        string sourceId = details.Source.ToString();
+
+        using (var deleteCommand = connection.CreateCommand())
+        {
+            deleteCommand.Transaction = transaction;
+            deleteCommand.CommandText = "DELETE FROM project_attributes WHERE project_id = @project_id;";
+            deleteCommand.Parameters.AddWithValue("@project_id", internalProjectId);
+            await deleteCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (ScrapedAttributeValue attribute in details.Attributes)
+        {
+            await UpsertAttributeDefinitionAsync(connection, transaction, sourceId, attribute, cancellationToken).ConfigureAwait(false);
+            await InsertProjectAttributeAsync(connection, transaction, internalProjectId, attribute, capturedAt, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (internalOwnerId is null || details.Owner.Attributes.Count == 0)
+        {
+            return;
+        }
+
+        using (var existsCommand = connection.CreateCommand())
+        {
+            existsCommand.Transaction = transaction;
+            existsCommand.CommandText = "SELECT 1 FROM owners WHERE source_id = @source_id AND owner_id = @owner_id LIMIT 1;";
+            existsCommand.Parameters.AddWithValue("@source_id", details.Owner.Source.ToString());
+            existsCommand.Parameters.AddWithValue("@owner_id", internalOwnerId.Value);
+            if (await existsCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+            {
+                return;
+            }
+        }
+
+        using (var deleteOwnerCommand = connection.CreateCommand())
+        {
+            deleteOwnerCommand.Transaction = transaction;
+            deleteOwnerCommand.CommandText = "DELETE FROM owner_attributes WHERE source_id = @source_id AND owner_id = @owner_id;";
+            deleteOwnerCommand.Parameters.AddWithValue("@source_id", details.Owner.Source.ToString());
+            deleteOwnerCommand.Parameters.AddWithValue("@owner_id", internalOwnerId.Value);
+            await deleteOwnerCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (ScrapedAttributeValue attribute in details.Owner.Attributes)
+        {
+            await UpsertAttributeDefinitionAsync(connection, transaction, details.Owner.Source.ToString(), attribute, cancellationToken).ConfigureAwait(false);
+            using var insertCommand = connection.CreateCommand();
+            insertCommand.Transaction = transaction;
+            insertCommand.CommandText = """
+                INSERT INTO owner_attributes
+                    (source_id, owner_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit, captured_at_utc)
+                VALUES
+                    (@source_id, @owner_id, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit, @captured_at_utc);
+                """;
+            insertCommand.Parameters.AddWithValue("@source_id", details.Owner.Source.ToString());
+            insertCommand.Parameters.AddWithValue("@owner_id", internalOwnerId.Value);
+            AddAttributeParameters(insertCommand, attribute, capturedAt);
+            await insertCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task UpsertAttributeDefinitionAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        string sourceId,
+        ScrapedAttributeValue attribute,
+        CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT OR IGNORE INTO source_attribute_definitions
+                (source_id, attribute_key, section, label, value_kind, unit)
+            VALUES
+                (@source_id, @attribute_key, @section, NULL, @value_kind, @unit);
+            """;
+        command.Parameters.AddWithValue("@source_id", sourceId);
+        command.Parameters.AddWithValue("@attribute_key", attribute.Key.ToString());
+        command.Parameters.AddWithValue("@section", attribute.Section.ToWire().Value);
+        command.Parameters.AddWithValue("@value_kind", attribute.ValueKind.ToWire().Value);
+        command.Parameters.AddWithValue("@unit", attribute.Unit is null ? DBNull.Value : attribute.Unit.Value.Value);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task InsertProjectAttributeAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        long internalProjectId,
+        ScrapedAttributeValue attribute,
+        string capturedAt,
+        CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO project_attributes
+                (project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit, captured_at_utc)
+            VALUES
+                (@project_id, @attribute_key, @section, @ordinal, @raw_value, @normalized_value, @value_kind, @unit, @captured_at_utc);
+            """;
+        command.Parameters.AddWithValue("@project_id", internalProjectId);
+        AddAttributeParameters(command, attribute, capturedAt);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void AddAttributeParameters(
+        SqliteCommand command,
+        ScrapedAttributeValue attribute,
+        string capturedAt)
+    {
+        command.Parameters.AddWithValue("@attribute_key", attribute.Key.ToString());
+        command.Parameters.AddWithValue("@section", attribute.Section.ToWire().Value);
+        command.Parameters.AddWithValue("@ordinal", attribute.Ordinal.Value);
+        command.Parameters.AddWithValue("@raw_value", attribute.RawValue is null ? DBNull.Value : attribute.RawValue.Value.Value);
+        command.Parameters.AddWithValue("@normalized_value", attribute.NormalizedValue is null ? DBNull.Value : attribute.NormalizedValue.Value.Value);
+        command.Parameters.AddWithValue("@value_kind", attribute.ValueKind.ToWire().Value);
+        command.Parameters.AddWithValue("@unit", attribute.Unit is null ? DBNull.Value : attribute.Unit.Value.Value);
+        command.Parameters.AddWithValue("@captured_at_utc", capturedAt);
     }
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Set-based known-state query failure surfaced as Result.Err")]
@@ -691,6 +873,44 @@ public sealed class ProjectRepository : IProjectRepository
             foreach (var assetRow in assetRows)
             {
                 details.Attachments.Add(assetRow.ToAsset());
+            }
+
+            // v15 attribute layer (ADR-0022): project facts plus the owner's, resolved
+            // through the internal owner id the projects row already carries.
+            var attributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                new CommandDefinition("""
+                    SELECT attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit
+                    FROM project_attributes
+                    WHERE project_id = @project_id
+                    ORDER BY attribute_key, ordinal;
+                    """,
+                    new { project_id = internalId }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            foreach (var attributeRow in attributeRows)
+            {
+                if (attributeRow.ToAttribute() is { } attribute)
+                {
+                    details.Attributes.Add(attribute);
+                }
+            }
+
+            if (detailsRow?.owner_id is > 0)
+            {
+                var ownerAttributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                    new CommandDefinition("""
+                        SELECT attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit
+                        FROM owner_attributes
+                        WHERE source_id = @source_id AND owner_id = @owner_id
+                        ORDER BY attribute_key, ordinal;
+                        """,
+                        new { source_id = detailsRow.source_id, owner_id = detailsRow.owner_id.Value },
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+                foreach (var attributeRow in ownerAttributeRows)
+                {
+                    if (attributeRow.ToAttribute() is { } attribute)
+                    {
+                        details.Owner.Attributes.Add(attribute);
+                    }
+                }
             }
 
             return Result<ProjectDetails?>.Ok(details);
@@ -1281,6 +1501,44 @@ public sealed class ProjectRepository : IProjectRepository
                     if (projectMap.TryGetValue(asset.ProjectId.Primitive.Value, out var details))
                     {
                         details.Attachments.Add(asset);
+                    }
+                }
+
+                // v15 attribute layer (ADR-0022), batch-loaded: project rows key on
+                // project_id directly; owner rows resolve through each project's
+                // (source_id, owner_id) pair, so an owner's attributes land on every
+                // project that owner posted.
+                var attributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                    new CommandDefinition("""
+                        SELECT project_id, attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit
+                        FROM project_attributes
+                        ORDER BY project_id, attribute_key, ordinal;
+                        """, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                foreach (var attributeRow in attributeRows)
+                {
+                    if (attributeRow.ToAttribute() is { } attribute
+                        && projectMap.TryGetValue(attributeRow.project_id, out var details))
+                    {
+                        details.Attributes.Add(attribute);
+                    }
+                }
+
+                var ownerAttributeRows = await connection.QueryAsync<RowMaps.AttributeValueRow>(
+                    new CommandDefinition("""
+                        SELECT p.project_id, a.attribute_key, a.section, a.ordinal,
+                               a.raw_value, a.normalized_value, a.value_kind, a.unit
+                        FROM owner_attributes a
+                        JOIN projects p ON p.owner_id = a.owner_id AND p.source_id = a.source_id
+                        ORDER BY p.project_id, a.attribute_key, a.ordinal;
+                        """, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                var seenOwnerAttributes = new HashSet<(long ProjectId, string Key, int Ordinal)>();
+                foreach (var attributeRow in ownerAttributeRows)
+                {
+                    if (attributeRow.ToAttribute() is { } attribute
+                        && projectMap.TryGetValue(attributeRow.project_id, out var details)
+                        && seenOwnerAttributes.Add((attributeRow.project_id, attributeRow.attribute_key, attributeRow.ordinal)))
+                    {
+                        details.Owner.Attributes.Add(attribute);
                     }
                 }
             }

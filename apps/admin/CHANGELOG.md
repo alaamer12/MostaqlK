@@ -38,6 +38,39 @@ and this project adheres to
   clamps now resolve through the bounds engine instead of hardcoded `28`/`4`
   ceilings; `AccessVesselGate` + golden precedence/bounds matrices and the
   `InMemoryEntitlementAuthority` contract fake verify the whole surface.
+- Lossless source-attribute layer (core schema v15, ADR-0022):
+  `source_attribute_definitions` + `project_attributes` + `owner_attributes`
+  pure-3NF tables, `AttributeKey`/`AttributeSectionKind`/`AttributeValueKind`
+  brands, atomic repository writes inside `UpsertDetailsAsync`, read-back on
+  `GetDetailsAsync`/`GetAllDetailsAsync`, `attributes`/`ownerAttributes` fields
+  on the Platform API v1 project resources, generic `SchemaSections` rendering
+  on Desktop/Mobile details, and parser emission from `FieldProvenance` +
+  `og:`/`twitter:`/`description`/`author` meta tags across mostaql, nafezly,
+  and upwork.
+- Upwork detail enrichment via the embedded Nuxt SSR payload
+  (`__NUXT_DATA__` → `vuex.jobDetails.job`/`buyer`): devalue resolver
+  (`UpworkNuxtData`), payload→`ProjectDetails` mapper
+  (`UpworkNuxtJobDetails`) covering budget/engagement/client-activity/
+  segmentation/qualification facts as typed attributes, honest `Failed`
+  downgrade when required columns are absent, and DOM-heuristic fallback for
+  payload-less pages. `UpworkFetcher` migrated onto `SourceTransportPipeline`
+  (Auto→Cffi on DataDome).
+- Elharefa source module (`sources/MostaqlK.Sources.Elharefa`): public JSON-API
+  source — paginated `GET /jobs?Index&Size` discovery (full payloads per item,
+  zero per-job listing calls) + URI-escaped `find-by-permalink` detail,
+  verified enum code→label maps (status/experience/commitment/duration/
+  jobType/currency from the site's own i18n + Angular bundle), `deadline−created`
+  delivery days, generic "Elharefa client" owner label (client profiles are
+  auth-gated), 10-hex id encoding, lossless attribute emission, icon/banner
+  assets; mounted on desktop/mobile/admin behind
+  `rel.sources.elharefa.enabled`.
+- Elharefa Playwright browser fallback (admin host):
+  `IElharefaBrowserFallback` seam in the source module (no-op default) +
+  `PlaywrightElharefaBrowserFallback` — the repo's second declared
+  `Microsoft.Playwright` production seam — retries the same JSON API URL once
+  through headless Chromium only after a primary-path failure, gated by
+  `ops.sources.elharefa_fallback.enabled` (default off). API base overridable
+  via `MOSTAQLK_ELHAREFA_API_BASE_URL` (Environment SSOT).
 - Transport ladder (4-tier plugin architecture,
   `docs/decisions/transport-tiers-plugin-architecture.md`): `Requests`/`Cffi`/
   `Custom`/`Auto` tiers resolved per source through `ISourceDescriptor.Transport`,

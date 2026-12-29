@@ -129,6 +129,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             SELECT p.source_id,
                    CAST(COUNT(*) AS BIGINT) AS projects,
                    CAST(COUNT(*) FILTER (WHERE p.budget_mid IS NOT NULL) AS BIGINT) AS budget_known,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_shape = 'unset') AS BIGINT) AS unset_budget_count,
                    CAST(COUNT(*) FILTER (WHERE lower(p.enrichment_status) = 'enriched') AS BIGINT) AS enriched,
                    CAST(COUNT(*) FILTER (WHERE p.proposal_count IS NOT NULL) AS BIGINT) AS proposals_known,
                    CAST(COUNT(*) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded', 'closed')) AS BIGINT) AS awarded_like,
@@ -243,6 +244,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["source"] = SourceLabel(registry, row.Text(K("source_id"))),
                 ["projects"] = row.Long(K("projects")).ToString(),
                 ["budget_known"] = row.Long(K("budget_known")).ToString(),
+                ["unset_budget_count"] = row.Long(K("unset_budget_count")).ToString(),
                 ["enriched"] = row.Long(K("enriched")).ToString(),
                 ["median_budget"] = FormatMoney(row.NullableDouble(K("median_budget"))?.Value, Currency(registry, row.Text(K("source_id"))), row.Long(K("budget_known")).Value),
                 ["median_proposals"] = FormatThreshold(row.NullableDouble(K("median_proposals"))?.Value, row.Long(K("proposals_known")).Value),
@@ -467,6 +469,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var rows = await QueryAsync($"""
             SELECT p.source_id,
                    CAST(COUNT(*) FILTER (WHERE p.budget_mid IS NOT NULL) AS BIGINT) AS budget_known,
+                   CAST(COUNT(*) FILTER (WHERE p.budget_shape = 'unset') AS BIGINT) AS unset_budget_count,
                    CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
                    CAST(SUM(p.budget_mid) AS DOUBLE) AS estimated_gmv,
                    CAST(COUNT(*) FILTER (WHERE p.delivery_days IS NOT NULL) AS BIGINT) AS delivery_known,
@@ -546,6 +549,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             {
                 ["source"] = SourceLabel(registry, row.Text(K("source_id"))),
                 ["budget_known"] = row.Long(K("budget_known")).ToString(),
+                ["unset_budget_count"] = row.Long(K("unset_budget_count")).ToString(),
                 ["median_budget"] = FormatMoney(row.NullableDouble(K("median_budget"))?.Value, Currency(registry, row.Text(K("source_id"))), row.Long(K("budget_known")).Value),
                 ["estimated_gmv"] = FormatMoney(row.NullableDouble(K("estimated_gmv"))?.Value, Currency(registry, row.Text(K("source_id"))), row.Long(K("budget_known")).Value),
                 ["median_delivery_days"] = FormatThreshold(row.NullableDouble(K("median_delivery_days"))?.Value, row.Long(K("delivery_known")).Value),

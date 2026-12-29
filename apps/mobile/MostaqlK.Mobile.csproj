@@ -84,6 +84,10 @@
 		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
 		                  SetTargetFramework="TargetFramework=net11.0"
 		                  SkipGetTargetFrameworkProperties="true" />
+		<ProjectReference Include="../../sources/MostaqlK.Sources.Elharefa/MostaqlK.Sources.Elharefa.csproj"
+		                  GlobalPropertiesToRemove="TargetFramework;TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers"
+		                  SetTargetFramework="TargetFramework=net11.0"
+		                  SkipGetTargetFrameworkProperties="true" />
 	</ItemGroup>
 
 	<!-- Single-axis multi-targeting and channel filename filters -->

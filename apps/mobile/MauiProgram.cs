@@ -39,6 +39,7 @@ using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -159,7 +160,17 @@ public static class MauiProgram
         builder.Services.AddSingleton<HttpClient>(sp => SharedSourceHttpClient.Create(
             sp.GetRequiredService<SourceRegistry>(),
             sp.GetRequiredService<IHttpClientPolicyFactory>()));
-        builder.Services.AddSingleton(SqliteConnectionFactory.ForApplicationDatabase(AppPaths.DataDirectory));
+        builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
+            FilePathBrand.From(PlainString.From(SchemaVersionedDatabasePath.Resolve(
+                AppPaths.DataDirectory, SqliteConnectionFactory.CurrentSchemaVersion))),
+            ensureSchema: true,
+            schemaModules: new MostaqlK.Infrastructure.Database.Schema.ISchemaModule[]
+            {
+                new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
+                new MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeSchemaModule(),
+                new MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeSchemaModule(),
+                new MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeSchemaModule(),
+            }));
         builder.Services.AddSingleton<SourceReadiness>();
 
 #if ANDROID
@@ -181,6 +192,7 @@ public static class MauiProgram
         // Source modules
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
+        builder.Services.AddElharefaSource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
         // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
@@ -347,6 +359,26 @@ public static class MauiProgram
         builder.Services.AddSingleton<IProfileAvatarStore>(_ =>
             new ProfileAvatarStore(FilePathBrand.From(PlainString.From(AppPaths.AvatarDirectory))));
 
+        builder.Services.AddSingleton(sp => new MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator(
+            sp.GetRequiredService<SqliteConnectionFactory>(),
+            sp.GetRequiredService<IProjectRepository>(),
+            sp.GetRequiredService<IOwnerRepository>(),
+            sp.GetRequiredService<IProjectBidderRepository>(),
+            new MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator.SourceMedallionBinding[]
+            {
+                new(sp.GetRequiredService<MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Mostaql.Persistence.MostaqlProjector>()),
+                new(sp.GetRequiredService<MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeStore>(),
+                    sp.GetRequiredService<MostaqlK.Sources.Nafezly.Persistence.NafezlyProjector>()),
+            }));
+        builder.Services.AddSingleton<MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeStore>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Elharefa.Persistence.ElharefaProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Mostaql.Persistence.MostaqlProjector>();
+        builder.Services.AddSingleton<MostaqlK.Sources.Nafezly.Persistence.NafezlyProjector>();
         builder.Services.AddSingleton(sp =>
         {
             var registry = sp.GetRequiredService<SourceRegistry>();
@@ -382,7 +414,8 @@ public static class MauiProgram
             sp.GetService<IFeatureFlagEvaluator>(),
             sp.GetService<IAuthorityBus>(),
             ConfigBoundsComposition.Create(registry),
-            CurrentPlatform.Current == AppPlatform.iOS ? FeatureSurface.MauiIos : FeatureSurface.MauiAndroid);
+            CurrentPlatform.Current == AppPlatform.iOS ? FeatureSurface.MauiIos : FeatureSurface.MauiAndroid,
+            sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>());
         });
 
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();

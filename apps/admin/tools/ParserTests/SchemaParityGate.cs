@@ -19,6 +19,18 @@ internal static class SchemaParityGate
         // Local UI read-state (project_read_state since core v14) and first-discovery
         // timestamp; snapshots record observed_at_utc instead.
         "discovered_at",
+        // ADR-0023 Silver-current shape columns: snapshots persist their own
+        // budget fact columns (budget_shape/budget_currency_iso/billing_unit/
+        // quality_status) plus status/observed_at; the canonical bounds,
+        // duration/client shapes, and the Bronze sync stamp describe current
+        // Silver state, not a historical observation, so they are not mirrored
+        // into project_snapshots.
+        "budget_min",
+        "budget_max",
+        "budget_currency",
+        "duration_shape",
+        "client_identity_state",
+        "bronze_synced_at_utc",
     };
 
     private static readonly HashSet<string> PlannedOrFlaggedTables = new(StringComparer.OrdinalIgnoreCase)

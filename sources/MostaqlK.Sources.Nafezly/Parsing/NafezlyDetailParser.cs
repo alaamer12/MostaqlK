@@ -266,6 +266,9 @@ public static class NafezlyDetailParser
             EnrichedAt = status == EnrichmentStatus.Enriched ? now : null,
             FieldProvenance = fields,
             Mismatches = mismatches,
+            Attributes = ScrapedAttributeValueFactory.FromFieldProvenance(fields)
+                .Concat(ScrapedAttributeValueFactory.FromMetaTags(ExtractMetaTags(root)))
+                .ToList(),
         };
     }
 
@@ -692,6 +695,26 @@ public static class NafezlyDetailParser
     {
         var h1 = root.SelectSingleNode("//h1");
         return h1 is null ? string.Empty : StripSiteSuffix(HtmlStructureEngine.Normalize(PlainString.From(HtmlEntity.DeEntitize(h1.InnerText))).Value);
+    }
+
+    private static IEnumerable<(string Key, string? Content)> ExtractMetaTags(HtmlNode root)
+    {
+        var nodes = root.SelectNodes("//meta[@content]");
+        if (nodes is null)
+        {
+            yield break;
+        }
+
+        foreach (var node in nodes)
+        {
+            var key = node.GetAttributeValue("property", string.Empty);
+            if (key.Length == 0)
+            {
+                key = node.GetAttributeValue("name", string.Empty);
+            }
+
+            yield return (key, node.GetAttributeValue("content", string.Empty));
+        }
     }
 
     private static string ExtractMetaContent(HtmlNode root, string xpath)

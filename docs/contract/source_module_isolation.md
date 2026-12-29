@@ -14,6 +14,10 @@
 
 ## References
 
+- [Medallion Bronze/Silver Projection](medallion_bronze_silver_projection.md)
+  — each isolated source module additionally owns its Bronze `ISchemaModule`,
+  `ISourceBronzeStore`, and `ISourceToCanonicalProjector` under
+  `sources/*/Persistence/`; Core never names a Bronze table.
 - Capability Parity Orchestration — evaluates feature coverage purely from each
   source module's manifest.
 - Adaptive Domain Terminology — resolves terminology overrides supplied by

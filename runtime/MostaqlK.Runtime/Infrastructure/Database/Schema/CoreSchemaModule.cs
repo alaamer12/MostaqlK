@@ -5,12 +5,12 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Infrastructure.Database.Schema;
 
 /// <summary>
-/// Defines the shared base schema (<c>ModuleId = "core"</c>, schema version 14) loaded directly
+/// Defines the shared base schema (<c>ModuleId = "core"</c>, schema version 16) loaded directly
 /// from embedded <c>Migrations/*.sql</c> scripts.
 /// </summary>
 public sealed class CoreSchemaModule : ISchemaModule
 {
-    public const int SchemaVersion = 14;
+    public const int SchemaVersion = 16;
 
     private static NonEmptyString Text(string value) => NonEmptyString.From(PlainString.From(value));
     private static PositiveInt Ver(int version) => PositiveInt.From(PlainInt.From(version));
@@ -34,6 +34,8 @@ public sealed class CoreSchemaModule : ISchemaModule
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(12), Text("add_project_url_shape_trigger"), Text("Infrastructure.Database.Migrations.0012_add_project_url_shape_trigger.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(13), Text("add_saved_projects_and_profile_identity"), Text("Infrastructure.Database.Migrations.0013_add_saved_projects_and_profile_identity.sql")),
         EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(14), Text("core_3nf_normalization"), Text("Infrastructure.Database.Migrations.0014_core_3nf_normalization.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(15), Text("full_parse_3nf_attributes"), Text("Infrastructure.Database.Migrations.0015_full_parse_3nf_attributes.sql")),
+        EmbeddedSqlLoader.LoadMigration(typeof(CoreSchemaModule).Assembly, Ver(16), Text("medallion_canonical_projection"), Text("Infrastructure.Database.Migrations.0016_medallion_canonical_projection.sql")),
     ]);
 
     public SchemaModuleId ModuleId => CoreSchemaCatalog.CoreModuleId;

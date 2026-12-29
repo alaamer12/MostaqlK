@@ -223,13 +223,35 @@ public sealed class UpworkSource : ISourceDescriptor
 
     public NonEmptyString AcceptLanguageHeader { get; } = NonEmptyString.From(PlainString.From("en-US,en;q=0.9"));
 
-    // A band above nafezly's window (1e12 + 2^48 ≈ 2.82e14) so no upwork site id can collide with
-    // either existing source's internal ids. Upwork job ids are ~13 digits, far below capacity.
-    public NonNegativeLong InternalIdBand { get; } = NonNegativeLong.From(PlainLong.From(1_000_000_000_000_000));
+    // A band above elharefa's window (2e15 + 2^48 ≈ 2.0003e15) so no upwork site id can
+    // collide with either existing source's internal ids. Live captures (2026-12) show Upwork
+    // job uids are 19-digit snowflake-scale values (~2.1e18): the site-local id IS the uid
+    // (the last 19 digits of the `_~02{uid}` wire form), so the capacity must cover the full
+    // uid range — 2^62 keeps every observed and foreseeable uid inside the window while
+    // band + capacity stays far below long.MaxValue.
+    public NonNegativeLong InternalIdBand { get; } = NonNegativeLong.From(PlainLong.From(3_000_000_000_000_000_000));
 
-    public PositiveLong InternalIdCapacity { get; } = PositiveLong.From(PlainLong.From(OwnerIdSpace));
+    public PositiveLong InternalIdCapacity { get; } = PositiveLong.From(PlainLong.From(ProjectIdSpace));
 
-    internal const long OwnerIdSpace = 1L << 48;
+    internal const long ProjectIdSpace = 1L << 62;
+
+    /// <summary>
+    /// The two-digit shard/version tag Upwork prepends to every job uid in the
+    /// <c>_~{wire}</c> path segment and the <c>/jobs/~{wire}</c> fetch shortcut
+    /// (live-verified 2026-12-26: <c>_~021975843305003900513</c> = "02" + uid
+    /// <c>1975843305003900513</c>). Stored <see cref="SiteProjectId"/> values are the
+    /// bare uid; URL builders re-attach this prefix.
+    /// </summary>
+    internal const string JobIdWirePrefix = "02";
+
+    /// <summary>
+    /// Probe-verified default search query (live-probes/upwork, 2026-12-26): the bare
+    /// <c>/nx/search/jobs/</c> path returns only ~10 tiles, while
+    /// <c>?sort=recency&amp;page=1&amp;per_page=50</c> yields a full 50-job first page.
+    /// Applied only when the caller supplies no facet query; explicit selections keep
+    /// full control of the parameter string.
+    /// </summary>
+    internal const string DefaultSearchQuery = "sort=recency&page=1&per_page=50";
 
     /// <summary>
     /// The canonical-project path grammar for this source: Upwork job URLs are
@@ -243,15 +265,12 @@ public sealed class UpworkSource : ISourceDescriptor
     public HttpUrl BuildListingUrl(QueryString? queryParams)
     {
         var url = SiteRoot + "/nx/search/jobs/";
-        if (queryParams is { } qp && !qp.Primitive.IsNullOrWhiteSpace)
+        var rawQuery = queryParams is { } qp && !qp.Primitive.IsNullOrWhiteSpace
+            ? qp.Primitive.Value.Trim()
+            : DefaultSearchQuery;
+        if (rawQuery.Length > 0)
         {
-            var normalized = qp.Primitive.Value.Trim();
-            if (!normalized.StartsWith('?'))
-            {
-                normalized = "?" + normalized;
-            }
-
-            url += normalized;
+            url += rawQuery.StartsWith('?') ? rawQuery : "?" + rawQuery;
         }
 
         return HttpUrl.From(PlainString.From(url));
@@ -263,7 +282,7 @@ public sealed class UpworkSource : ISourceDescriptor
     /// <see cref="BuildCanonicalProjectUrl"/>.
     /// </summary>
     public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) =>
-        ProjectUrl.From(PlainString.From($"{SiteRoot}/jobs/~{siteProjectId.Primitive.Value}"));
+        ProjectUrl.From(PlainString.From($"{SiteRoot}/jobs/~{JobIdWirePrefix}{siteProjectId.Primitive.Value}"));
 
     /// <summary>
     /// The canonical project address <c>{host}/jobs/{slug}_~{id}</c> — the shape Upwork itself
@@ -276,7 +295,7 @@ public sealed class UpworkSource : ISourceDescriptor
         var slug = SlugGenerator.TryFromTitle(title, out var generated)
             ? generated
             : UrlSlug.From(PlainString.From("job"));
-        var wire = $"{SiteRoot}/jobs/{slug.Primitive.Value}_~{siteProjectId.Primitive.Value}";
+        var wire = $"{SiteRoot}/jobs/{slug.Primitive.Value}_~{JobIdWirePrefix}{siteProjectId.Primitive.Value}";
         return CanonicalProjectUrl.From(PlainString.From(wire), CanonicalProjectUrlPattern);
     }
 

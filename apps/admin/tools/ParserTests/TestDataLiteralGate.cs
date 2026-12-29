@@ -40,6 +40,8 @@ internal static partial class TestDataLiteralGate
         // SSRF addresses, page-URL inputs) — same class as the brand edge-input baselines.
         ["apps/admin/tests/MostaqlK.Engine.Tests/MostaqlFetcherPipelineTests.cs"] = 1,
         ["apps/admin/tests/MostaqlK.Engine.Tests/NafezlyFetcherPipelineTests.cs"] = 1,
+        // ElharefaSourceTests: API-root consts + one attachment URL inside the JSON fixture.
+        ["apps/admin/tests/MostaqlK.Engine.Tests/ElharefaSourceTests.cs"] = 3,
         ["apps/admin/tests/MostaqlK.Engine.Tests/TransportAutoEscalationE2ETests.cs"] = 1,
         ["apps/admin/tests/MostaqlK.Engine.Tests/TransportCustomPluginProofTests.cs"] = 2,
         ["apps/admin/tests/MostaqlK.Engine.Tests/TransportPipelineContractTests.cs"] = 5,

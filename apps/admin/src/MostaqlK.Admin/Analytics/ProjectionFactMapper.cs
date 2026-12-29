@@ -65,21 +65,21 @@ internal static class ProjectionFactMapper
 {
     public static ProjectionFact MapCurrent(SqliteDataReader reader, SourceRegistry? registry = null)
     {
-        UtcInstant observedAt = ParseUtc(reader.IsDBNull(30) ? null : PlainString.From(reader.GetString(30)))
+        UtcInstant observedAt = ParseUtc(reader.IsDBNull(37) ? null : PlainString.From(reader.GetString(37)))
             ?? UtcInstant.From(new DateTimeOffset(DateTime.UnixEpoch));
         return Map(reader, reader.GetInt64(0), observedAt, eventId: null, contentHash: null, isSnapshot: false, registry);
     }
 
     public static ProjectionFact MapSnapshot(SqliteDataReader reader, SourceRegistry? registry = null)
     {
-        if (reader.IsDBNull(29) || reader.IsDBNull(30) || reader.IsDBNull(31))
+        if (reader.IsDBNull(33) || reader.IsDBNull(34) || reader.IsDBNull(35))
         {
             throw new InvalidDataException("An authoritative project snapshot is missing its stable event identity or observation timestamp.");
         }
 
-        UtcInstant observedAt = ParseUtc(PlainString.From(reader.GetString(30)))
+        UtcInstant observedAt = ParseUtc(PlainString.From(reader.GetString(34)))
             ?? throw new InvalidDataException("An authoritative project snapshot has an invalid observed_at_utc value.");
-        return Map(reader, reader.GetInt64(32), observedAt, reader.GetString(29), reader.GetString(31), isSnapshot: true, registry);
+        return Map(reader, reader.GetInt64(36), observedAt, reader.GetString(33), reader.GetString(35), isSnapshot: true, registry);
     }
 
     private static ProjectionFact Map(
@@ -119,10 +119,20 @@ internal static class ProjectionFactMapper
         string? executorName = reader.IsDBNull(26) ? null : reader.GetString(26);
         string? enrichmentError = reader.IsDBNull(27) ? null : reader.GetString(27);
         string? enrichmentErrorAtRaw = reader.IsDBNull(28) ? null : reader.GetString(28);
-        string? persistedBudgetShape = isSnapshot && reader.FieldCount > 33 && !reader.IsDBNull(33) ? reader.GetString(33) : null;
-        string? persistedBudgetCurrencyIso = isSnapshot && reader.FieldCount > 34 && !reader.IsDBNull(34) ? reader.GetString(34) : null;
-        string? persistedBudgetBillingUnit = isSnapshot && reader.FieldCount > 35 && !reader.IsDBNull(35) ? reader.GetString(35) : null;
-        string? persistedBudgetQualityStatus = isSnapshot && reader.FieldCount > 36 && !reader.IsDBNull(36) ? reader.GetString(36) : null;
+        string? persistedBudgetShape = isSnapshot && reader.FieldCount > 40 && !reader.IsDBNull(37) ? reader.GetString(37) : null;
+        string? persistedBudgetCurrencyIso = isSnapshot && reader.FieldCount > 40 && !reader.IsDBNull(38) ? reader.GetString(38) : null;
+        string? persistedBudgetBillingUnit = isSnapshot && reader.FieldCount > 40 && !reader.IsDBNull(39) ? reader.GetString(39) : null;
+        string? persistedBudgetQualityStatus = isSnapshot && reader.FieldCount > 40 && !reader.IsDBNull(40) ? reader.GetString(40) : null;
+
+        // Silver canonical budget shape (ADR-0023): columns 29-32 carry
+        // projects.budget_shape/budget_min/budget_max/budget_currency. When the
+        // source declared a shape, it is authoritative — 'unset' rows can never
+        // smuggle bounds into averages/medians, and numeric shapes supply their
+        // own bounds instead of re-parsing display text.
+        string? silverBudgetShape = !reader.IsDBNull(29) ? reader.GetString(29) : null;
+        decimal? silverBudgetMin = !reader.IsDBNull(30) ? (decimal)reader.GetDouble(30) : null;
+        decimal? silverBudgetMax = !reader.IsDBNull(31) ? (decimal)reader.GetDouble(31) : null;
+        string? silverBudgetCurrency = !reader.IsDBNull(32) ? reader.GetString(32) : null;
 
         UtcInstant? discoveredAt = ParseUtc(discoveredRaw is null ? null : PlainString.From(discoveredRaw));
         UtcInstant? enrichedAt = ParseUtc(enrichedRaw is null ? null : PlainString.From(enrichedRaw));
@@ -145,6 +155,10 @@ internal static class ProjectionFactMapper
                 persistedBudgetCurrencyIso,
                 persistedBudgetBillingUnit,
                 persistedBudgetQualityStatus,
+                silverBudgetShape,
+                silverBudgetMin,
+                silverBudgetMax,
+                silverBudgetCurrency,
                 registry);
         EntityCompositeKey? ownerKey = OwnerKey(source, ownerId, clientName);
         SiteProjectId siteId = SiteProjectId.TryFrom(PlainLong.From(siteProjectId), out SiteProjectId parsedSiteId)
@@ -248,8 +262,22 @@ internal static class ProjectionFactMapper
             string? persistedCurrencyIso,
             string? persistedBillingUnit,
             string? persistedQualityStatus,
+            string? silverBudgetShape,
+            decimal? silverBudgetMin,
+            decimal? silverBudgetMax,
+            string? silverBudgetCurrency,
             SourceRegistry? registry)
     {
+        // ADR-0023: a declared Silver shape is authoritative over display-text
+        // normalization. 'unset' yields no bounds (anti-poisoning); numeric
+        // shapes carry their own min/max; anything unrecognized falls through
+        // to the legacy text pipeline.
+        if (TryMapSilverBudget(silverBudgetShape, silverBudgetMin, silverBudgetMax, silverBudgetCurrency)
+            is { } silverResult)
+        {
+            return silverResult;
+        }
+
         ISourceDescriptor? descriptor = registry is not null
             && SourceId.TryFrom(PlainString.From(source), out SourceId parsedId)
             && registry.TryGet(parsedId, out ISourceDescriptor? found).Value
@@ -313,6 +341,78 @@ internal static class ProjectionFactMapper
         decimal mid = normalized.Value.Midpoint?.Value ?? ((minDecimal + maxDecimal) / 2m);
         BudgetBandKey? band = BudgetBandProfile.ResolveBand(new DecimalRange(minDecimal, maxDecimal));
         return (minDecimal, maxDecimal, mid, band, shape, currencyIso, billingUnit, qualityStatus);
+    }
+
+    /// <summary>
+    /// Maps a Silver <c>budget_shape</c> declaration to analytics budget facts.
+    /// Returns null for 'unknown'/absent shapes so the legacy text-normalization
+    /// path still applies. Numeric shapes keep their stored bounds verbatim —
+    /// analytics never re-derives money the source already declared.
+    /// </summary>
+    private static (
+        decimal? Min,
+        decimal? Max,
+        decimal? Mid,
+        BudgetBandKey? Band,
+        string Shape,
+        string? CurrencyIso,
+        string BillingUnit,
+        string QualityStatus)? TryMapSilverBudget(
+            string? silverBudgetShape,
+            decimal? silverBudgetMin,
+            decimal? silverBudgetMax,
+            string? silverBudgetCurrency)
+    {
+        var shape = Presence.NullIfBlank(PlainString.From(silverBudgetShape))?.Value;
+        if (shape is null || string.Equals(shape, "unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var currency = Presence.NullIfBlank(PlainString.From(silverBudgetCurrency))?.Value;
+        return shape.ToLowerInvariant() switch
+        {
+            "unset" => (null, null, null, null, "unset", currency, "unknown", "valid"),
+            "qualitative" => (null, null, null, null, "qualitative", currency, "unknown", "valid"),
+            "exact" or "range" or "hourly_range" => MapSilverNumeric(shape, silverBudgetMin, silverBudgetMax, currency),
+            _ => null,
+        };
+    }
+
+    private static (
+        decimal? Min,
+        decimal? Max,
+        decimal? Mid,
+        BudgetBandKey? Band,
+        string Shape,
+        string? CurrencyIso,
+        string BillingUnit,
+        string QualityStatus) MapSilverNumeric(
+            string shape,
+            decimal? min,
+            decimal? max,
+            string? currency)
+    {
+        var canonical = shape.ToLowerInvariant() switch
+        {
+            "exact" => "exact",
+            "range" => "range",
+            _ => "hourly_range",
+        };
+        if (min is not { } lo || max is not { } hi)
+        {
+            // Declared numeric shape without bounds: keep the shape honest but
+            // contribute no values to aggregates.
+            return (null, null, null, null, canonical, currency,
+                string.Equals(canonical, "hourly_range", StringComparison.Ordinal) ? "hourly" : "unknown", "valid");
+        }
+
+        var orderedMin = Math.Min(lo, hi);
+        var orderedMax = Math.Max(lo, hi);
+        var mid = (orderedMin + orderedMax) / 2m;
+        var band = BudgetBandProfile.ResolveBand(new DecimalRange(orderedMin, orderedMax));
+        return (orderedMin, orderedMax, mid, band, canonical, currency,
+            string.Equals(canonical, "hourly_range", StringComparison.Ordinal) ? "hourly" : "unknown", "valid");
     }
 
     private static string Required(string? value, int maximumLength) => Bounded(PlainString.From(value), PlainInt.From(maximumLength))?.Value ?? string.Empty;

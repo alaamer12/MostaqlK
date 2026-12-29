@@ -223,6 +223,80 @@ public sealed class PlatformFeedStore(SqliteConnectionFactory connectionFactory)
         return skills;
     }
 
+    /// <summary>One persisted attribute value row (v15 schema: raw + normalized).</summary>
+    public sealed record AttributeRow(
+        string Key, string Section, int Ordinal, string ValueKind,
+        string? RawValue, string? NormalizedValue, string? Unit);
+
+    /// <summary>
+    /// Lossless attributes of a project, ordered by key then ordinal (ADR-0022).
+    /// </summary>
+    public async Task<IReadOnlyList<AttributeRow>> GetProjectAttributesAsync(long internalProjectId, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT attribute_key, section, ordinal, value_kind, raw_value, normalized_value, unit
+            FROM project_attributes
+            WHERE project_id = $projectId
+            ORDER BY attribute_key, ordinal;
+            """;
+
+        using var connection = connectionFactory.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$projectId", internalProjectId);
+        var rows = new List<AttributeRow>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(ReadAttributeRow(reader));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// Lossless attributes of a project's owner, resolved through
+    /// <c>projects.owner_id</c> + <c>projects.source_id</c> (site owner id), ordered by key.
+    /// </summary>
+    public async Task<IReadOnlyList<AttributeRow>> GetOwnerAttributesAsync(long internalProjectId, CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT a.attribute_key, a.section, a.ordinal, a.value_kind, a.raw_value, a.normalized_value, a.unit
+            FROM owner_attributes a
+            JOIN projects p ON p.owner_id = a.owner_id AND p.source_id = a.source_id
+            WHERE p.project_id = $projectId
+            ORDER BY a.attribute_key, a.ordinal;
+            """;
+
+        using var connection = connectionFactory.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$projectId", internalProjectId);
+        var rows = new List<AttributeRow>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            rows.Add(ReadAttributeRow(reader));
+        }
+
+        return rows;
+    }
+
+    private static AttributeRow ReadAttributeRow(SqliteDataReader reader)
+    {
+        static string? ReadStringOrNull(SqliteDataReader r, int ordinal) =>
+            r.IsDBNull(ordinal) ? null : r.GetString(ordinal);
+
+        return new AttributeRow(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetInt32(2),
+            reader.GetString(3),
+            ReadStringOrNull(reader, 4),
+            ReadStringOrNull(reader, 5),
+            ReadStringOrNull(reader, 6));
+    }
+
     /// <summary>Distinct source ids present in the feed — the consumer-visible source list.</summary>
     public async Task<IReadOnlyList<string>> ListFeedSourceIdsAsync(CancellationToken cancellationToken)
     {

@@ -28,7 +28,19 @@ CREATE TABLE IF NOT EXISTS projects (
     enrichment_error TEXT,
     enrichment_error_at TEXT,
     discovered_at TEXT NOT NULL,
-    enriched_at TEXT
+    enriched_at TEXT,
+    -- v16 (ADR-0023): polymorphic canonical shape columns. 'unknown' is the
+    -- honest default; 'unset'/'anonymous'/'auth_gated'/'bucket' are facts.
+    budget_shape TEXT NOT NULL DEFAULT 'unknown'
+        CHECK (budget_shape IN ('exact', 'range', 'hourly_range', 'qualitative', 'unset', 'unknown')),
+    budget_min REAL,
+    budget_max REAL,
+    budget_currency TEXT,
+    duration_shape TEXT NOT NULL DEFAULT 'unknown'
+        CHECK (duration_shape IN ('exact_days', 'range_days', 'recurring', 'bucket', 'unset', 'unknown')),
+    client_identity_state TEXT NOT NULL DEFAULT 'unknown'
+        CHECK (client_identity_state IN ('named', 'anonymous', 'auth_gated', 'unknown')),
+    bronze_synced_at_utc TEXT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_projects_source_site ON projects(source_id, site_project_id);
@@ -204,17 +216,88 @@ CREATE TABLE IF NOT EXISTS app_secrets (
     updated_at TEXT NOT NULL
 );
 
--- Enriched-contract enforcement (schema v11, mirrors 0011_add_enriched_contract_triggers.sql):
--- a projects row may only carry enrichment_status = 'Enriched' when budget, project_status,
--- a non-empty client_name, enriched_at, and either delivery_days or renewal_period are present.
+-- Shape-coherence + Enriched-contract enforcement (schema v16, mirrors
+-- 0016_medallion_canonical_projection.sql; ADR-0023). Numeric budget bounds
+-- require a numeric shape and a currency; a 'bucket' duration never carries
+-- delivery_days; the Enriched contract is shape-aware — 'unset' budget,
+-- 'anonymous'/'auth_gated' client identity, and 'recurring'/'bucket'/'unset'
+-- duration are honest absences, not violations. The source-hardcoded URL shape
+-- triggers were retired: URL shape is source-owned Bronze knowledge now.
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_budget_bounds_ins
+BEFORE INSERT ON projects
+WHEN (NEW.budget_min IS NOT NULL OR NEW.budget_max IS NOT NULL OR NEW.budget_currency IS NOT NULL)
+ AND (NEW.budget_shape IS NULL OR NEW.budget_shape NOT IN ('exact', 'range', 'hourly_range'))
+BEGIN
+    SELECT RAISE(ABORT, 'projects: budget bounds require a numeric budget_shape');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_budget_bounds_upd
+BEFORE UPDATE ON projects
+WHEN (NEW.budget_min IS NOT NULL OR NEW.budget_max IS NOT NULL OR NEW.budget_currency IS NOT NULL)
+ AND (NEW.budget_shape IS NULL OR NEW.budget_shape NOT IN ('exact', 'range', 'hourly_range'))
+BEGIN
+    SELECT RAISE(ABORT, 'projects: budget bounds require a numeric budget_shape');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_budget_bounds_order_ins
+BEFORE INSERT ON projects
+WHEN (NEW.budget_min IS NOT NULL AND NEW.budget_max IS NOT NULL AND NEW.budget_min > NEW.budget_max)
+    OR (NEW.budget_min IS NOT NULL AND NEW.budget_currency IS NULL)
+    OR (NEW.budget_max IS NOT NULL AND NEW.budget_currency IS NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'projects: budget bounds must be ordered and carry a currency');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_budget_bounds_order_upd
+BEFORE UPDATE ON projects
+WHEN (NEW.budget_min IS NOT NULL AND NEW.budget_max IS NOT NULL AND NEW.budget_min > NEW.budget_max)
+    OR (NEW.budget_min IS NOT NULL AND NEW.budget_currency IS NULL)
+    OR (NEW.budget_max IS NOT NULL AND NEW.budget_currency IS NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'projects: budget bounds must be ordered and carry a currency');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_duration_bucket_ins
+BEFORE INSERT ON projects
+WHEN NEW.duration_shape = 'bucket' AND NEW.delivery_days IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'projects: bucket duration must not carry delivery_days');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_duration_bucket_upd
+BEFORE UPDATE ON projects
+WHEN NEW.duration_shape = 'bucket' AND NEW.delivery_days IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'projects: bucket duration must not carry delivery_days');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_budget_shape_text_ins
+BEFORE INSERT ON projects
+WHEN (NEW.budget_shape = 'unset' AND NEW.budget IS NOT NULL)
+    OR (NEW.budget_shape IN ('exact', 'range', 'hourly_range', 'qualitative') AND NEW.budget IS NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'projects: budget text and budget_shape are incoherent');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_budget_shape_text_upd
+BEFORE UPDATE ON projects
+WHEN (NEW.budget_shape = 'unset' AND NEW.budget IS NOT NULL)
+    OR (NEW.budget_shape IN ('exact', 'range', 'hourly_range', 'qualitative') AND NEW.budget IS NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'projects: budget text and budget_shape are incoherent');
+END;
+
 CREATE TRIGGER IF NOT EXISTS trg_projects_enriched_contract_ins
 BEFORE INSERT ON projects
 WHEN NEW.enrichment_status = 'Enriched'
- AND (NEW.budget IS NULL
+ AND ((NEW.budget IS NULL AND COALESCE(NEW.budget_shape, 'unknown') <> 'unset')
       OR NEW.project_status IS NULL
-      OR NEW.client_name IS NULL OR NEW.client_name = ''
+      OR (NEW.client_name IS NULL OR NEW.client_name = '')
+         AND COALESCE(NEW.client_identity_state, 'unknown') NOT IN ('anonymous', 'auth_gated')
       OR NEW.enriched_at IS NULL
-      OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL))
+      OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL
+          AND COALESCE(NEW.duration_shape, 'unknown') NOT IN ('recurring', 'bucket', 'unset')))
 BEGIN
     SELECT RAISE(ABORT, 'projects: Enriched row violates the detail contract');
 END;
@@ -228,52 +311,66 @@ WHEN NEW.enrichment_status = 'Enriched'
       OR NEW.delivery_days IS NOT OLD.delivery_days
       OR NEW.renewal_period IS NOT OLD.renewal_period
       OR NEW.client_name IS NOT OLD.client_name
-      OR NEW.enriched_at IS NOT OLD.enriched_at)
- AND (NEW.budget IS NULL
+      OR NEW.enriched_at IS NOT OLD.enriched_at
+      OR NEW.budget_shape IS NOT OLD.budget_shape
+      OR NEW.client_identity_state IS NOT OLD.client_identity_state
+      OR NEW.duration_shape IS NOT OLD.duration_shape)
+ AND ((NEW.budget IS NULL AND COALESCE(NEW.budget_shape, 'unknown') <> 'unset')
       OR NEW.project_status IS NULL
-      OR NEW.client_name IS NULL OR NEW.client_name = ''
+      OR (NEW.client_name IS NULL OR NEW.client_name = '')
+         AND COALESCE(NEW.client_identity_state, 'unknown') NOT IN ('anonymous', 'auth_gated')
       OR NEW.enriched_at IS NULL
-      OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL))
+      OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL
+          AND COALESCE(NEW.duration_shape, 'unknown') NOT IN ('recurring', 'bucket', 'unset')))
 BEGIN
     SELECT RAISE(ABORT, 'projects: Enriched row violates the detail contract');
 END;
 
--- Canonical project-URL enforcement (schema v12, mirrors 0012_add_project_url_shape_trigger.sql):
--- rejects any projects row whose url claims a real source host without the canonical
--- https://{host}/project/{numeric-id}-{slug} shape.
-CREATE TRIGGER IF NOT EXISTS trg_projects_url_shape_ins
-BEFORE INSERT ON projects
-WHEN NEW.url IS NOT NULL
- AND ((NEW.source_id = 'mostaql' AND NEW.url LIKE 'https://mostaql.com/%')
-      OR (NEW.source_id = 'nafezly' AND NEW.url LIKE 'https://nafezly.com/%'))
-BEGIN
-    SELECT CASE
-        WHEN instr(NEW.url, '/project/') <> 20 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        WHEN instr(NEW.url, '-') <= 29 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        WHEN substr(NEW.url, 29, instr(NEW.url, '-') - 29) GLOB '*[^0-9]*'
-          OR length(substr(NEW.url, 29, instr(NEW.url, '-') - 29)) = 0
-            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        WHEN substr(NEW.url, instr(NEW.url, '-') + 1, 1) IN ('', '/', '?', '#')
-            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        ELSE 1
-    END;
-END;
+-- v15 (ADR-0022): lossless full-parse 3NF attribute store. Mirrors
+-- 0015_full_parse_3nf_attributes.sql — fresh databases receive the bootstrap
+-- schema with every migration recorded as applied, so the bootstrap must carry
+-- the current shape.
+CREATE TABLE IF NOT EXISTS source_attribute_definitions (
+    source_id   TEXT NOT NULL,
+    attribute_key TEXT NOT NULL,
+    section     TEXT NOT NULL,
+    label       TEXT,
+    value_kind  TEXT NOT NULL,
+    unit        TEXT,
+    PRIMARY KEY (source_id, attribute_key)
+);
 
-CREATE TRIGGER IF NOT EXISTS trg_projects_url_shape_upd
-BEFORE UPDATE ON projects
-WHEN NEW.url IS NOT NULL
- AND (OLD.url IS NOT NEW.url OR OLD.source_id IS NOT NEW.source_id)
- AND ((NEW.source_id = 'mostaql' AND NEW.url LIKE 'https://mostaql.com/%')
-      OR (NEW.source_id = 'nafezly' AND NEW.url LIKE 'https://nafezly.com/%'))
-BEGIN
-    SELECT CASE
-        WHEN instr(NEW.url, '/project/') <> 20 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        WHEN instr(NEW.url, '-') <= 29 THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        WHEN substr(NEW.url, 29, instr(NEW.url, '-') - 29) GLOB '*[^0-9]*'
-          OR length(substr(NEW.url, 29, instr(NEW.url, '-') - 29)) = 0
-            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        WHEN substr(NEW.url, instr(NEW.url, '-') + 1, 1) IN ('', '/', '?', '#')
-            THEN RAISE(ABORT, 'projects: url violates canonical /project/{id}-{slug} shape')
-        ELSE 1
-    END;
-END;
+CREATE TABLE IF NOT EXISTS project_attributes (
+    project_id      INTEGER NOT NULL,
+    attribute_key   TEXT NOT NULL,
+    section         TEXT NOT NULL,
+    ordinal         INTEGER NOT NULL DEFAULT 0,
+    raw_value       TEXT,
+    normalized_value TEXT,
+    value_kind      TEXT NOT NULL,
+    unit            TEXT,
+    captured_at_utc TEXT NOT NULL,
+    PRIMARY KEY (project_id, attribute_key, ordinal),
+    FOREIGN KEY (project_id) REFERENCES projects (project_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS ix_project_attributes_key
+    ON project_attributes (attribute_key, section);
+
+CREATE TABLE IF NOT EXISTS owner_attributes (
+    source_id       TEXT NOT NULL,
+    owner_id        INTEGER NOT NULL,
+    attribute_key   TEXT NOT NULL,
+    section         TEXT NOT NULL,
+    ordinal         INTEGER NOT NULL DEFAULT 0,
+    raw_value       TEXT,
+    normalized_value TEXT,
+    value_kind      TEXT NOT NULL,
+    unit            TEXT,
+    captured_at_utc TEXT NOT NULL,
+    PRIMARY KEY (source_id, owner_id, attribute_key, ordinal),
+    FOREIGN KEY (source_id, owner_id) REFERENCES owners (source_id, owner_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS ix_owner_attributes_key
+    ON owner_attributes (attribute_key, section);
