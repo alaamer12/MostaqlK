@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Runtime.InteropServices;
 using Loxifi.CurlImpersonate;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
@@ -46,25 +48,50 @@ public sealed class LoxifiCffiHttpEngine : ICffiHttpEngine
     /// <summary>
     /// Candidate locations the package's <c>.targets</c> and its
     /// <c>NativeLibraryResolver</c> use: RID folders under <c>runtimes/</c> plus flat
-    /// single-file layouts. Probed once at construction.
+    /// single-file layouts, filtered to the current OS/architecture so stray cross-OS
+    /// NuGet binaries cannot fake availability.
     /// </summary>
-    private static readonly string[] NativeLibraryRelativePaths =
-    [
-        "runtimes/linux-x64/native/libcurl-impersonate.so",
-        "runtimes/linux-x64/native/libcurl-impersonate.so.4",
-        "runtimes/win-x64/native/libcurl-impersonate.dll",
-        "libcurl-impersonate.so",
-        "libcurl-impersonate.dll",
-        "libcurl-impersonate.dylib",
-    ];
+    private static string[] GetNativeLibraryRelativePaths()
+    {
+        if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        {
+            return
+            [
+                "runtimes/linux-x64/native/libcurl-impersonate.so",
+                "runtimes/linux-x64/native/libcurl-impersonate.so.4",
+                "libcurl-impersonate.so",
+            ];
+        }
+
+        if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        {
+            return
+            [
+                "runtimes/win-x64/native/libcurl-impersonate.dll",
+                "libcurl-impersonate.dll",
+            ];
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return
+            [
+                "runtimes/osx-arm64/native/libcurl-impersonate.dylib",
+                "runtimes/osx-x64/native/libcurl-impersonate.dylib",
+                "libcurl-impersonate.dylib",
+            ];
+        }
+
+        return [];
+    }
 
     private readonly SemaphoreSlim _clientGate = new(1, 1);
-    private readonly Dictionary<BrowserProfile, CurlClient> _clients = new();
+    private readonly ConcurrentDictionary<BrowserProfile, CurlClient> _clients = new();
     private readonly PlainBool _available;
 
     public LoxifiCffiHttpEngine()
     {
-        _available = PlainBool.From(NativeLibraryRelativePaths.Any(relative =>
+        _available = PlainBool.From(GetNativeLibraryRelativePaths().Any(relative =>
             File.Exists(Path.Combine(AppContext.BaseDirectory, relative))));
     }
 
@@ -91,8 +118,7 @@ public sealed class LoxifiCffiHttpEngine : ICffiHttpEngine
                 descriptor.DisplayNameLatin));
         }
 
-        var client = await GetClientAsync(browserProfile, cancellationToken).ConfigureAwait(false);
-        if (client is null)
+        if (!_available.Value)
         {
             return Result<TransportSendResponse>.Err(TransportErrors.CffiEngineFailure(
                 new InvalidOperationException("The native curl-impersonate library is not present in the application directory."),
@@ -101,17 +127,28 @@ public sealed class LoxifiCffiHttpEngine : ICffiHttpEngine
 
         try
         {
-            using var message = new HttpRequestMessage(request.Method, request.Url);
-            foreach (var header in request.Headers)
+            var client = await GetClientAsync(browserProfile, cancellationToken).ConfigureAwait(false);
+            if (client is null)
             {
-                // TryAddWithoutValidation preserves cookie/header values verbatim — the pipeline's
-                // Cookie header must reach curl untouched.
-                message.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                return Result<TransportSendResponse>.Err(TransportErrors.CffiEngineFailure(
+                    new InvalidOperationException("The native curl-impersonate library failed to initialize."),
+                    descriptor.DisplayNameLatin));
             }
 
+            using var message = new HttpRequestMessage(request.Method, request.Url);
             if (request.Body is { Length: > 0 } body)
             {
                 message.Content = new ByteArrayContent(body);
+            }
+
+            foreach (var header in request.Headers)
+            {
+                // TryAddWithoutValidation preserves cookie/header values verbatim — the pipeline's
+                // Cookie header must reach curl untouched. Content headers route to Content.Headers.
+                if (!message.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                {
+                    message.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -124,7 +161,14 @@ public sealed class LoxifiCffiHttpEngine : ICffiHttpEngine
                     .SelectMany(pair => pair.Value.Select(value => new KeyValuePair<string, string>(pair.Key, value))))
                 .ToArray();
 
-            var payload = await ReadBoundedAsync(response, request.MaxBodyBytes, cancellationToken)
+            if (response.Content.Headers.ContentLength is { } declared && declared > request.MaxBodyBytes.Value)
+            {
+                return Result<TransportSendResponse>.Err(TransportErrors.ResponseTooLarge(
+                    HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
+                    ByteSize.From(PlainLong.From(declared))));
+            }
+
+            var payload = await ReadBoundedAsync(response, request.Url, request.MaxBodyBytes, timeoutCts.Token)
                 .ConfigureAwait(false);
             if (payload.IsError.Value)
             {
@@ -185,7 +229,7 @@ public sealed class LoxifiCffiHttpEngine : ICffiHttpEngine
 
     /// <summary>Reads the body with the engine-owned byte cap; overflow is TR-008, never a silent truncation.</summary>
     private static async Task<Result<byte[]>> ReadBoundedAsync(
-        HttpResponseMessage response, PositiveLong maxBytes, CancellationToken cancellationToken)
+        HttpResponseMessage response, Uri requestUrl, PositiveLong maxBytes, CancellationToken cancellationToken)
     {
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var buffer = new MemoryStream();
@@ -198,8 +242,8 @@ public sealed class LoxifiCffiHttpEngine : ICffiHttpEngine
             if (total > maxBytes.Value)
             {
                 return Result<byte[]>.Err(TransportErrors.ResponseTooLarge(
-                    HttpUrl.From(PlainString.From(response.RequestMessage?.RequestUri?.AbsoluteUri ?? string.Empty)),
-                    PositiveInt.From(PlainInt.From((int)Math.Min(total, int.MaxValue)))));
+                    HttpUrl.From(PlainString.From(requestUrl.AbsoluteUri)),
+                    ByteSize.From(PlainLong.From(total))));
             }
 
             await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);

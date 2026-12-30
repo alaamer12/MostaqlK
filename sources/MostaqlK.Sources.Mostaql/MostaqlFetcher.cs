@@ -219,8 +219,37 @@ public sealed class MostaqlFetcher : IDisposable
 
             // Pre-attach a still-fresh cached WAF token on attempt 1: a warm cache must not pay a
             // challenge round-trip (the pipeline's own mint only fires after a 202 signal).
-            var first = await SendViaPipelineAsync(url, _tokens?.TryGetFreshCachedToken(), cancellationToken)
+            var warmToken = _tokens?.TryGetFreshCachedToken();
+            var first = await SendViaPipelineAsync(url, warmToken, cancellationToken)
                 .ConfigureAwait(false);
+            if (first.IsError.Value)
+            {
+                // If a warm cached token was rejected with a WAF challenge, invalidate it and
+                // retry once with a forced fresh mint instead of replaying the dead token.
+                if (warmToken is not null && IsWafChallenge(first.Error).Value && _tokens is { IsEnabled.Value: true })
+                {
+                    _tokens.Invalidate();
+                    var refreshed = await _tokens.TryMintAsync(url, PlainBool.True, cancellationToken).ConfigureAwait(false);
+                    if (refreshed is { } freshToken)
+                    {
+                        var retry = await SendViaPipelineAsync(url, freshToken, cancellationToken).ConfigureAwait(false);
+                        if (retry.IsOk.Value && !retry.Value.Value.Contains("gokuProps", StringComparison.Ordinal))
+                        {
+                            return retry;
+                        }
+
+                        if (retry.IsError.Value && IsWafChallenge(retry.Error).Value)
+                        {
+                            _tokens.Invalidate();
+                        }
+
+                        return retry;
+                    }
+                }
+
+                return first;
+            }
+
             if (first.IsOk.Value)
             {
                 var html = first.Value;
@@ -237,7 +266,12 @@ public sealed class MostaqlFetcher : IDisposable
                     return GokuChallenge(url, siteName);
                 }
 
-                var minted = await _tokens.TryMintAsync(url, cancellationToken).ConfigureAwait(false);
+                if (warmToken is not null)
+                {
+                    _tokens.Invalidate();
+                }
+
+                var minted = await _tokens.TryMintAsync(url, PlainBool.From(warmToken is not null), cancellationToken).ConfigureAwait(false);
                 if (minted is not { } token)
                 {
                     return GokuChallenge(url, siteName);

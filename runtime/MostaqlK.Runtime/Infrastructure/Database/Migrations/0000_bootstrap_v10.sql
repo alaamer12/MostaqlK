@@ -272,6 +272,36 @@ BEGIN
     SELECT RAISE(ABORT, 'projects: bucket duration must not carry delivery_days');
 END;
 
+CREATE TRIGGER IF NOT EXISTS trg_projects_duration_unset_ins
+BEFORE INSERT ON projects
+WHEN NEW.duration_shape = 'unset' AND NEW.delivery_days IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'projects: unset duration must not carry delivery_days');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_duration_unset_upd
+BEFORE UPDATE ON projects
+WHEN NEW.duration_shape = 'unset' AND NEW.delivery_days IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'projects: unset duration must not carry delivery_days');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_client_identity_ins
+BEFORE INSERT ON projects
+WHEN NEW.client_identity_state IN ('anonymous', 'auth_gated')
+ AND NEW.client_name IS NOT NULL AND NEW.client_name <> ''
+BEGIN
+    SELECT RAISE(ABORT, 'projects: withheld client identity must not carry client_name');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_client_identity_upd
+BEFORE UPDATE ON projects
+WHEN NEW.client_identity_state IN ('anonymous', 'auth_gated')
+ AND NEW.client_name IS NOT NULL AND NEW.client_name <> ''
+BEGIN
+    SELECT RAISE(ABORT, 'projects: withheld client identity must not carry client_name');
+END;
+
 CREATE TRIGGER IF NOT EXISTS trg_projects_budget_shape_text_ins
 BEFORE INSERT ON projects
 WHEN (NEW.budget_shape = 'unset' AND NEW.budget IS NOT NULL)
@@ -356,6 +386,32 @@ CREATE TABLE IF NOT EXISTS project_attributes (
 
 CREATE INDEX IF NOT EXISTS ix_project_attributes_key
     ON project_attributes (attribute_key, section);
+
+CREATE TRIGGER IF NOT EXISTS trg_project_attributes_def_ins
+BEFORE INSERT ON project_attributes
+WHEN NOT EXISTS (
+    SELECT 1
+    FROM projects p
+    JOIN source_attribute_definitions d
+      ON d.source_id = p.source_id AND d.attribute_key = NEW.attribute_key
+    WHERE p.project_id = NEW.project_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'project_attributes: attribute_key missing from source_attribute_definitions');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_project_attributes_def_upd
+BEFORE UPDATE OF project_id, attribute_key ON project_attributes
+WHEN NOT EXISTS (
+    SELECT 1
+    FROM projects p
+    JOIN source_attribute_definitions d
+      ON d.source_id = p.source_id AND d.attribute_key = NEW.attribute_key
+    WHERE p.project_id = NEW.project_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'project_attributes: attribute_key missing from source_attribute_definitions');
+END;
 
 CREATE TABLE IF NOT EXISTS owner_attributes (
     source_id       TEXT NOT NULL,

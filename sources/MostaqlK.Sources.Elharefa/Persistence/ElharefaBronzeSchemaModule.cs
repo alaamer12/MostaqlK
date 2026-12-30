@@ -64,7 +64,8 @@ public sealed class ElharefaBronzeSchemaModule : ISchemaModule
             publish_time_text    TEXT,
             client_name          TEXT,
             budget               TEXT,
-            enrichment_status    TEXT NOT NULL DEFAULT 'Pending',
+            enrichment_status    TEXT NOT NULL DEFAULT 'Pending'
+                CHECK (enrichment_status IN ('Pending', 'Enriched', 'Failed')),
             discovered_at_utc    TEXT NOT NULL,
             enriched_at_utc      TEXT,
             payload_hash         TEXT
@@ -73,23 +74,48 @@ public sealed class ElharefaBronzeSchemaModule : ISchemaModule
         CREATE INDEX IF NOT EXISTS ix_elharefa_projects_enriched
             ON elharefa_projects(enriched_at_utc);
 
+        -- Verified upstream enum code lookup tables (source-owned; ADR-0023).
+        CREATE TABLE IF NOT EXISTS elharefa_currency_codes (
+            code INTEGER PRIMARY KEY,
+            iso  TEXT NOT NULL
+        );
+        INSERT OR IGNORE INTO elharefa_currency_codes (code, iso) VALUES
+            (1, 'EGP'), (2, 'USD'), (3, 'SAR'), (4, 'AED');
+
+        CREATE TABLE IF NOT EXISTS elharefa_job_type_codes (
+            code  INTEGER PRIMARY KEY,
+            label TEXT NOT NULL
+        );
+        INSERT OR IGNORE INTO elharefa_job_type_codes (code, label) VALUES
+            (1, 'Not Sure'), (2, 'One-Time Project'), (3, 'Monthly Engagement');
+
+        CREATE TABLE IF NOT EXISTS elharefa_duration_codes (
+            code  INTEGER PRIMARY KEY,
+            label TEXT NOT NULL
+        );
+        INSERT OR IGNORE INTO elharefa_duration_codes (code, label) VALUES
+            (1, 'Immediately'), (2, 'Less than 1 month'), (3, '1 - 3 months'),
+            (4, '3 - 6 months'), (5, 'More than 6 months');
+
         CREATE TABLE IF NOT EXISTS elharefa_project_skills (
             site_project_id INTEGER NOT NULL,
-            ordinal         INTEGER NOT NULL,
+            ordinal         INTEGER NOT NULL CHECK (ordinal >= 0),
             name            TEXT NOT NULL,
             url             TEXT,
-            PRIMARY KEY (site_project_id, ordinal)
+            PRIMARY KEY (site_project_id, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES elharefa_projects(site_project_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS elharefa_project_attachments (
             site_project_id INTEGER NOT NULL,
-            ordinal         INTEGER NOT NULL,
+            ordinal         INTEGER NOT NULL CHECK (ordinal >= 0),
             file_name       TEXT NOT NULL,
             url             TEXT,
             raw_url         TEXT,
-            requires_auth   INTEGER NOT NULL DEFAULT 0,
+            requires_auth   INTEGER NOT NULL DEFAULT 0 CHECK (requires_auth IN (0, 1)),
             size_text       TEXT,
-            PRIMARY KEY (site_project_id, ordinal)
+            PRIMARY KEY (site_project_id, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES elharefa_projects(site_project_id) ON DELETE CASCADE
         );
 
         -- Source-declared attribute facts (display + drift evidence). Bronze
@@ -100,12 +126,13 @@ public sealed class ElharefaBronzeSchemaModule : ISchemaModule
             site_project_id  INTEGER NOT NULL,
             attribute_key    TEXT NOT NULL,
             section          TEXT NOT NULL,
-            ordinal          INTEGER NOT NULL DEFAULT 0,
+            ordinal          INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
             raw_value        TEXT,
             normalized_value TEXT,
             value_kind       TEXT NOT NULL,
             unit             TEXT,
-            PRIMARY KEY (site_project_id, attribute_key, ordinal)
+            PRIMARY KEY (site_project_id, attribute_key, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES elharefa_projects(site_project_id) ON DELETE CASCADE
         );
 
         -- Owner attribute facts captured at detail time (the shared
@@ -115,7 +142,7 @@ public sealed class ElharefaBronzeSchemaModule : ISchemaModule
             owner_key        TEXT NOT NULL,
             attribute_key    TEXT NOT NULL,
             section          TEXT NOT NULL,
-            ordinal          INTEGER NOT NULL DEFAULT 0,
+            ordinal          INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
             raw_value        TEXT,
             normalized_value TEXT,
             value_kind       TEXT NOT NULL,

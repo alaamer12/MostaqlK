@@ -3,10 +3,12 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Shapes;
+using MostaqlK.Core.Collections;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.More.Views;
+using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Features.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -45,15 +47,22 @@ public sealed class SavedPage : ContentPage
         Color TileBackground,
         Color TileForeground,
         string Title,
+        string Description,
         string Budget,
+        bool BudgetNeedsLtr,
+        EnrichmentStatus EnrichmentStatus,
         string Client,
-        string Time);
+        string Time)
+    {
+        public SourceProjectId Key => Id;
+    }
 
     private readonly ObservableCollection<SavedProjectRow> _items = [];
     private readonly ISavedProjectRepository _savedProjects;
     private readonly IProjectRepository _projectRepository;
     private readonly SavedProjectsStore _saved;
     private readonly SourceRegistry _registry;
+    private readonly SourceFeedStore? _feedStore;
     private readonly PipelineStoreBridge? _bridge;
     private readonly IToastService? _toast;
     private readonly IHapticService? _haptics;
@@ -79,6 +88,7 @@ public sealed class SavedPage : ContentPage
         _projectRepository = services.GetRequiredService<IProjectRepository>();
         _saved = services.GetRequiredService<SavedProjectsStore>();
         _registry = services.GetRequiredService<SourceRegistry>();
+        _feedStore = services.GetService<SourceFeedStore>();
         _bridge = services.GetService<PipelineStoreBridge>();
         _toast = services.GetService<IToastService>();
         _haptics = services.GetService<IHapticService>();
@@ -232,6 +242,7 @@ public sealed class SavedPage : ContentPage
         ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
         if (_bridge is not null)
         {
+            _bridge.ProjectEnriched -= OnProjectEnriched;
             _bridge.ProjectEnriched += OnProjectEnriched;
         }
 
@@ -296,56 +307,58 @@ public sealed class SavedPage : ContentPage
 
         try
         {
-            await _saved.EnsureHydratedAsync().ConfigureAwait(false);
-            var result = await _savedProjects.GetSavedSummariesAsync(source: null).ConfigureAwait(false);
-            if (!result.IsOk.Value)
+            await _saved.EnsureHydratedAsync();
+            var result = await _savedProjects.GetSavedSummariesAsync(source: null);
+            await MainThread.InvokeOnMainThreadAsync(() =>
             {
-                InteractionLogger.Failure(PlainString.From("SavedPage.Load.Query"), result.Error);
-                _errorView.IsVisible = true;
-                _collectionView.IsVisible = false;
-                return;
-            }
-
-            var allRows = new List<SavedProjectRow>(result.Value.Count);
-            var sources = new HashSet<SourceId>();
-            foreach (var project in result.Value)
-            {
-                var row = BuildRowModel(project);
-                allRows.Add(row);
-                sources.Add(row.Id.Source);
-            }
-
-            if (_activeFilter is { } active && !sources.Contains(active))
-            {
-                _activeFilter = null;
-            }
-
-            RebuildFilterChips(sources);
-
-            _items.Clear();
-            foreach (var row in allRows)
-            {
-                if (_activeFilter is null || row.Id.Source == _activeFilter)
+                if (!result.IsOk.Value)
                 {
-                    _items.Add(row);
+                    InteractionLogger.Failure(PlainString.From("SavedPage.Load.Query"), result.Error);
+                    _errorView.IsVisible = true;
+                    _collectionView.IsVisible = false;
+                    return;
                 }
-            }
 
-            _countLabel.Text = allRows.Count.ToString(CultureInfo.InvariantCulture);
-            _clearAllButton.IsVisible = allRows.Count > 0;
-            _hasLoadedOnce = true;
-            _errorView.IsVisible = false;
-            _collectionView.IsVisible = true;
+                var allRows = new List<SavedProjectRow>(result.Value.Count);
+                var sources = new HashSet<SourceId>();
+                foreach (var project in result.Value)
+                {
+                    var row = BuildRowModel(project);
+                    allRows.Add(row);
+                    sources.Add(row.Id.Source);
+                }
+
+                if (_activeFilter is { } active && !sources.Contains(active))
+                {
+                    _activeFilter = null;
+                }
+
+                RebuildFilterChips(sources);
+
+                var desired = _activeFilter is null
+                    ? allRows
+                    : allRows.Where(r => r.Id.Source == _activeFilter).ToList();
+                KeyedCollectionSync.Sync(_items, desired);
+
+                _countLabel.Text = allRows.Count.ToString(CultureInfo.InvariantCulture);
+                _clearAllButton.IsVisible = allRows.Count > 0;
+                _hasLoadedOnce = true;
+                _errorView.IsVisible = false;
+                _collectionView.IsVisible = true;
+            });
         }
         catch (Exception ex)
         {
             InteractionLogger.Fault(PlainString.From("SavedPage.Load"), ex);
-            _errorView.IsVisible = true;
-            _collectionView.IsVisible = false;
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                _errorView.IsVisible = true;
+                _collectionView.IsVisible = false;
+            });
         }
         finally
         {
-            _skeletonView.IsVisible = false;
+            await MainThread.InvokeOnMainThreadAsync(() => _skeletonView.IsVisible = false);
         }
     }
 
@@ -423,7 +436,7 @@ public sealed class SavedPage : ContentPage
             _suppressStoreChanged = true;
             try
             {
-                _ = await _saved.ClearAllAsync(_activeFilter).ConfigureAwait(false);
+                _ = await _saved.ClearAllAsync(_activeFilter);
             }
             finally
             {
@@ -453,6 +466,8 @@ public sealed class SavedPage : ContentPage
                 hasDescriptor ? descriptor.CurrencySuffix.AsPlain() : PlainString.Empty,
                 hasDescriptor ? descriptor.CurrencyPlacement : CurrencyPlacement.Suffix).Value
             : string.Empty;
+        var budgetNeedsLtr = hasDescriptor
+            && DetailSchemaRenderer.MoneyNeedsLtr(descriptor.CurrencySuffix).Value;
 
         var client = string.IsNullOrWhiteSpace(project.ClientName.Value) ? "عميل" : project.ClientName.Value;
         var time = project.PublishTimeText.Value is { Length: > 0 } t
@@ -467,7 +482,10 @@ public sealed class SavedPage : ContentPage
             tileBg,
             tileFg,
             project.Title.ToString(),
+            project.Description.Value.Trim(),
             budget,
+            budgetNeedsLtr,
+            project.EnrichmentStatus,
             client,
             time);
     }
@@ -494,16 +512,48 @@ public sealed class SavedPage : ContentPage
         };
         titleLabel.SetDynamicResource(Label.TextColorProperty, "TextPrimary");
 
+        var badgeLabel = new Label
+        {
+            FontFamily = "TajawalBold",
+            FontSize = 10,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        var statusChip = new Border
+        {
+            Padding = new Thickness(7, 2),
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            VerticalOptions = LayoutOptions.Center,
+            IsVisible = false,
+            Content = badgeLabel,
+        };
+
         var head = new Grid
         {
-            Children = { titleLabel },
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto),
+            },
+            ColumnSpacing = 6,
+            Children = { titleLabel, statusChip },
         };
+        Grid.SetColumn(statusChip, 1);
+
+        var descLabel = new Label
+        {
+            FontFamily = "Tajawal",
+            FontSize = 11.5,
+            MaxLines = 2,
+            LineBreakMode = LineBreakMode.TailTruncation,
+            IsVisible = false,
+        };
+        descLabel.SetDynamicResource(Label.TextColorProperty, "TextSecondary");
 
         var budgetLabel = new Label
         {
             FontFamily = "TajawalBold",
             FontSize = 11.5,
-            FlowDirection = FlowDirection.LeftToRight,
             HorizontalOptions = LayoutOptions.Start,
             MaxLines = 1,
             LineBreakMode = LineBreakMode.TailTruncation,
@@ -523,7 +573,7 @@ public sealed class SavedPage : ContentPage
         {
             Spacing = 3,
             VerticalOptions = LayoutOptions.Center,
-            Children = { head, budgetLabel, metaLabel },
+            Children = { head, descLabel, budgetLabel, metaLabel },
         };
 
         var unsaveIcon = new FaIcon
@@ -621,8 +671,24 @@ public sealed class SavedPage : ContentPage
             tile.GlyphColor = row.TileForeground;
             tile.Logo = row.TileIcon;
             titleLabel.Text = row.Title;
+            descLabel.Text = row.Description;
+            descLabel.IsVisible = !string.IsNullOrWhiteSpace(row.Description);
             budgetLabel.Text = row.Budget;
+            budgetLabel.FlowDirection = row.BudgetNeedsLtr ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            budgetLabel.IsVisible = !string.IsNullOrWhiteSpace(row.Budget);
             metaLabel.Text = $"{row.Client} · {row.SourceName} · {row.Time}";
+
+            if (row.EnrichmentStatus is EnrichmentStatus.Failed or EnrichmentStatus.Pending)
+            {
+                badgeLabel.Text = MostaqlK.UI.DesignSystem.Badges.EnrichmentBadgeStyle.GetText(row.EnrichmentStatus).Value;
+                badgeLabel.TextColor = MostaqlK.UI.DesignSystem.Badges.EnrichmentBadgeStyle.GetForegroundColor(row.EnrichmentStatus);
+                statusChip.BackgroundColor = MostaqlK.UI.DesignSystem.Badges.EnrichmentBadgeStyle.GetBackgroundColor(row.EnrichmentStatus);
+                statusChip.IsVisible = true;
+            }
+            else
+            {
+                statusChip.IsVisible = false;
+            }
 
             SemanticProperties.SetDescription(card, row.Title);
         };
@@ -638,16 +704,19 @@ public sealed class SavedPage : ContentPage
             _suppressStoreChanged = true;
             try
             {
-                _ = await _saved.SetSavedAsync(row.Id, PlainBool.False).ConfigureAwait(false);
+                _ = await _saved.SetSavedAsync(row.Id, PlainBool.False);
             }
             finally
             {
                 _suppressStoreChanged = false;
             }
 
-            _items.Remove(row);
-            _countLabel.Text = _items.Count.ToString(CultureInfo.InvariantCulture);
-            _haptics?.ImpactLight();
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                _items.Remove(row);
+                _countLabel.Text = _items.Count.ToString(CultureInfo.InvariantCulture);
+                _haptics?.ImpactLight();
+            });
 
             if (_toast is not null)
             {
@@ -659,7 +728,7 @@ public sealed class SavedPage : ContentPage
                         _suppressStoreChanged = true;
                         try
                         {
-                            _ = await _saved.SetSavedAsync(row.Id, PlainBool.True).ConfigureAwait(false);
+                            _ = await _saved.SetSavedAsync(row.Id, PlainBool.True);
                         }
                         finally
                         {
@@ -689,6 +758,7 @@ public sealed class SavedPage : ContentPage
         {
             _haptics?.Selection();
             var identity = row.Id;
+            _feedStore?.ApplyOptimisticRead(identity.Source, identity.ProjectId);
             _ = _projectRepository.MarkAsReadAsync(identity, CancellationToken.None);
             await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(identity.Source, identity.ProjectId));
         }

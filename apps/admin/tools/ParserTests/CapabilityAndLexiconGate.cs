@@ -76,8 +76,8 @@ internal static partial class CapabilityAndLexiconGate
         var registry = new SourceRegistry(descriptors);
         IReadOnlyList<ISourceDescriptor> sources = registry.All;
 
-        check("capability-gate: at least 2 registered source descriptors exist",
-            sources.Count >= 2,
+        check("capability-gate: at least 3 registered source descriptors exist",
+            sources.Count >= 3,
             $"count={sources.Count}");
 
         Dictionary<string, HashSet<string>> knownSchema = LoadKnownSchemaColumns(root);
@@ -528,6 +528,7 @@ internal static partial class CapabilityAndLexiconGate
             RepoPaths.SourceMostaqlPath(root, "MostaqlSource.cs"),
             RepoPaths.SourceNafezlyPath(root, "NafezlySource.cs"),
             RepoPaths.SourceUpworkPath(root, "UpworkSource.cs"),
+            RepoPaths.SourceElharefaPath(root, "ElharefaSource.cs"),
         ];
 
         int schemaMapBlocksScanned = 0;

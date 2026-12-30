@@ -378,9 +378,9 @@ public sealed partial class OnboardingViewModel : ObservableObject
     private async Task Advance(PlainBool forward)
     {
         IsTransitioning = true;
-        if (BeginExitAnimation != null) await BeginExitAnimation(forward.Value).ConfigureAwait(false);
+        if (BeginExitAnimation != null) await BeginExitAnimation(forward.Value);
         CurrentStep += forward.Value ? 1 : -1;
-        if (BeginEnterAnimation != null) await BeginEnterAnimation(forward.Value).ConfigureAwait(false);
+        if (BeginEnterAnimation != null) await BeginEnterAnimation(forward.Value);
         IsTransitioning = false;
     }
 }

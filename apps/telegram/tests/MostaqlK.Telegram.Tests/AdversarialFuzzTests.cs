@@ -2,6 +2,7 @@ using System.Text;
 using CsCheck;
 using MostaqlK.Core;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Telegram.Application;
@@ -10,6 +11,7 @@ using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.FeatureFlags;
 using MostaqlK.Telegram.Infrastructure.Persistence;
 using MostaqlK.Telegram.Infrastructure.PlatformApi;
+using MostaqlK.Telegram.Localization;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -110,40 +112,42 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                     PlainString.From($"https://mostaql.com/project/{id}-fuzz-slug")));
         });
 
+    private static PlainString Ps(string value) => PlainString.From(value);
+    private static PlainString? PsNull(string? value) => value is null ? null : PlainString.From(value);
+    private static NonEmptyString Ne(string value) => NonEmptyString.From(PlainString.From(value));
+
     private static readonly Gen<CachedProject> HostileProject = Gen.Select(
         AnySource,
-        Gen.Int[0, 999_999_999],
+        Gen.Int[1, 999_999_999],
         AnyText,
         MaybeHostileText,
         MaybeHostileText,
         MaybeHostileText,
         MaybeHostileText,
         MaybeHostileText,
-        MaybeHostileText,
-        Gen.Nullable(Gen.Long[-1_000_000, 1_000_000]),
+        Gen.Nullable(Gen.Int[0, 1_000_000]),
         MaybeHostileText,
         MaybeHostileText,
         ProjectUrl,
-        MaybeHostileText,
         HostileText.List,
-        (source, pid, title, desc, cat, budgetText, budgetMin, budgetMax, currency,
-         proposals, duration, owner, url, published, skills) =>
+        (source, pid, title, desc, cat, budgetText, budgetMin, budgetMax,
+         proposals, duration, owner, url, skills) =>
             new CachedProject(
                 source,
-                pid.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                title,
-                desc,
-                cat,
-                budgetText,
-                budgetMin,
-                budgetMax,
-                currency,
-                proposals,
-                duration,
-                owner,
+                SiteProjectId.From(PlainLong.From(pid)),
+                ProjectTitle.From(Ps(string.IsNullOrWhiteSpace(title) ? "x" : title)),
+                PsNull(desc),
+                PsNull(cat),
+                PsNull(budgetText),
+                PsNull(budgetMin),
+                PsNull(budgetMax),
+                CurrencyIso.Usd,
+                proposals is { } p ? ProposalCount.From(PlainInt.From(p)) : null,
+                PsNull(duration),
+                PsNull(owner),
                 url,
-                published,
-                skills.Take(40).ToArray()));
+                PublishedAtUtc: null,
+                skills.Take(40).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => SkillName.From(Ps(s))).ToArray()));
 
     private static readonly Gen<LanguageTag> AnyLanguage =
         Gen.OneOf(LanguageTag.Arabic, LanguageTag.English);
@@ -229,7 +233,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                 .ToDictionary(f => f, _ => FieldSupport.Full);
 
             var html = TelegramMessageFormatter.Format(
-                project, TelegramMessageProfile.StandardCard, copy, LanguageTag.English, support);
+                project, TelegramMessageProfile.StandardCard, copy, LanguageTag.English, support).Value;
 
             return html.Length <= TelegramMessageFormatter.MaxUtf16Units
                 && HasNoUnpairedSurrogates(html)
@@ -247,7 +251,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                 foreach (var language in new[] { LanguageTag.Arabic, LanguageTag.English })
                 {
                     var copy = BuiltInTelegramCopyPacks.Resolve(language);
-                    var html = TelegramMessageFormatter.Format(project, profile, copy, language);
+                    var html = TelegramMessageFormatter.Format(project, profile, copy, language).Value;
                     if (html.Length > TelegramMessageFormatter.MaxUtf16Units
                         || !HasNoUnpairedSurrogates(html)
                         || !IsBalancedTelegramHtml(html))
@@ -271,7 +275,9 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
             .Sample(case_ =>
             {
                 var result = SentenceExcerptExtractor.Extract(
-                    case_.description, case_.sentences, case_.maxChars);
+                    PsNull(case_.description),
+                    PositiveInt.From(PlainInt.From(case_.sentences)),
+                    PositiveInt.From(PlainInt.From(case_.maxChars))).Value;
 
                 var trimmed = (case_.description ?? string.Empty).Trim();
                 if (trimmed.Length == 0)
@@ -294,7 +300,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
     {
         AnyText.Sample(text =>
         {
-            var escaped = TelegramHtmlEscaper.Escape(text);
+            var escaped = TelegramHtmlEscaper.Escape(Ps(text)).Value;
             if (escaped.Contains('<') || escaped.Contains('>'))
             {
                 return false;
@@ -312,7 +318,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                 }
             }
 
-            var isolated = TelegramHtmlEscaper.Isolate(text);
+            var isolated = TelegramHtmlEscaper.Isolate(Ps(text)).Value;
             return isolated.Length >= 2
                 && isolated[0] == TelegramHtmlEscaper.Fsi
                 && isolated[^1] == TelegramHtmlEscaper.Pdi;
@@ -332,7 +338,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
             }
 
             var parsed = TelegramCallbackCodec.Parse(data);
-            if (parsed.Argument is null || !Enum.IsDefined(parsed.Kind))
+            if (parsed.Argument.Value is null || !Enum.IsDefined(parsed.Kind))
             {
                 return false;
             }
@@ -369,28 +375,28 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
         {
             var parsed = TelegramCallbackCodec.Parse(data);
             Assert.Equal(kind, parsed.Kind);
-            Assert.NotNull(parsed.Argument);
+            Assert.NotNull(parsed.Argument.Value);
         }
     }
 
     [Fact]
     public void BotCommands_Parse_IsTotal()
     {
-        AnyText.Sample(token => Enum.IsDefined(TelegramBotCommands.Parse(token)));
+        AnyText.Sample(token => Enum.IsDefined(TelegramBotCommands.Parse(Ps(token))));
     }
 
     // ======================== state machine ========================
 
     private static readonly Gen<BotCallback> AnyCallback = Gen.Select(
         Gen.Enum<BotCallbackKind>(), Gen.Null(AnyText, 0.3),
-        (kind, arg) => new BotCallback(kind, arg ?? string.Empty));
+        (kind, arg) => new BotCallback(kind, Ps(arg ?? string.Empty)));
 
     private static readonly Gen<BotInput> AnyBotInput = Gen.Select(
         Gen.Nullable(Gen.Enum<TelegramBotCommand>(), 0.4),
         Gen.Nullable(AnyCallback, 0.4),
         MaybeHostileText,
         (command, callback, text) => new BotInput(
-            TelegramChatId.From(PlainLong.From(7)), command, callback, text));
+            TelegramChatId.From(PlainLong.From(7)), command, callback, PsNull(text)));
 
     private static readonly Gen<IReadOnlyList<SourceId>> AnySources =
         Gen.Select(Gen.Int[0, 3], n =>
@@ -399,21 +405,25 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
             return (IReadOnlyList<SourceId>)all.Take(n).ToArray();
         });
 
-    private static readonly Gen<IReadOnlyList<string>> AnyCategories =
-        Gen.Select(HostileText.List, list => (IReadOnlyList<string>)list.Take(6).ToArray());
+    private static readonly Gen<IReadOnlyList<NonEmptyString>> AnyCategories =
+        Gen.Select(HostileText.List, list => (IReadOnlyList<NonEmptyString>)list
+            .Take(6)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(Ne)
+            .ToArray());
 
     private static readonly Gen<SubscriberSnapshot> AnySnapshot = Gen.Select(
         AnyLanguage, AnyState, AnyStep, AnyPending,
         (language, state, step, pending) => new SubscriberSnapshot(
             TelegramChatId.From(PlainLong.From(7)),
-            "user",
+            Ne("user"),
             language,
             state,
             step,
             new HashSet<SourceId>(),
-            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<NonEmptyString>(),
             pending,
-            1));
+            PositiveLong.From(PlainLong.From(1))));
 
     [Fact]
     public void StateMachine_Reduce_AnyInput_NeverThrows_AndPreservesInvariants()
@@ -447,7 +457,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
     [Fact]
     public void StateMachine_CategoryToggle_OutOfRangeOrHostileArg_OnlyTogglesWhenValid()
     {
-        var categories = new[] { "design", "dev" };
+        var categories = new[] { Ne("design"), Ne("dev") };
         Gen.Select(AnySnapshot, AnyText,
             (snapshot, arg) => (snapshot, arg))
             .Sample(case_ =>
@@ -455,24 +465,22 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                 var snapshot = case_.snapshot with
                 {
                     OnboardingStep = OnboardingStep.Categories,
-                    Categories = new HashSet<string>(StringComparer.Ordinal),
+                    Categories = new HashSet<NonEmptyString>(),
                 };
                 var input = new BotInput(
                     snapshot.ChatId, null,
-                    new BotCallback(BotCallbackKind.CategoryToggle, case_.arg ?? string.Empty),
+                    new BotCallback(BotCallbackKind.CategoryToggle, Ps(case_.arg ?? string.Empty)),
                     null);
                 var copy = BuiltInTelegramCopyPacks.Resolve(snapshot.LanguageTag);
                 var (next, _) = OnboardingStateMachine.Reduce(
                     snapshot, input, copy, [SourceId.Mostaql], categories);
 
-                // The toggle applies iff the argument is a valid in-range ordinal —
-                // anything else must leave the set untouched.
                 var valid = int.TryParse(case_.arg, System.Globalization.NumberStyles.Integer,
                     System.Globalization.CultureInfo.InvariantCulture, out var index)
                     && index >= 0 && index < categories.Length;
                 var expected = valid
-                    ? new HashSet<string>(StringComparer.Ordinal) { categories[index] }
-                    : new HashSet<string>(StringComparer.Ordinal);
+                    ? new HashSet<NonEmptyString> { categories[index] }
+                    : new HashSet<NonEmptyString>();
                 return next.Categories.SetEquals(expected);
             });
     }
@@ -483,16 +491,16 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
         Gen.Enum<OnboardingStep>().Sample(step =>
         {
             var snapshot = new SubscriberSnapshot(
-                TelegramChatId.From(PlainLong.From(7)), "user", LanguageTag.English,
+                TelegramChatId.From(PlainLong.From(7)), Ne("user"), LanguageTag.English,
                 SubscriberState.Onboarding, step,
-                new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
-                PendingInputKind.None, 1);
+                new HashSet<SourceId>(), new HashSet<NonEmptyString>(),
+                PendingInputKind.None, PositiveLong.From(PlainLong.From(1)));
             var copy = BuiltInTelegramCopyPacks.Resolve(LanguageTag.English);
             var (next, _) = OnboardingStateMachine.Reduce(
                 snapshot,
                 new BotInput(snapshot.ChatId, null,
-                    new BotCallback(BotCallbackKind.Confirm, string.Empty), null),
-                copy, [SourceId.Mostaql], ["design"]);
+                    new BotCallback(BotCallbackKind.Confirm, PlainString.Empty), null),
+                copy, [SourceId.Mostaql], [Ne("design")]);
             return step == OnboardingStep.Confirm
                 ? next.State == SubscriberState.Active
                 : next.State != SubscriberState.Active;
@@ -504,19 +512,20 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
     [Fact]
     public void NextRetryAt_AnyAttemptAndHint_StaysBoundedAndFuture()
     {
-        Gen.Select(Gen.Int[int.MinValue, int.MaxValue],
-            Gen.Nullable(Gen.Int[int.MinValue, int.MaxValue], 0.3),
+        Gen.Select(Gen.Int[0, 1000],
+            Gen.Nullable(Gen.Int[1, int.MaxValue], 0.3),
             Gen.Select(Gen.DateTime[DateTime.MinValue, DateTime.MaxValue],
                 dt => new DateTimeOffset(dt, TimeSpan.Zero)),
             (attempt, hint, now) => (attempt, hint, now))
             .Sample(case_ =>
             {
-                var retryAt = DeliverySchedulerPolicy.NextRetryAt(case_.now, case_.attempt, case_.hint);
-                // Bounded: a hostile/buggy Retry-After is clamped to 1h (+25% jitter max),
-                // and never schedules in the past.
+                var retryAt = DeliverySchedulerPolicy.NextRetryAt(
+                    UtcInstant.From(case_.now),
+                    NonNegativeInt.From(PlainInt.From(case_.attempt)),
+                    case_.hint is { } h ? PositiveInt.From(PlainInt.From(h)) : null);
                 var ceiling = case_.now.AddSeconds(
                     DeliverySchedulerPolicy.MaxHonoredRetryAfterSeconds * 1.3);
-                return retryAt >= case_.now && retryAt <= ceiling;
+                return retryAt.Value >= case_.now && retryAt.Value <= ceiling;
             });
     }
 
@@ -745,7 +754,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
 
         // Global feed consumed ≤ MaxFeedPagesPerCycle pages; no throw, sane count.
         Assert.True(api.Calls <= options.MaxFeedPagesPerCycle);
-        Assert.True(seen >= 0);
+        Assert.True(seen.Value >= 0);
     }
 
     // ======================== platform API client (hostile JSON) ========================
@@ -824,16 +833,17 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                 await gate.WaitAsync();
                 try
                 {
+                    var displayName = string.IsNullOrWhiteSpace(case_.name) ? "user" : case_.name;
                     var snapshot = new SubscriberSnapshot(
-                        chatId, case_.name, case_.lang, case_.state, case_.step,
+                        chatId, Ne(displayName), case_.lang, case_.state, case_.step,
                         new HashSet<SourceId> { SourceId.Mostaql, NafezlyId },
-                        new HashSet<string>(StringComparer.Ordinal) { "design", "' OR 1=1 --", "'; DROP TABLE x;--" },
-                        case_.pending, 1);
+                        new HashSet<NonEmptyString> { Ne("design"), Ne("' OR 1=1 --"), Ne("'; DROP TABLE x;--") },
+                        case_.pending, PositiveLong.From(PlainLong.From(1)));
                     await subscribers.SaveAsync(snapshot, CancellationToken.None);
                     var loaded = await subscribers.GetAsync(chatId, CancellationToken.None);
-                    // Storage sanitizes unpaired surrogates at the write boundary.
+                    var expectedDisplayName = Utf16Text.Sanitize(Ps(displayName))?.Value;
                     return loaded is not null
-                        && string.Equals(loaded.DisplayName, Utf16Text.Sanitize(case_.name), StringComparison.Ordinal)
+                        && string.Equals(loaded.DisplayName.Value, expectedDisplayName, StringComparison.Ordinal)
                         && loaded.LanguageTag == case_.lang
                         && loaded.State == case_.state
                         && loaded.OnboardingStep == case_.step
@@ -863,7 +873,7 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                 var token = pair + "\u0001";
                 await stores.SaveTokenAsync(feedName, token, CancellationToken.None);
                 var loaded = await stores.GetTokenAsync(feedName, CancellationToken.None);
-                return string.Equals(loaded, Utf16Text.Sanitize(token), StringComparison.Ordinal);
+                return string.Equals(loaded, Utf16Text.Sanitize(Ps(token))?.Value, StringComparison.Ordinal);
             }
             finally
             {
@@ -879,9 +889,9 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
         var subscribers = new SqliteSubscriberRepository(_factory);
         var chatId = TelegramChatId.From(PlainLong.From(888001));
         await subscribers.SaveAsync(new SubscriberSnapshot(
-            chatId, "U", LanguageTag.English, SubscriberState.Active, OnboardingStep.Complete,
-            new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
-            PendingInputKind.None, 1), CancellationToken.None);
+            chatId, Ne("U"), LanguageTag.English, SubscriberState.Active, OnboardingStep.Complete,
+            new HashSet<SourceId>(), new HashSet<NonEmptyString>(),
+            PendingInputKind.None, PositiveLong.From(PlainLong.From(1))), CancellationToken.None);
 
         var violations = new List<string>();
         var gate = new SemaphoreSlim(1, 1);
@@ -892,17 +902,13 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
             {
                 await stores.UpsertProjectsAsync([project], CancellationToken.None);
                 var enqueued = await stores.EnqueueMatchesAsync(project, CancellationToken.None);
-                // Claim well past the per-sample backlog: due rows drain oldest-first,
-                // so a small limit could starve the just-enqueued row behind earlier
-                // samples' leftovers.
                 var rows = await stores.ClaimDueAsync(1000, CancellationToken.None);
 
                 var row = rows.FirstOrDefault(r =>
-                    string.Equals(r.Project.SiteProjectId, project.SiteProjectId, StringComparison.Ordinal)
+                    string.Equals(r.Project.SiteProjectId.ToString(), project.SiteProjectId.ToString(), StringComparison.Ordinal)
                     && r.Project.SourceId == project.SourceId);
                 if (row is null)
                 {
-                    // Empty prefs = match-all, so a miss means the store dropped the row.
                     if (enqueued != 0)
                     {
                         violations.Add($"row-missing enqueued={enqueued} pid={project.SiteProjectId} src={project.SourceId}");
@@ -911,27 +917,29 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
                     return true;
                 }
 
-                // Storage sanitizes unpaired surrogates; skills persist as a set (INSERT OR
-                // IGNORE dedup + unordered read), so compare sanitized values as sets.
-                static string? S(string? v) => Utf16Text.Sanitize(v);
+                static string? S(PlainString? v) => v is null ? null : Utf16Text.Sanitize(v)?.Value;
                 var expectedSkills = project.Skills
-                    .Select(S).OfType<string>().Where(s => s.Length > 0)
+                    .Select(skill => S(skill.Primitive.AsPlain()))
+                    .OfType<string>()
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToHashSet(StringComparer.Ordinal);
+                var actualSkills = row.Project.Skills
+                    .Select(skill => skill.Primitive.Value)
                     .ToHashSet(StringComparer.Ordinal);
                 var diffs = new List<string>();
                 void Diff(string name, bool same) { if (!same) { diffs.Add(name); } }
-                Diff("Title", string.Equals(row.Project.Title, S(project.Title), StringComparison.Ordinal));
-                Diff("Description", string.Equals(row.Project.Description, S(project.Description), StringComparison.Ordinal));
-                Diff("CategorySlug", string.Equals(row.Project.CategorySlug, S(project.CategorySlug), StringComparison.Ordinal));
-                Diff("BudgetText", string.Equals(row.Project.BudgetText, S(project.BudgetText), StringComparison.Ordinal));
-                Diff("BudgetMin", string.Equals(row.Project.BudgetMin, S(project.BudgetMin), StringComparison.Ordinal));
-                Diff("BudgetMax", string.Equals(row.Project.BudgetMax, S(project.BudgetMax), StringComparison.Ordinal));
-                Diff("CurrencyIso", string.Equals(row.Project.CurrencyIso, S(project.CurrencyIso), StringComparison.Ordinal));
+                Diff("Title", string.Equals(row.Project.Title.Primitive.Value, S(project.Title.Primitive.AsPlain()), StringComparison.Ordinal));
+                Diff("Description", string.Equals(row.Project.Description?.Value, S(project.Description), StringComparison.Ordinal));
+                Diff("CategorySlug", string.Equals(row.Project.CategorySlug?.Value, S(project.CategorySlug), StringComparison.Ordinal));
+                Diff("BudgetText", string.Equals(row.Project.BudgetText?.Value, S(project.BudgetText), StringComparison.Ordinal));
+                Diff("BudgetMin", string.Equals(row.Project.BudgetMin?.Value, S(project.BudgetMin), StringComparison.Ordinal));
+                Diff("BudgetMax", string.Equals(row.Project.BudgetMax?.Value, S(project.BudgetMax), StringComparison.Ordinal));
+                Diff("CurrencyIso", row.Project.CurrencyIso == project.CurrencyIso);
                 Diff("ProposalCount", row.Project.ProposalCount == project.ProposalCount);
-                Diff("DurationText", string.Equals(row.Project.DurationText, S(project.DurationText), StringComparison.Ordinal));
-                Diff("OwnerRating", string.Equals(row.Project.OwnerRating, S(project.OwnerRating), StringComparison.Ordinal));
+                Diff("DurationText", string.Equals(row.Project.DurationText?.Value, S(project.DurationText), StringComparison.Ordinal));
+                Diff("OwnerRating", string.Equals(row.Project.OwnerRating?.Value, S(project.OwnerRating), StringComparison.Ordinal));
                 Diff("Url", row.Project.Url.Equals(project.Url));
-                Diff("PublishedAtUtc", string.Equals(row.Project.PublishedAtUtc, S(project.PublishedAtUtc), StringComparison.Ordinal));
-                Diff("Skills", row.Project.Skills.ToHashSet(StringComparer.Ordinal).SetEquals(expectedSkills));
+                Diff("Skills", actualSkills.SetEquals(expectedSkills));
                 if (diffs.Count > 0)
                 {
                     violations.Add($"pid={project.SiteProjectId} diffs={string.Join(",", diffs)}");
@@ -951,21 +959,21 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
 
     private static CachedProject MakeHostileProject(int seed) =>
         new(SourceId.Mostaql,
-            $"p{seed}",
-            "<b>unclosed " + new string('x', seed * 700) + "&lt;script&gt;",
-            "desc \u202E\u2066rtl\u2069 \u0000 nul \uD800 lone",
-            "cat' OR '1'='1",
-            "\" onmouseover=\"alert(1)",
-            "-1",
-            "999999999999",
-            "USD",
-            -5,
-            "forever",
-            "5.0 \u0665",
+            SiteProjectId.From(PlainLong.From(Math.Max(1, seed))),
+            ProjectTitle.From(Ps("<b>unclosed " + new string('x', seed * 700) + "&lt;script&gt;")),
+            Ps("desc \u202E\u2066rtl\u2069 \u0000 nul \uD800 lone"),
+            Ps("cat' OR '1'='1"),
+            Ps("\" onmouseover=\"alert(1)"),
+            Ps("-1"),
+            Ps("999999999999"),
+            CurrencyIso.Usd,
+            ProposalCount.From(PlainInt.From(0)),
+            Ps("forever"),
+            Ps("5.0 \u0665"),
             CanonicalProjectUrl.From(
                 PlainString.From($"https://mostaql.com/project/{seed}-hostile")),
-            "not-a-date",
-            ["<img src=x onerror=alert(1)>", "'; DROP TABLE telegram_subscribers;--", ""]);
+            PublishedAtUtc: null,
+            [SkillName.From(Ps("<img src=x onerror=alert(1)>")), SkillName.From(Ps("'; DROP TABLE telegram_subscribers;--"))]);
 
     // ======================== fakes ========================
 
@@ -981,8 +989,8 @@ public sealed class AdversarialFuzzTests : IAsyncLifetime
             FetchProjectsPageAsync(pageToken, null, cancellationToken);
 
         public Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new PlatformApiResult<SourceList>(
-                true, new SourceList([new SourceDescriptorDto(SourceId.Mostaql, "Mostaql", "USD", "suffix")]), null));
+            Task.FromResult(PlatformApiResult<SourceList>.Ok(
+                new SourceList([new SourceDescriptorDto(SourceId.Mostaql, Ne("Mostaql"), CurrencyIso.Usd, CurrencyPlacement.Suffix)])));
 
         public Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new PlatformApiResult<CategoryList>(

@@ -148,7 +148,7 @@ here, not a rumour.
 | `close_behavior_remembered`              | تذكر خياري                      | false                                                 | system       | v3    |
 | `settings_is_polling_active`             | *(Start/Pause state, no row)*   | false                                                 | system       | v1    |
 | `mostaqlk-source`                        | *(projected source, no row)*    | default source                                        | system       | v3    |
-| `settings_max_requests_per_minute`       | حد الطلبات                      | mostaql 2 · nafezly 8 (system ceiling 300)                | per-platform | v1    |
+| `settings_max_requests_per_minute`       | حد الطلبات                      | mostaql 2 · nafezly 6 · upwork 6 · elharefa 20 (system ceiling 300) | per-platform | v1    |
 | `settings_query_params`                  | معاملات البحث                   | *(empty)*                                             | per-platform | v2    |
 | `settings_include_assets`                | تحميل مرفقات المشاريع           | false                                                 | per-platform | v2    |
 | `settings_enable_source_notifications`   | تنبيهات هذه المنصة              | true                                                  | per-platform | v3    |

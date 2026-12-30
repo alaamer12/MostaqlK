@@ -124,7 +124,9 @@ public sealed class ProjectRepository : IProjectRepository
                         -- Same degraded-parse rule as the details upsert: an empty listing
                         -- client name or absent client_meta must not erase stored values
                         -- (client_meta may have been filled later by detail enrichment).
+                        -- Do not clobber withheld client identities ('anonymous'/'auth_gated').
                         client_name = CASE
+                            WHEN projects.client_identity_state IN ('anonymous', 'auth_gated') THEN NULL
                             WHEN excluded.client_name IS NULL OR excluded.client_name = ''
                             THEN projects.client_name
                             ELSE excluded.client_name
@@ -312,6 +314,7 @@ public sealed class ProjectRepository : IProjectRepository
                         -- names and NULL detail fields keep the stored value (same rule the
                         -- summary upsert already applies via COALESCE).
                         client_name = CASE
+                            WHEN @client_identity_state IN ('anonymous', 'auth_gated') THEN NULL
                             WHEN excluded.client_name IS NULL OR excluded.client_name = ''
                             THEN projects.client_name
                             ELSE excluded.client_name
@@ -344,10 +347,12 @@ public sealed class ProjectRepository : IProjectRepository
                             WHEN excluded.description = '' THEN projects.description
                             ELSE excluded.description
                         END,
-                        budget = COALESCE(excluded.budget, projects.budget),
+                        budget = CASE WHEN @budget_shape = 'unset' THEN NULL
+                            ELSE COALESCE(excluded.budget, projects.budget) END,
                         project_type = COALESCE(excluded.project_type, projects.project_type),
                         renewal_period = COALESCE(excluded.renewal_period, projects.renewal_period),
-                        delivery_days = COALESCE(excluded.delivery_days, projects.delivery_days),
+                        delivery_days = CASE WHEN @duration_shape IN ('bucket', 'unset') THEN NULL
+                            ELSE COALESCE(excluded.delivery_days, projects.delivery_days) END,
                         project_status = COALESCE(excluded.project_status, projects.project_status),
                         executor_name = COALESCE(excluded.executor_name, projects.executor_name),
                         owner_id = COALESCE(excluded.owner_id, projects.owner_id),
@@ -359,13 +364,14 @@ public sealed class ProjectRepository : IProjectRepository
                         -- NULL when the projector did not set it, so COALESCE keeps
                         -- the stored shape instead of overwriting with 'unknown'.
                         budget_shape = COALESCE(@budget_shape, projects.budget_shape),
-                        -- An explicit 'unset' shape clears stale bounds so the row
-                        -- can never carry numeric residue under a non-numeric shape.
-                        budget_min = CASE WHEN @budget_shape = 'unset' THEN NULL
+                        -- Non-numeric shapes clear stale bounds/currency so a
+                        -- re-projection can never leave numeric residue behind
+                        -- (enforced by trg_projects_budget_bounds_upd).
+                        budget_min = CASE WHEN @budget_shape IN ('unset', 'qualitative', 'unknown') THEN NULL
                             ELSE COALESCE(@budget_min, projects.budget_min) END,
-                        budget_max = CASE WHEN @budget_shape = 'unset' THEN NULL
+                        budget_max = CASE WHEN @budget_shape IN ('unset', 'qualitative', 'unknown') THEN NULL
                             ELSE COALESCE(@budget_max, projects.budget_max) END,
-                        budget_currency = CASE WHEN @budget_shape = 'unset' THEN NULL
+                        budget_currency = CASE WHEN @budget_shape IN ('unset', 'qualitative', 'unknown') THEN NULL
                             ELSE COALESCE(@budget_currency, projects.budget_currency) END,
                         duration_shape = COALESCE(@duration_shape, projects.duration_shape),
                         client_identity_state = COALESCE(@client_identity_state, projects.client_identity_state),
@@ -652,17 +658,29 @@ public sealed class ProjectRepository : IProjectRepository
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT OR IGNORE INTO source_attribute_definitions
+            INSERT INTO source_attribute_definitions
                 (source_id, attribute_key, section, label, value_kind, unit)
             VALUES
-                (@source_id, @attribute_key, @section, NULL, @value_kind, @unit);
+                (@source_id, @attribute_key, @section, @label, @value_kind, @unit)
+            ON CONFLICT(source_id, attribute_key) DO UPDATE SET
+                label = COALESCE(source_attribute_definitions.label, excluded.label);
             """;
+        var keyText = attribute.Key.ToString();
         command.Parameters.AddWithValue("@source_id", sourceId);
-        command.Parameters.AddWithValue("@attribute_key", attribute.Key.ToString());
+        command.Parameters.AddWithValue("@attribute_key", keyText);
         command.Parameters.AddWithValue("@section", attribute.Section.ToWire().Value);
+        command.Parameters.AddWithValue("@label", HumanizeAttributeKey(keyText));
         command.Parameters.AddWithValue("@value_kind", attribute.ValueKind.ToWire().Value);
         command.Parameters.AddWithValue("@unit", attribute.Unit is null ? DBNull.Value : attribute.Unit.Value.Value);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string HumanizeAttributeKey(string key)
+    {
+        var spaced = key.Replace('_', ' ').Trim();
+        return spaced.Length == 0
+            ? key
+            : char.ToUpperInvariant(spaced[0]) + spaced[1..];
     }
 
     private static async Task InsertProjectAttributeAsync(
@@ -833,6 +851,8 @@ public sealed class ProjectRepository : IProjectRepository
                            p.publish_time_number, p.publish_time_text,
                            p.proposal_count, p.proposal_count_text, p.discovered_at, p.executor_name,
                            p.client_meta,
+                           p.budget_shape, p.budget_min, p.budget_max, p.budget_currency,
+                           p.duration_shape, p.client_identity_state, p.bronze_synced_at_utc,
                            o.owner_id, o.name, o.profile_url, o.avatar_url, o.rating,
                            o.completed_projects_count, o.hiring_rate_percent,
                            o.registered_at, o.open_projects_count, o.in_progress_projects_count,
@@ -1318,8 +1338,10 @@ public sealed class ProjectRepository : IProjectRepository
                 ORDER BY p.discovered_at DESC
                 LIMIT @limit;
                 """;
+            var internalOwnerId = _registry.ToInternalProjectId(
+                new SourceProjectId(source, SiteProjectId.From(ownerId.Primitive))).Primitive.Value;
             var rows = await connection.QueryAsync<RowMaps.ProjectSummaryRow>(
-                new CommandDefinition(sql, new { source_id = source.ToString(), owner_id = ownerId.Primitive.Value, limit = limit.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                new CommandDefinition(sql, new { source_id = source.ToString(), owner_id = internalOwnerId, limit = limit.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
 #pragma warning restore S2077
             return Result<IReadOnlyList<ProjectSummary>>.Ok(rows.Select(row => row.ToSummary(_registry)).ToList());
         }
@@ -1453,6 +1475,8 @@ public sealed class ProjectRepository : IProjectRepository
                            p.publish_time_number, p.publish_time_text,
                            p.proposal_count, p.proposal_count_text, p.discovered_at, p.executor_name,
                            p.client_meta,
+                           p.budget_shape, p.budget_min, p.budget_max, p.budget_currency,
+                           p.duration_shape, p.client_identity_state, p.bronze_synced_at_utc,
                            o.owner_id, o.name, o.profile_url, o.avatar_url, o.rating,
                            o.completed_projects_count, o.hiring_rate_percent,
                            o.registered_at, o.open_projects_count, o.in_progress_projects_count,

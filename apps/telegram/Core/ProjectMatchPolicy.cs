@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>
@@ -8,40 +10,42 @@ namespace MostaqlK.Telegram.Core;
 public static class ProjectMatchPolicy
 {
     /// <summary>Whether <paramref name="project"/> should alert <paramref name="subscriber"/>.</summary>
-    public static bool Matches(SubscriberSnapshot subscriber, CachedProject project)
+    public static PlainBool Matches(SubscriberSnapshot subscriber, CachedProject project)
     {
         ArgumentNullException.ThrowIfNull(subscriber);
         ArgumentNullException.ThrowIfNull(project);
 
         if (subscriber.State != SubscriberState.Active)
         {
-            return false;
+            return PlainBool.False;
         }
 
         if (subscriber.Sources.Count > 0
             && !subscriber.Sources.Contains(project.SourceId))
         {
-            return false;
+            return PlainBool.False;
         }
 
         if (subscriber.Categories.Count == 0)
         {
-            return true;
+            return PlainBool.True;
         }
 
+        var categorySlug = project.CategorySlug?.Value;
         foreach (var wanted in subscriber.Categories)
         {
-            if (string.Equals(project.CategorySlug, wanted, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(categorySlug, wanted.Value, StringComparison.OrdinalIgnoreCase))
             {
-                return true;
+                return PlainBool.True;
             }
 
-            if (project.Skills.Any(skill => string.Equals(skill, wanted, StringComparison.OrdinalIgnoreCase)))
+            if (project.Skills.Any(skill =>
+                string.Equals(skill.Primitive.Value, wanted.Value, StringComparison.OrdinalIgnoreCase)))
             {
-                return true;
+                return PlainBool.True;
             }
         }
 
-        return false;
+        return PlainBool.False;
     }
 }

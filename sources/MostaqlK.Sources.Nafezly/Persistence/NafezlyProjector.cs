@@ -24,6 +24,20 @@ public sealed class NafezlyProjector : ISourceToCanonicalProjector
             return new CanonicalProjection(null, null);
         }
 
-        return new CanonicalProjection(snapshot.Summary, snapshot.Details);
+        if (snapshot.Details is { } details)
+        {
+            details.DurationShape ??= details.RenewalPeriod is not null
+                ? DurationShapeKind.Recurring
+                : details.DeliveryDays is not null
+                    ? DurationShapeKind.ExactDays
+                    : DurationShapeKind.Unset;
+            details.ClientIdentityState ??= !details.Owner.Name.IsNullOrWhiteSpace
+                ? ClientIdentityState.Named
+                : ClientIdentityState.Unknown;
+            details.BudgetShape ??= BudgetShapeKind.Unknown;
+            return new CanonicalProjection(null, details);
+        }
+
+        return new CanonicalProjection(snapshot.Summary, null);
     }
 }

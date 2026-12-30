@@ -64,7 +64,7 @@ public sealed class NafezlyDiscovery : ISourceDiscovery
 
             return Result<IReadOnlyList<ProjectSummary>>.Ok(summaries);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(
                 HttpErrors.ParseFailed(
@@ -118,7 +118,7 @@ public sealed class NafezlyEnrichment : ISourceEnrichment
             // with an honest failed state rather than retried forever.
             return Result<ProjectDetails>.Ok(details);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return Result<ProjectDetails>.Err(
                 HttpErrors.ParseFailed(

@@ -80,6 +80,8 @@ SELECT
     discovered_at, enriched_at
 FROM projects;
 
+DROP TRIGGER IF EXISTS trg_project_attributes_def_ins;
+DROP TRIGGER IF EXISTS trg_project_attributes_def_upd;
 DROP TABLE projects;
 ALTER TABLE projects_v14 RENAME TO projects;
 

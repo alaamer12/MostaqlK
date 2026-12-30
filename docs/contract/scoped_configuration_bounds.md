@@ -6,13 +6,13 @@
   request — into one effective value with exact clamping provenance. Excludes
   unbounded settings, UI layout, and transport-tier ladder rules (owned by the
   transport ADR).
-- **Ownership:** OoU — Layer 1 owns `NumericBound`, `ConfigBoundConstraint`,
+- **Ownership:** AoU — Layer 1 owns `NumericBound`, `ConfigBoundConstraint`,
   `ConfigClampOutcome`, `EffectiveNumericResolution`, `ISurfaceConfigEnvelope`,
   `IConfigBoundsContributor`, and the pure `EffectiveConfigResolver` in
   `Foundation/Core/Configuration/`; Layer 1 also owns concrete surface
-  envelopes and the plan-bounds contributor in `Capabilities`; Layer 2 owns
-  `ISourceDescriptor` ceilings, settings storage, snapshot sources, and
-  enforcement at pipeline startup and live reconfigure; Layer 3 renders
+  envelopes and the plan-bounds contributor in `Capabilities/Core/ConfigBounds/`;
+  Layer 2 owns `ISourceDescriptor` ceilings, settings storage, snapshot sources,
+  and enforcement at pipeline startup and live reconfigure; Layer 3 renders
   provenance badges and upgrade CTAs.
 - **Reason:** Scattered clamps (a hardcoded `28` in Admin, an unclamped
   desktop limiter, `int.MaxValue` source ceilings, `Min=1`-only catalog

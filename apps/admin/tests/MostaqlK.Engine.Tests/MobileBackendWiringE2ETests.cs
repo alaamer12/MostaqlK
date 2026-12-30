@@ -398,6 +398,13 @@ public sealed class MobileBackendWiringE2ETests
 
         var disabled = h.Inner.Enablement.TrySetEnabled(nafezly, PlainBool.False);
         Assert.True(disabled.Applied.Value);
+        // Elharefa is mounted alongside Mostaql & Nafezly in MobileReactiveHarness (W7.3);
+        // disable it too so Mostaql is the sole remaining enabled platform.
+        var elharefa = MostaqlK.Sources.Elharefa.ElharefaSource.Instance.Id;
+        if (h.Inner.Enablement.IsEnabled(elharefa).Value)
+        {
+            Assert.True(h.Inner.Enablement.TrySetEnabled(elharefa, PlainBool.False).Applied.Value);
+        }
 
         await Polling.PollUntilAsync(
             () => !nafezlyPipeline.Poll.PlatformEnabled.Value && nafezlyPipeline.Pool.IsSuspended.Value,
@@ -1061,6 +1068,7 @@ public sealed class MobileBackendWiringE2ETests
         services.AddSingleton(h.Inner.Enablement);
         services.AddSingleton(h.Grouper);
         services.AddSingleton(new AppLifecycleService());
+        services.AddSingleton<MostaqlK.Features.Flags.IMobileFeatureFacade>(new AlwaysOnMobileFeatureFacade());
         var provider = services.BuildServiceProvider();
 
         h.Inner.MostaqlDiscovery.ReturnSummaries(3);
@@ -1204,4 +1212,10 @@ internal sealed class PlaintextSecretProtector : ISecretProtector
     public PlainBool IsHardwareBacked => PlainBool.False;
     public NonEmptyString Protect(NonEmptyString plaintext) => plaintext;
     public PlainString? TryUnprotect(PlainString? cipherBase64) => cipherBase64;
+}
+
+/// <summary>Enabled mobile facade stub for headless cold-wake cycle verification (W7.2 fail-closed).</summary>
+internal sealed class AlwaysOnMobileFeatureFacade : MostaqlK.Features.Flags.IMobileFeatureFacade
+{
+    public PlainBool CanUseBackgroundPolling => PlainBool.True;
 }

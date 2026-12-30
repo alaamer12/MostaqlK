@@ -239,6 +239,35 @@ public sealed class AccessPipelineTests
     }
 
     [Fact]
+    public void CommercialFeature_NullEntitlement_FailsClosed_RequiresUpgrade()
+    {
+        var requirement = new EntitlementRequirement(
+            ProPlan,
+            UpgradePresentationMode.LockedBadge,
+            UpgradeKey,
+            NonEmptyString.From(PlainString.From("Upgrade to Pro.")));
+        var pipeline = Pipeline(flagOn: true, policy: new StaticEntitlementPolicy(requirement));
+
+        var verdict = pipeline.Evaluate(Context(entitlement: null));
+
+        var upgrade = Assert.IsType<AccessVerdict.AccessRequiresUpgrade>(verdict);
+        Assert.Equal(ProPlan, upgrade.RequiredPlan);
+        Assert.Equal("Upgrade to Pro.", upgrade.Message?.Value);
+        Assert.False(verdict.IsUsable.Value);
+    }
+
+    [Fact]
+    public void SourceCapabilitySoul_UnknownCoverageMode_Throws()
+    {
+        var soul = new SourceCapabilitySoul(_ => new CapabilityEvaluation(
+            CapabilityId.From(PlainString.From("cap.test")),
+            (CapabilityCoverageMode)999,
+            [], [], []));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => soul.Evaluate(Context()));
+    }
+
+    [Fact]
     public void HiddenVerdict_CarriesNoTrail_AndPipelineShortCircuits()
     {
         var pipeline = Pipeline(flagOn: false, policy: new StaticEntitlementPolicy(ProRequirement));

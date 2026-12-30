@@ -13,8 +13,10 @@ namespace MostaqlK.Admin.Api.Platform;
 /// live database. Key material is never stored: only a domain-separated SHA-256 hash of the
 /// plaintext key is persisted, and verification is constant-time.
 /// </summary>
-public sealed class ApiConsumerStore(SqliteConnectionFactory connectionFactory)
+public sealed class ApiConsumerStore(SqliteConnectionFactory connectionFactory, TimeProvider? clock = null)
 {
+    private const int GeneratedSecretLength = 43; // 32 bytes base64url without padding.
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     /// <summary>Domain separator + consumer id salt every key hash (plan: salted SHA-256).</summary>
     private const string HashDomain = "MostaqlK.ApiConsumer.v1";
 
@@ -45,15 +47,28 @@ public sealed class ApiConsumerStore(SqliteConnectionFactory connectionFactory)
         string plaintextKey,
         CancellationToken cancellationToken = default)
     {
-        // Fast reject on shape before touching the database.
-        var separator = plaintextKey.IndexOf("_", KeyPrefix.Length, StringComparison.Ordinal);
-        if (!plaintextKey.StartsWith(KeyPrefix, StringComparison.Ordinal) || separator <= KeyPrefix.Length)
+        // Fast reject on shape before touching the database. Consumer IDs may contain '_',
+        // and generated 32-byte base64url secrets are always 43 chars (which may also contain '_').
+        if (!plaintextKey.StartsWith(KeyPrefix, StringComparison.Ordinal))
         {
             return null;
         }
 
-        var consumerSegment = plaintextKey[KeyPrefix.Length..separator];
-        if (!ApiConsumerId.TryFrom(PlainString.From(consumerSegment), out var consumerId))
+        ApiConsumerId consumerId;
+        var separator = plaintextKey.IndexOf('_', KeyPrefix.Length);
+        var fixedSecretSeparator = plaintextKey.Length - GeneratedSecretLength - 1;
+        if (fixedSecretSeparator > KeyPrefix.Length
+            && plaintextKey[fixedSecretSeparator] == '_'
+            && ApiConsumerId.TryFrom(PlainString.From(plaintextKey[KeyPrefix.Length..fixedSecretSeparator]), out var generatedId))
+        {
+            consumerId = generatedId;
+        }
+        else if (separator > KeyPrefix.Length
+            && ApiConsumerId.TryFrom(PlainString.From(plaintextKey[KeyPrefix.Length..separator]), out var legacyId))
+        {
+            consumerId = legacyId;
+        }
+        else
         {
             return null;
         }
@@ -265,7 +280,26 @@ public sealed class ApiConsumerStore(SqliteConnectionFactory connectionFactory)
         string requestSha256,
         CancellationToken cancellationToken = default)
     {
+        var nowInstant = _clock.GetUtcNow();
+        var now = CanonicalTimestamp.FormatUtc(UtcInstant.From(nowInstant));
+        var expires = CanonicalTimestamp.FormatUtc(UtcInstant.From(nowInstant.AddHours(24)));
+
         using var connection = connectionFactory.CreateConnection();
+        using (var purge = connection.CreateCommand())
+        {
+            // Clear expired row for this exact key so INSERT OR IGNORE never locks out after TTL.
+            purge.CommandText = """
+                DELETE FROM api_idempotency_keys
+                WHERE caller_id = $callerId AND endpoint = $endpoint AND idempotency_key = $key
+                  AND expires_at_utc <= $now;
+                """;
+            purge.Parameters.AddWithValue("$callerId", callerId);
+            purge.Parameters.AddWithValue("$endpoint", endpoint);
+            purge.Parameters.AddWithValue("$key", idempotencyKey);
+            purge.Parameters.AddWithValue("$now", now);
+            await purge.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT OR IGNORE INTO api_idempotency_keys
@@ -281,9 +315,8 @@ public sealed class ApiConsumerStore(SqliteConnectionFactory connectionFactory)
         command.Parameters.AddWithValue("$endpoint", endpoint);
         command.Parameters.AddWithValue("$key", idempotencyKey);
         command.Parameters.AddWithValue("$sha", requestSha256);
-        var now = CanonicalTimestampNow();
         command.Parameters.AddWithValue("$now", now);
-        command.Parameters.AddWithValue("$expires", CanonicalTimestamp.FormatUtc(UtcInstant.From(DateTimeOffset.UtcNow.AddHours(24))));
+        command.Parameters.AddWithValue("$expires", expires);
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
@@ -349,7 +382,7 @@ public sealed class ApiConsumerStore(SqliteConnectionFactory connectionFactory)
         return CryptographicOperations.FixedTimeEquals(candidateHash, storedHash);
     }
 
-    private static string CanonicalTimestampNow() => CanonicalTimestamp.NowUtcIso();
+    private string CanonicalTimestampNow() => CanonicalTimestamp.NowUtcIso(_clock);
 }
 
 /// <summary>A stored idempotency record read back for replay/conflict decisions.</summary>

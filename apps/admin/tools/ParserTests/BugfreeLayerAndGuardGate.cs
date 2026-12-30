@@ -115,6 +115,7 @@ internal static partial class BugfreeLayerAndGuardGate
         [
             .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
+            RepoPaths.TierPath(root, RepoPaths.TelegramRoot),
             .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
         ];
 
@@ -138,10 +139,12 @@ internal static partial class BugfreeLayerAndGuardGate
                 string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
                     || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/tests/", StringComparison.OrdinalIgnoreCase)
                     || rel.Contains("/ParserTests/", StringComparison.OrdinalIgnoreCase)
                     || rel.Contains("/MostaqlK.UITests/", StringComparison.OrdinalIgnoreCase)
                     || rel.StartsWith($"{RepoPaths.DesktopRoot}/tools/", StringComparison.OrdinalIgnoreCase)
-                    || rel.StartsWith($"{RepoPaths.MobileRoot}/tools/", StringComparison.OrdinalIgnoreCase))
+                    || rel.StartsWith($"{RepoPaths.MobileRoot}/tools/", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith($"{RepoPaths.TelegramRoot}/tools/", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -380,6 +383,11 @@ internal static partial class BugfreeLayerAndGuardGate
         [
             RepoPaths.RuntimePath(root, "Infrastructure", "Database"),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
+            RepoPaths.TelegramPath(root, "Infrastructure", "Persistence"),
+            RepoPaths.SourceMostaqlPath(root, "Persistence"),
+            RepoPaths.SourceNafezlyPath(root, "Persistence"),
+            RepoPaths.SourceUpworkPath(root, "Persistence"),
+            RepoPaths.SourceElharefaPath(root, "Persistence"),
         ];
         int repoFilesScanned = 0;
         var violations = new List<string>();

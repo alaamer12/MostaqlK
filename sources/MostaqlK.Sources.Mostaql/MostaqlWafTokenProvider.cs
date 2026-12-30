@@ -41,7 +41,7 @@ public interface ITokenMint
 /// the app never claims a capability it cannot perform.
 /// </para>
 /// </summary>
-public sealed class MostaqlWafTokenProvider : IWafTokenProvider
+public sealed class MostaqlWafTokenProvider : IWafTokenProvider, MostaqlK.Infrastructure.Http.Transport.IWafTokenInvalidatable
 {
     /// <summary>
     /// The prior scraper assumes 300 s and lets a 202 correct it; the same posture here, as a named
@@ -88,17 +88,30 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 
     public NonNegativeInt MintSuccesses => NonNegativeInt.From(PlainInt.From(Volatile.Read(ref _mintSuccesses)));
 
-    public async Task<AuthToken?> TryMintAsync(HttpUrl challengeUrl, CancellationToken cancellationToken = default)
+    public Task<AuthToken?> TryMintAsync(HttpUrl challengeUrl, CancellationToken cancellationToken = default) =>
+        TryMintAsync(challengeUrl, PlainBool.False, cancellationToken);
+
+    /// <summary>
+    /// Attempts to mint a fresh WAF token; when <paramref name="forceRefresh"/> is true, any
+    /// cached token is bypassed and dropped so a rejected warm token cannot be replayed.
+    /// </summary>
+    public async Task<AuthToken?> TryMintAsync(HttpUrl challengeUrl, PlainBool forceRefresh, CancellationToken cancellationToken = default)
     {
         if (!IsEnabled.Value)
         {
             return null;
         }
 
+        if (forceRefresh.Value)
+        {
+            Invalidate();
+        }
+
         // Fresh token wins without touching the engine: the whole point of the bootstrap is that a
         // mint is expensive and a challenge is cheap to answer from cache.
         var cached = Volatile.Read(ref _cached);
-        if (cached is not null
+        if (!forceRefresh.Value
+            && cached is not null
             && (UtcTimestamp.Now(_clock).Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
         {
             return cached.Token;
@@ -112,8 +125,14 @@ public sealed class MostaqlWafTokenProvider : IWafTokenProvider
 
         try
         {
+            if (forceRefresh.Value)
+            {
+                Invalidate();
+            }
+
             cached = Volatile.Read(ref _cached);
-            if (cached is not null
+            if (!forceRefresh.Value
+                && cached is not null
                 && (UtcTimestamp.Now(_clock).Primitive.Value - cached.CachedAt.Primitive.Value).TotalSeconds < TokenTtlSeconds.Value)
             {
                 return cached.Token;

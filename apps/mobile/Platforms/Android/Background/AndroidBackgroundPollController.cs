@@ -75,7 +75,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
             _settings?.SetGlobal(SettingsKeys.MobileBackgroundUserStopped, false);
             return EnsureSynced();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not System.OperationCanceledException)
         {
             InteractionLogger.Fault(PlainString.From("AndroidBackgroundPollController.SetMode"), ex);
             return Result<PlainBool>.Err(BackgroundErrors.SyncFailed(PlainString.From("set-mode"), ex));
@@ -93,7 +93,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
 
         try
         {
-            var flagEnabled = _mobileFeatures is null || _mobileFeatures.CanUseBackgroundPolling.Value;
+            var flagEnabled = _mobileFeatures is { CanUseBackgroundPolling.Value: true };
             if (!flagEnabled || IsUserStopped.Value)
             {
                 MostaqlK.Background.PollForegroundService.StopService(context);
@@ -114,7 +114,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
 
             return Result<PlainBool>.Ok(PlainBool.True);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not System.OperationCanceledException)
         {
             InteractionLogger.Fault(PlainString.From("AndroidBackgroundPollController.EnsureSynced"), ex);
             return Result<PlainBool>.Err(BackgroundErrors.SyncFailed(PlainString.From("ensure-synced"), ex));
@@ -137,7 +137,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
             MostaqlK.Background.PollJobService.Cancel(context);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not System.OperationCanceledException)
         {
             InteractionLogger.Fault(PlainString.From("AndroidBackgroundPollController.Stop"), ex);
             return Result<PlainBool>.Err(BackgroundErrors.SyncFailed(PlainString.From("stop"), ex));
@@ -172,7 +172,7 @@ public sealed class AndroidBackgroundPollController : IMobileBackgroundPollContr
             context.StartActivity(intent);
             return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not System.OperationCanceledException)
         {
             InteractionLogger.Fault(PlainString.From("AndroidBackgroundPollController.RequestBatteryExemption"), ex);
             return Task.FromResult(Result<PlainBool>.Err(BackgroundErrors.BatteryExemptionFailed(ex)));

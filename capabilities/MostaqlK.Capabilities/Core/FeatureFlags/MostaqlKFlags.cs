@@ -27,10 +27,10 @@ public static class MostaqlKFlags
     // owner: platform · type: ops · review-by: 2027-06-01
     public static FeatureFlagKey OpsDiagnosticsParityMetrics { get; } = Key("ops.diagnostics.parity_metrics.enabled");
 
-    // owner: platform · type: release · review-by: 2027-06-01
+    // owner: platform · type: release · review-by: 2027-06-01 · cleanup: SRC-001
     public static FeatureFlagKey RelSourcesMostaql { get; } = Key("rel.sources.mostaql.enabled");
 
-    // owner: platform · type: release · review-by: 2027-06-01
+    // owner: platform · type: release · review-by: 2027-06-01 · cleanup: SRC-002
     public static FeatureFlagKey RelSourcesNafezly { get; } = Key("rel.sources.nafezly.enabled");
 
     // owner: platform · type: release · review-by: 2027-06-01 · cleanup: SRC-101
@@ -66,8 +66,10 @@ public static class MostaqlKFlags
         Def(OpsAnalyticsBidHistory, FlagType.Ops, PlainBool.True),
         Def(OpsDiagnosticsParityMetrics, FlagType.Ops, PlainBool.True),
         Def(RelSourcesMostaql, FlagType.Release, PlainBool.True, OpsSourcesModule,
+            NonEmptyString.From(PlainString.From("SRC-001")),
             status: FlagStatus.On),
         Def(RelSourcesNafezly, FlagType.Release, PlainBool.True, OpsSourcesModule,
+            NonEmptyString.From(PlainString.From("SRC-002")),
             status: FlagStatus.On),
         Def(RelSourcesUpwork, FlagType.Release, PlainBool.False, OpsSourcesModule,
             NonEmptyString.From(PlainString.From("SRC-101"))),

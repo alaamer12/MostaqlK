@@ -10,8 +10,10 @@ namespace MostaqlK.Core.Primitives;
 /// payload into a 12-char payload plus a 1-char checksum = 13 chars canonical uppercase.
 /// The checksum is wire-only and is never persisted.
 ///
-/// Decode is forgiving per Crockford rules: trims, uppercases invariantly, strips <c>-</c>,
-/// and maps <c>i/l → 1</c> and <c>o → 0</c> before validation.
+/// Decode is forgiving per Crockford rules on the 12-char payload only: trims, uppercases
+/// invariantly, strips <c>-</c>, and maps <c>i/l → 1</c> and <c>o → 0</c>. The Mod-37
+/// checksum character at index 12 is only trimmed and uppercased (since <c>I</c>, <c>L</c>,
+/// and <c>O</c> are valid distinct symbols in <see cref="ChecksumAlphabet"/>).
 /// </summary>
 public static class CrockfordBase32Id
 {
@@ -108,8 +110,9 @@ public static class CrockfordBase32Id
     public static PlainString EncodeToPlain(long value) => PlainString.From(Encode(value));
 
     /// <summary>
-    /// Forgiving normalization shared by decode paths: trim, invariant-uppercase,
-    /// strip <c>-</c>, map <c>i/l → 1</c>, <c>o → 0</c>.
+    /// Forgiving normalization shared by decode paths: trim, invariant-uppercase, strip <c>-</c>,
+    /// and map <c>i/l → 1</c>, <c>o → 0</c> on the 12-char payload only — never on the Mod-37
+    /// checksum character at index 12 (<c>I</c>, <c>L</c>, and <c>O</c> are valid checksum symbols).
     /// </summary>
     private static string Normalize(string? input)
     {
@@ -126,12 +129,22 @@ public static class CrockfordBase32Id
                 continue;
             }
 
-            builder.Append(c switch
+            builder.Append(c);
+        }
+
+        if (builder.Length != TotalLength)
+        {
+            return builder.ToString();
+        }
+
+        for (int i = 0; i < PayloadLength; i++)
+        {
+            builder[i] = builder[i] switch
             {
                 'I' or 'L' => '1',
                 'O' => '0',
-                _ => c,
-            });
+                _ => builder[i],
+            };
         }
 
         return builder.ToString();

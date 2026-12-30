@@ -88,6 +88,7 @@ public sealed class ProjectsPage : ContentPage
     private string _lastSubmittedQuery = string.Empty;
     private SourceId _lastSubmittedSource;
     private bool _isLoadingMore;
+    private int _syncQueued;
 
     public ProjectsPage()
     {
@@ -427,6 +428,8 @@ public sealed class ProjectsPage : ContentPage
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.BatchApplied -= OnBatchApplied;
         _viewModel.BatchApplied += OnBatchApplied;
+        _viewModel.SnapshotApplied -= OnSnapshotApplied;
+        _viewModel.SnapshotApplied += OnSnapshotApplied;
         _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
         _globalStatus.PropertyChanged += OnGlobalStatusPropertyChanged;
         BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
@@ -465,6 +468,7 @@ public sealed class ProjectsPage : ContentPage
         _isSubscribed = false;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.BatchApplied -= OnBatchApplied;
+        _viewModel.SnapshotApplied -= OnSnapshotApplied;
         _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
         BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
         ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
@@ -538,6 +542,25 @@ public sealed class ProjectsPage : ContentPage
             }
 
             SyncStateViews();
+        });
+    }
+
+    private void OnSnapshotApplied(object? sender, EventArgs e) => QueueSyncStateViews();
+
+    private void QueueSyncStateViews()
+    {
+        if (Interlocked.Exchange(ref _syncQueued, 1) != 0)
+        {
+            return;
+        }
+
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            Interlocked.Exchange(ref _syncQueued, 0);
+            if (_isSubscribed)
+            {
+                SyncStateViews();
+            }
         });
     }
 
@@ -752,7 +775,12 @@ public sealed class ProjectsPage : ContentPage
 
         try
         {
-            await _sheetService.ShowProjectFiltersAsync(_filters, OnFiltersAppliedAsync);
+            await _sheetService.ShowProjectFiltersAsync(
+                _filters,
+                OnFiltersAppliedAsync,
+                _viewModel.FilterDescriptor,
+                _viewModel.FilterStoredQuery,
+                _viewModel.ApplyFilterSelection);
         }
         catch (Exception ex)
         {
@@ -824,11 +852,14 @@ public sealed class ProjectsPage : ContentPage
         {
             var saved = await _saved.ToggleAsync(
                 new SourceProjectId(card.Project.Source, card.Project.ProjectId)).ConfigureAwait(false);
-            _haptics?.Selection();
-            if (_toast is not null)
+            await MainThread.InvokeOnMainThreadAsync(() =>
             {
-                _ = _toast.ShowAsync(saved.Value ? "حُفظ المشروع في المحفوظات" : "أُزيل المشروع من المحفوظات");
-            }
+                _haptics?.Selection();
+                if (_toast is not null)
+                {
+                    _ = _toast.ShowAsync(saved.Value ? "حُفظ المشروع في المحفوظات" : "أُزيل المشروع من المحفوظات");
+                }
+            }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

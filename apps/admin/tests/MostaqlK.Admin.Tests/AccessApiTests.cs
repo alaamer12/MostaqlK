@@ -16,6 +16,7 @@ using MostaqlK.Admin.Persistence;
 using MostaqlK.Admin.Security;
 using MostaqlK.Core.Access;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.TestSupport;
 using MostaqlK.TestSupport.Fakes;
@@ -91,6 +92,12 @@ public sealed class AccessApiTests : IAsyncLifetime
         builder.Services.AddLogging(logging => logging.ClearProviders());
 
         _app = builder.Build();
+        _app.UseAuthentication();
+        _app.UseAuthorization();
+        _app.UseWhen(
+            ctx => ctx.Request.Path.StartsWithSegments(V1ApiRoutes.Prefix, StringComparison.Ordinal)
+                && !ctx.Request.Path.StartsWithSegments($"{V1ApiRoutes.Prefix}/admin", StringComparison.Ordinal),
+            branch => branch.UseMiddleware<IdempotencyMiddleware>());
         _app.MapPlatformApiV1();
         var adminGroup = _app.MapGroup("/api/v1/admin").RequireAuthorization("Administrator");
         module.MapAdminEndpoints(adminGroup);
@@ -225,7 +232,7 @@ public sealed class AccessApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         var firstBody = await first.Content.ReadAsStringAsync();
-        Assert.Contains("intent_intent-key-1", firstBody);
+        Assert.Contains($"intent_{_consumerId}_intent-key-1", firstBody);
 
         // Same key + same body → verbatim replay, no second write.
         using var replayRequest = new HttpRequestMessage(HttpMethod.Post, "/api/v1/access/upgrade-intents")
@@ -235,7 +242,8 @@ public sealed class AccessApiTests : IAsyncLifetime
         replayRequest.Headers.Add("Idempotency-Key", "intent-key-1");
         var replay = await _consumer.SendAsync(replayRequest);
 
-        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        // IdempotencyMiddleware replays the first 201 Created response verbatim with Idempotent-Replay: true.
+        Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
         Assert.Equal("true", replay.Headers.GetValues("Idempotent-Replay").Single());
         Assert.Equal(firstBody, await replay.Content.ReadAsStringAsync());
 
@@ -366,6 +374,90 @@ public sealed class AccessApiTests : IAsyncLifetime
             UpgradeActionKey.From(PlainString.From("upgrade_plan")),
             AccessAuditTrail.Empty));
         Assert.Equal(StatusCodes.Status429TooManyRequests, quota.Status);
+    }
+
+    [Fact]
+    public async Task UpgradeIntent_PinsSubjectToAuthenticatedConsumer_ClosingBola()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/access/upgrade-intents")
+        {
+            Content = JsonContent.Create(new { featureId = GatedFeature, subjectId = "victim-subject" }),
+        };
+        request.Headers.Add("Idempotency-Key", "bola-key-1");
+
+        var response = await _consumer.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var intents = await _entitlements.ListUpgradeIntentsAsync(null, 50);
+        var recorded = Assert.Single(intents);
+        Assert.Equal(_consumerId, recorded.SubjectId);
+    }
+
+    [Fact]
+    public async Task Admin_MalformedIfMatch_Returns412()
+    {
+        var response = await PutSubscriptionAsync(_consumerId, "pro", ifMatch: "not-a-number");
+        Assert.Equal(HttpStatusCode.PreconditionFailed, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_HostileJsonTypes_Return400_Not500()
+    {
+        var badPlan = await _admin.PutAsJsonAsync("/api/v1/admin/plans/pro",
+            new { displayName = "Pro", rank = "ten", isActive = true });
+        Assert.Equal(HttpStatusCode.BadRequest, badPlan.StatusCode);
+
+        var badEntitlement = await _admin.PutAsJsonAsync($"/api/v1/admin/plans/pro/entitlements/{GatedFeature}",
+            new { isIncluded = "yes" });
+        Assert.Equal(HttpStatusCode.BadRequest, badEntitlement.StatusCode);
+
+        var badQuota = await _admin.PutAsJsonAsync("/api/v1/admin/plans/pro/quotas/metric.fetches",
+            new { maxLimit = "99", windowKind = "daily" });
+        Assert.Equal(HttpStatusCode.BadRequest, badQuota.StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_CrossPlanBoundDelete_Returns404_AndPreservesRow()
+    {
+        await _entitlements.UpsertPlanBoundAsync(
+            "pro", "settings_max_requests_per_minute", null, null, null, 20, null, null,
+            CancellationToken.None);
+        var proDetail = await _entitlements.GetPlanAsync("pro");
+        var boundId = Assert.Single(proDetail!.Bounds).BoundId;
+
+        var wrongPlanDelete = await _admin.DeleteAsync($"/api/v1/admin/plans/free/bounds/{boundId}");
+        Assert.Equal(HttpStatusCode.NotFound, wrongPlanDelete.StatusCode);
+
+        var stillPresent = await _entitlements.GetPlanAsync("pro");
+        Assert.Single(stillPresent!.Bounds);
+    }
+
+    [Fact]
+    public async Task QuotaExceeded_WriteAsync_SetsRetryAfterBeforeBodyWrite()
+    {
+        var context = new DefaultHttpContext();
+        context.Response.Body = new MemoryStream();
+        var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 30, 0, 0, 0, TimeSpan.Zero));
+        var resetAt = UtcTimestamp.From(UtcInstant.From(clock.GetUtcNow().AddSeconds(120)));
+
+        var problem = await AccessHttpProblemMapper.WriteAsync(
+            context,
+            new AccessVerdict.AccessQuotaExceeded(
+                QuotaMetricId.From(PlainString.From("metric.fetches")),
+                NonNegativeInt.From(PlainInt.From(10)),
+                NonNegativeInt.From(PlainInt.From(10)),
+                resetAt,
+                UpgradeActionKey.From(PlainString.From("upgrade_plan")),
+                AccessAuditTrail.Empty),
+            clock);
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, problem.Status);
+        Assert.Equal("120", context.Response.Headers[V1ApiRoutes.Headers.RetryAfter].ToString());
+    }
+
+    private sealed class TestTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
     private async Task<HttpResponseMessage> PutSubscriptionAsync(

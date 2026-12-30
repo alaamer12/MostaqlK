@@ -26,19 +26,31 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
     /// <summary>Consecutive block signals required before <c>Auto</c> persists <c>active_tier='cffi'</c>.</summary>
     public const int DefaultEscalationThreshold = 2;
 
-    /// <summary>Cooldown after an escalation before the single <c>Requests</c> probe is emitted.</summary>
+    /// <summary>Base cooldown after an escalation before the single <c>Requests</c> probe is emitted.</summary>
     public static readonly TimeSpan ProbeCooldown = TimeSpan.FromMinutes(30);
 
+    /// <summary>Maximum exponential cooldown cap across repeated escalations.</summary>
+    public static readonly TimeSpan MaxProbeCooldown = TimeSpan.FromHours(4);
+
     private readonly SqliteConnectionFactory _connectionFactory;
-    private readonly int _escalationThreshold;
+    private readonly EscalationThreshold _escalationThreshold;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
 
     /// <summary>Creates the store bound to <paramref name="connectionFactory"/>.</summary>
     public SqliteTransportLadderStateStore(SqliteConnectionFactory connectionFactory, int escalationThreshold = DefaultEscalationThreshold)
+        : this(
+            connectionFactory,
+            EscalationThreshold.TryFrom(PlainInt.From(escalationThreshold), out var threshold)
+                ? threshold
+                : EscalationThreshold.From(PlainInt.From(DefaultEscalationThreshold)))
+    {
+    }
+
+    /// <summary>Creates the store bound to <paramref name="connectionFactory"/> with a typed <see cref="EscalationThreshold"/>.</summary>
+    public SqliteTransportLadderStateStore(SqliteConnectionFactory connectionFactory, EscalationThreshold escalationThreshold)
     {
         _connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
-        _escalationThreshold = escalationThreshold is >= 1 and <= 10
-            ? escalationThreshold
-            : DefaultEscalationThreshold;
+        _escalationThreshold = escalationThreshold;
     }
 
     /// <inheritdoc />
@@ -79,51 +91,16 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
         UtcInstant now,
         CancellationToken cancellationToken)
     {
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             using var connection = _connectionFactory.CreateConnection();
             using SqliteTransaction? transaction = (SqliteTransaction?)await connection
                 .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var writeContext = new DbWriteContext(connection, transaction);
 
-            var row = await connection.QuerySingleOrDefaultAsync<StateRow>(new CommandDefinition(
-                """
-                SELECT active_tier, consecutive_blocks, escalation_count, escalated_at_utc,
-                       next_probe_at_utc, last_signal_kind, updated_at_utc
-                FROM source_transport_state WHERE source_id = @source;
-                """,
-                new { source = source.ToString() }, transaction, cancellationToken: cancellationToken))
+            await RecordOutcomeCoreAsync(writeContext, source, winnerTier, signal, probeSucceeded, now, cancellationToken)
                 .ConfigureAwait(false);
-
-            var (activeTier, blocks, escalations, escalatedAt, nextProbe, lastSignal) =
-                ApplyOutcome(row, winnerTier, signal, probeSucceeded, now);
-
-            await connection.ExecuteAsync(new CommandDefinition(
-                """
-                INSERT INTO source_transport_state
-                    (source_id, active_tier, consecutive_blocks, escalation_count,
-                     escalated_at_utc, next_probe_at_utc, last_signal_kind, updated_at_utc)
-                VALUES (@source, @tier, @blocks, @escalations, @escalatedAt, @nextProbe, @lastSignal, @updatedAt)
-                ON CONFLICT(source_id) DO UPDATE SET
-                    active_tier        = excluded.active_tier,
-                    consecutive_blocks = excluded.consecutive_blocks,
-                    escalation_count   = excluded.escalation_count,
-                    escalated_at_utc   = excluded.escalated_at_utc,
-                    next_probe_at_utc  = excluded.next_probe_at_utc,
-                    last_signal_kind   = excluded.last_signal_kind,
-                    updated_at_utc     = excluded.updated_at_utc;
-                """,
-                new
-                {
-                    source = source.ToString(),
-                    tier = activeTier.ToWire().Value,
-                    blocks,
-                    escalations,
-                    escalatedAt = CanonicalTimestamp.FormatUtcOrNull(escalatedAt),
-                    nextProbe = CanonicalTimestamp.FormatUtcOrNull(nextProbe),
-                    lastSignal = lastSignal is { } kind ? kind.ToWire().Value : null,
-                    updatedAt = CanonicalTimestamp.FormatUtc(now),
-                },
-                transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             if (transaction is not null)
             {
@@ -134,11 +111,92 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
         {
             LogStoreFault(nameof(RecordOutcomeAsync), ex);
         }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    /// <summary>Writes one ladder outcome inside the caller's <see cref="DbWriteContext"/> transaction.</summary>
+    public async Task RecordOutcomeAsync(
+        DbWriteContext writeContext,
+        SourceId source,
+        EffectiveTransportTier? winnerTier,
+        TransportSignalKind signal,
+        PlainBool probeSucceeded,
+        UtcInstant now,
+        CancellationToken cancellationToken)
+    {
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await RecordOutcomeCoreAsync(writeContext, source, winnerTier, signal, probeSucceeded, now, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (SqliteException ex)
+        {
+            LogStoreFault(nameof(RecordOutcomeAsync), ex);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    private async Task RecordOutcomeCoreAsync(
+        DbWriteContext writeContext,
+        SourceId source,
+        EffectiveTransportTier? winnerTier,
+        TransportSignalKind signal,
+        PlainBool probeSucceeded,
+        UtcInstant now,
+        CancellationToken cancellationToken)
+    {
+        var row = await writeContext.Connection.QuerySingleOrDefaultAsync<StateRow>(new CommandDefinition(
+            """
+            SELECT active_tier, consecutive_blocks, escalation_count, escalated_at_utc,
+                   next_probe_at_utc, last_signal_kind, updated_at_utc
+            FROM source_transport_state WHERE source_id = @source;
+            """,
+            new { source = source.ToString() }, writeContext.Transaction, cancellationToken: cancellationToken))
+            .ConfigureAwait(false);
+
+        var (activeTier, blocks, escalations, escalatedAt, nextProbe, lastSignal) =
+            ApplyOutcome(row, winnerTier, signal, probeSucceeded, now);
+
+        await writeContext.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO source_transport_state
+                (source_id, active_tier, consecutive_blocks, escalation_count,
+                 escalated_at_utc, next_probe_at_utc, last_signal_kind, updated_at_utc)
+            VALUES (@source, @tier, @blocks, @escalations, @escalatedAt, @nextProbe, @lastSignal, @updatedAt)
+            ON CONFLICT(source_id) DO UPDATE SET
+                active_tier        = excluded.active_tier,
+                consecutive_blocks = excluded.consecutive_blocks,
+                escalation_count   = excluded.escalation_count,
+                escalated_at_utc   = excluded.escalated_at_utc,
+                next_probe_at_utc  = excluded.next_probe_at_utc,
+                last_signal_kind   = excluded.last_signal_kind,
+                updated_at_utc     = excluded.updated_at_utc;
+            """,
+            new
+            {
+                source = source.ToString(),
+                tier = activeTier.ToWire().Value,
+                blocks,
+                escalations,
+                escalatedAt = CanonicalTimestamp.FormatUtcOrNull(escalatedAt),
+                nextProbe = CanonicalTimestamp.FormatUtcOrNull(nextProbe),
+                lastSignal = lastSignal is { } kind ? kind.ToWire().Value : null,
+                updatedAt = CanonicalTimestamp.FormatUtc(now),
+            },
+            writeContext.Transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async Task ResetAsync(SourceId source, UtcInstant now, CancellationToken cancellationToken)
     {
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             using var connection = _connectionFactory.CreateConnection();
@@ -149,6 +207,10 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
         catch (SqliteException ex)
         {
             LogStoreFault(nameof(ResetAsync), ex);
+        }
+        finally
+        {
+            _writeGate.Release();
         }
     }
 
@@ -220,7 +282,7 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
             }
 
             return (EffectiveTransportTier.Cffi, 0, escalations, escalatedAt,
-                UtcInstant.From(now.Value.Add(ProbeCooldown)), signal);
+                UtcInstant.From(now.Value.Add(ComputeCooldown(escalations))), signal);
         }
 
         if (winnerTier == EffectiveTransportTier.Requests)
@@ -235,15 +297,17 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
             return (active, blocks, escalations, escalatedAt, nextProbe, signal);
         }
 
-        // Exhausted/aborted outcome: block signals accumulate toward the escalation threshold.
-        var isBlock = signal is TransportSignalKind.TlsOrWafBlocked or TransportSignalKind.WafTokenRequired;
+        // Exhausted/aborted outcome: TLS/WAF block signals accumulate toward the escalation
+        // threshold; WafTokenRequired is handled by mint-and-retry, not tier escalation.
+        var isBlock = signal is TransportSignalKind.TlsOrWafBlocked;
         if (isBlock)
         {
             blocks++;
-            if (blocks >= _escalationThreshold && active != EffectiveTransportTier.Cffi)
+            if (blocks >= _escalationThreshold.Primitive.Value && active != EffectiveTransportTier.Cffi)
             {
-                return (EffectiveTransportTier.Cffi, blocks, escalations + 1, now,
-                    UtcInstant.From(now.Value.Add(ProbeCooldown)), signal);
+                var nextEscalations = escalations + 1;
+                return (EffectiveTransportTier.Cffi, blocks, nextEscalations, now,
+                    UtcInstant.From(now.Value.Add(ComputeCooldown(nextEscalations))), signal);
             }
         }
         else if (signal == TransportSignalKind.Clean)
@@ -252,6 +316,13 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
         }
 
         return (active, blocks, escalations, escalatedAt, nextProbe, signal);
+    }
+
+    private static TimeSpan ComputeCooldown(int escalations)
+    {
+        var exponent = Math.Clamp(escalations - 1, 0, 4);
+        var minutes = Math.Min(MaxProbeCooldown.TotalMinutes, ProbeCooldown.TotalMinutes * Math.Pow(2, exponent));
+        return TimeSpan.FromMinutes(minutes);
     }
 
     private static EffectiveTransportTier ParseTier(string? wire) =>

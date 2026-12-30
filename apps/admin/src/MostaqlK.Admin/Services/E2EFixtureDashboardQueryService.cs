@@ -20,6 +20,7 @@ internal sealed class E2EFixtureDashboardQueryService(FilePathBrand fixturePath)
             ?? throw new InvalidDataException("The E2E dashboard fixture is empty.");
     });
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "missing fixture page returns a structured DomainError via Result")]
     public Task<Result<QueryEnvelope<DashboardPayload>>> QueryAsync(
         DashboardQuery query,
         CancellationToken cancellationToken = default)

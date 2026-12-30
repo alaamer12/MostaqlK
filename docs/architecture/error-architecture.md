@@ -65,7 +65,7 @@ single structured error payload across all layers:
 
 ---
 
-## 3. Transport Error Domain (`TR-001`..`TR-008`)
+## 3. Transport Error Domain (`TR-001`..`TR-009`)
 
 `packages/MostaqlK.Foundation/Infrastructure/Http/TransportErrors.cs` owns the
 transport plugin contract failures; `capabilities/.../Business/HttpFailurePolicy`
@@ -83,6 +83,7 @@ classifies runtime outcomes into `TransportSignalKind` (which the pure
 | `TR-006` | `Result.Err` | `ICffiHttpEngine` failure |
 | `TR-007` | `Result.Err` | SSRF / redirect-cap / HTTPS-downgrade security block — **never retried, never escalated** |
 | `TR-008` | `Result.Err` | Response body exceeds `HttpContentLimits.MaximumHtmlBytes` (8 MiB) |
+| `TR-009` | `Result.Err` | Transport ladder budget guard denied the attempt (`BudgetExhausted`) |
 
 Retry eligibility follows the 3-tier matrix (always / never / maybe-idempotent);
 `403` feeds Ladder B escalation, `429` aborts with `Retry-After` (Delta **and**

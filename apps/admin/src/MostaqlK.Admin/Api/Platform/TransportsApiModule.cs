@@ -1,10 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using MostaqlK.Admin.Security;
+using MostaqlK.Core;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Types.Brands;
@@ -39,6 +42,19 @@ public static class TransportsApiModule
     private const string IdempotencyCallerId = "admin-operator";
 
     private const int MaxIdempotencyKeyLength = 255;
+
+    private static readonly JsonSerializerOptions ResetBodyJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed class ResetLadderRequestDto
+    {
+        [JsonPropertyName("validateOnly")]
+        public bool ValidateOnly { get; set; }
+    }
 
     /// <summary>Maps the transport diagnostics endpoints onto the admin-authenticated <c>/api/v1</c> group.</summary>
     public static IEndpointRouteBuilder MapAdminTransportEndpoints(this IEndpointRouteBuilder endpoints)
@@ -144,17 +160,30 @@ public static class TransportsApiModule
             return Problem(StatusCodes.Status400BadRequest, "Idempotency-Key may not exceed 255 characters.");
         }
 
+        var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("MostaqlK.Admin.Api.Platform.TransportsApiModule");
         string body;
         try
         {
             http.Request.EnableBuffering();
-            using var reader = new StreamReader(http.Request.Body, Encoding.UTF8, leaveOpen: true);
-            body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using var bounded = new MemoryStream();
+            var chunk = new byte[4096];
+            int read;
+            while ((read = await http.Request.Body.ReadAsync(chunk.AsMemory(0, chunk.Length), cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                if (bounded.Length + read > V1ApiRoutes.MaxMutatingBodyBytes)
+                {
+                    return Problem(StatusCodes.Status413PayloadTooLarge,
+                        "The request body exceeds the maximum allowed size.");
+                }
+
+                await bounded.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+
+            body = Encoding.UTF8.GetString(bounded.ToArray());
             http.Request.Body.Position = 0;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("MostaqlK.Admin.Api.Platform.TransportsApiModule");
             logger?.LogError(exception, "Transport reset body read failure on {Path}", http.Request.Path.Value);
             return Problem(StatusCodes.Status400BadRequest, "Request body could not be read.");
         }
@@ -164,13 +193,12 @@ public static class TransportsApiModule
         {
             try
             {
-                var node = JsonNode.Parse(body) as JsonObject;
-                validateOnly = node?["validateOnly"] is JsonValue value
-                    && value.TryGetValue<bool>(out var flag) && flag;
+                var dto = JsonSerializer.Deserialize<ResetLadderRequestDto>(body, ResetBodyJsonOptions);
+                validateOnly = dto?.ValidateOnly == true;
             }
-            catch (System.Text.Json.JsonException)
+            catch (JsonException)
             {
-                return Problem(StatusCodes.Status400BadRequest, "Request body must be a JSON object.");
+                return Problem(StatusCodes.Status400BadRequest, "Request body must be a valid JSON object matching { \"validateOnly\"?: boolean }.");
             }
         }
 
@@ -193,7 +221,6 @@ public static class TransportsApiModule
         }
         catch (Exception exception)
         {
-            var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("MostaqlK.Admin.Api.Platform.TransportsApiModule");
             logger?.LogError(exception, "Idempotency store failure on {Path}", http.Request.Path.Value);
             return Problem(StatusCodes.Status503ServiceUnavailable, "Idempotency store is temporarily unavailable.");
         }
@@ -225,7 +252,6 @@ public static class TransportsApiModule
         }
         catch (Exception exception)
         {
-            var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("MostaqlK.Admin.Api.Platform.TransportsApiModule");
             logger?.LogError(exception, "Idempotency claim failure on {Path}", http.Request.Path.Value);
             return Problem(StatusCodes.Status503ServiceUnavailable, "Idempotency store is temporarily unavailable.");
         }
@@ -259,10 +285,9 @@ public static class TransportsApiModule
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("MostaqlK.Admin.Api.Platform.TransportsApiModule");
             logger?.LogError(exception, "Transport ladder reset failure on {Path}", http.Request.Path.Value);
-            await SafeReleaseAsync(idempotency, endpoint, key, cancellationToken).ConfigureAwait(false);
-            await SafeAuditFailureAsync(audit, parsedSource, exception, cancellationToken).ConfigureAwait(false);
+            await SafeReleaseAsync(idempotency, endpoint, key, logger, cancellationToken).ConfigureAwait(false);
+            await SafeAuditFailureAsync(audit, parsedSource, exception, logger, cancellationToken).ConfigureAwait(false);
             return Problem(StatusCodes.Status503ServiceUnavailable, "Transport ladder state could not be reset.");
         }
 
@@ -274,7 +299,6 @@ public static class TransportsApiModule
         }
         catch (Exception exception)
         {
-            var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("MostaqlK.Admin.Api.Platform.TransportsApiModule");
             logger?.LogError(exception, "Idempotency completion failure on {Path}", http.Request.Path.Value);
         }
 
@@ -299,6 +323,7 @@ public static class TransportsApiModule
             ["current"] = current is null ? null : StateJson(current),
             ["reset"] = new JsonObject
             {
+                ["rowDeleted"] = true,
                 ["activeTier"] = EffectiveTransportTier.Requests.ToWire().Value,
                 ["consecutiveBlocks"] = 0,
                 ["escalationCount"] = 0,
@@ -324,22 +349,24 @@ public static class TransportsApiModule
         return null;
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Best-effort idempotency key release failure logged; original error already returned")]
     private static async Task SafeReleaseAsync(
-        ApiConsumerStore idempotency, string endpoint, string key, CancellationToken cancellationToken)
+        ApiConsumerStore idempotency, string endpoint, string key, ILogger? logger, CancellationToken cancellationToken)
     {
         try
         {
             await idempotency.ReleaseIdempotencyKeyAsync(IdempotencyCallerId, endpoint, key, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Best-effort: the key expires on its own; the caller already got the failure problem.
+            logger?.LogWarning(ex, "Best-effort idempotency key release failed for {Endpoint}.", endpoint);
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Best-effort audit failure logged; original error already returned")]
     private static async Task SafeAuditFailureAsync(
-        IAdminAuditService audit, SourceId source, Exception exception, CancellationToken cancellationToken)
+        IAdminAuditService audit, SourceId source, Exception exception, ILogger? logger, CancellationToken cancellationToken)
     {
         try
         {
@@ -351,9 +378,9 @@ public static class TransportsApiModule
                 payload: new { sourceId = source.ToString(), error = exception.GetType().Name },
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Audit failure must not mask the original store failure already returned to the caller.
+            logger?.LogWarning(ex, "Best-effort audit failure write failed for source {SourceId}.", source);
         }
     }
 

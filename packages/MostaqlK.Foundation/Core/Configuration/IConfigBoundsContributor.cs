@@ -39,6 +39,41 @@ public sealed class PlanConfigBoundsContributor : IConfigBoundsContributor
         }
 
         var rows = new List<ConfigBoundConstraint>();
+        var reason = BoundReasonCode.From(PlainString.From("plan_entitlement"));
+
+        if (request.Entitlement.ScopedConfigBounds is { Count: > 0 } scopedBounds)
+        {
+            foreach (var entry in scopedBounds)
+            {
+                if (entry.Key != request.Key)
+                {
+                    continue;
+                }
+
+                if (entry.Surface is { } surface && surface != request.Surface)
+                {
+                    continue;
+                }
+
+                if (entry.Source is { } source && source != request.Source)
+                {
+                    continue;
+                }
+
+                rows.Add(new ConfigBoundConstraint(
+                    BoundLimitingLayer.Plan,
+                    entry.Key,
+                    entry.Bound,
+                    reason,
+                    EnvelopeId: null,
+                    RequiredPlan: entry.RequiredPlan,
+                    UpgradeActionKey: entry.UpgradeActionKey,
+                    Message: entry.Message));
+            }
+
+            return rows;
+        }
+
         foreach (var (key, bound) in request.Entitlement.ConfigBounds)
         {
             if (key != request.Key)
@@ -52,7 +87,7 @@ public sealed class PlanConfigBoundsContributor : IConfigBoundsContributor
                 BoundLimitingLayer.Plan,
                 key,
                 bound,
-                BoundReasonCode.From(PlainString.From("plan_entitlement"))));
+                reason));
         }
 
         return rows;

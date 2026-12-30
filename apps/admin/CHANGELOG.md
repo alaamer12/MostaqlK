@@ -55,15 +55,26 @@ and this project adheres to
   downgrade when required columns are absent, and DOM-heuristic fallback for
   payload-less pages. `UpworkFetcher` migrated onto `SourceTransportPipeline`
   (Auto→Cffi on DataDome).
+- Master plans closure (Waves 0–9): restored root `global.json` (`11.0.101`,
+  MTP), deduplicated `PublicAPI.Unshipped.txt` (0 `RS0025`), fixed `0016`
+  trigger drop order + shape coherence triggers + `ProjectRepository`
+  `COALESCE`/band-offset reads, enforced anti-aggregate-poisoning currency/shape
+  partitioning in DuckDB & `DashboardPageReader`, mounted `Upwork` behind
+  `rel.sources.upwork.enabled` + `TransportHostCapabilityProbe` (D2),
+  refactored `PlaywrightElharefaBrowserFallback` into
+  `ISourceTransportContribution` (D3), seeded `ff_definitions` at startup,
+  hardened `AccessApiModule` / `AccessHttpProblemMapper` / `FlagsApiModule` /
+  `IdempotencyMiddleware` / `CrockfordBase32Id`, suffixed Admin auth cookie by
+  channel, and brought `ErrorHandlingAudit` strictly within `repoBaselineMax`.
 - Elharefa source module (`sources/MostaqlK.Sources.Elharefa`): public JSON-API
   source — paginated `GET /jobs?Index&Size` discovery (full payloads per item,
   zero per-job listing calls) + URI-escaped `find-by-permalink` detail,
   verified enum code→label maps (status/experience/commitment/duration/
-  jobType/currency from the site's own i18n + Angular bundle), `deadline−created`
-  delivery days, generic "Elharefa client" owner label (client profiles are
-  auth-gated), 10-hex id encoding, lossless attribute emission, icon/banner
-  assets; mounted on desktop/mobile/admin behind
-  `rel.sources.elharefa.enabled`.
+  jobType/currency from the site's own i18n + Angular bundle), honest
+  `ClientIdentityState.AuthGated` with `client_name = NULL` (no fabricated
+  client labels; client profiles are auth-gated), 10-hex id encoding,
+  lossless Bronze `currency_code` + attribute emission, icon/banner assets;
+  mounted on desktop/mobile/admin behind `rel.sources.elharefa.enabled`.
 - Elharefa Playwright browser fallback (admin host):
   `IElharefaBrowserFallback` seam in the source module (no-op default) +
   `PlaywrightElharefaBrowserFallback` — the repo's second declared

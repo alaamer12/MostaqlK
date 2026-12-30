@@ -444,6 +444,7 @@ internal static class ProjectFiltersSheet
                     PaintFacetChip(otherChip, otherCaption, otherMode == picked);
                 }
             };
+            chip.GestureRecognizers.Add(tap);
             SemanticProperties.SetDescription(chip, label);
             cells.Add((chip, caption, mode));
             wrap.Children.Add(chip);

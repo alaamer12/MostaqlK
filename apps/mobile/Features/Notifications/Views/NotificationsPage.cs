@@ -47,6 +47,7 @@ public sealed class NotificationsPage : ContentPage
 
     private bool _hasLoadedOnce;
     private bool _hasError;
+    private bool _isSubscribed;
     private bool _isNavigating;
     private int _summarySyncQueued;
     private FeedSnapshot? _pendingSnapshot;
@@ -175,14 +176,19 @@ public sealed class NotificationsPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        // Resume() re-subscribes the singleton event handlers when the VM was disposed on the
-        // previous visit — without it the badge/history would go stale after first disposal.
-        _viewModel.Resume();
-        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        if (_feedStore is not null)
+        if (!_isSubscribed)
         {
-            _feedStore.SnapshotUpdated += OnFeedSnapshotUpdated;
+            _isSubscribed = true;
+            // Resume() re-subscribes the singleton event handlers when the VM was disposed on the
+            // previous visit — without it the badge/history would go stale after first disposal.
+            _viewModel.Resume();
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            if (_feedStore is not null)
+            {
+                _feedStore.SnapshotUpdated -= OnFeedSnapshotUpdated;
+                _feedStore.SnapshotUpdated += OnFeedSnapshotUpdated;
+            }
         }
 
         LoadInbox(showSkeleton: !_hasLoadedOnce);
@@ -190,15 +196,20 @@ public sealed class NotificationsPage : ContentPage
 
     protected override void OnDisappearing()
     {
-        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        if (_feedStore is not null)
+        if (_isSubscribed)
         {
-            _feedStore.SnapshotUpdated -= OnFeedSnapshotUpdated;
+            _isSubscribed = false;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            if (_feedStore is not null)
+            {
+                _feedStore.SnapshotUpdated -= OnFeedSnapshotUpdated;
+            }
+            _viewModel.SetInboxOpen(PlainBool.False);
+            // The VM is transient but subscribes to SINGLETON events (dispatcher + status service);
+            // every page visit must unsubscribe or each visit leaks one live handler set forever.
+            _viewModel.Dispose();
         }
-        _viewModel.SetInboxOpen(PlainBool.False);
-        // The VM is transient but subscribes to SINGLETON events (dispatcher + status service);
-        // every page visit must unsubscribe or each visit leaks one live handler set forever.
-        _viewModel.Dispose();
+
         base.OnDisappearing();
     }
 
@@ -270,11 +281,22 @@ public sealed class NotificationsPage : ContentPage
                 return;
             }
 
-            foreach (var item in pending.Items)
+            if (_notificationDispatcher is NotificationDispatcher concrete)
             {
-                if (item.Summary is { } summary)
+                var summaries = pending.Items
+                    .Where(static item => item.Summary is not null)
+                    .Select(static item => item.Summary!)
+                    .ToList();
+                concrete.UpdateProjectSummaries(summaries);
+            }
+            else
+            {
+                foreach (var item in pending.Items)
                 {
-                    _notificationDispatcher.UpdateProjectSummary(summary);
+                    if (item.Summary is { } summary)
+                    {
+                        _notificationDispatcher.UpdateProjectSummary(summary);
+                    }
                 }
             }
         });
@@ -391,21 +413,48 @@ public sealed class NotificationsPage : ContentPage
             Content = rowGrid,
         };
 
+        NotificationItemViewModel? boundItem = null;
+        PropertyChangedEventHandler? itemHandler = null;
         row.BindingContextChanged += (_, _) =>
         {
+            if (boundItem is not null && itemHandler is not null)
+            {
+                boundItem.PropertyChanged -= itemHandler;
+                boundItem = null;
+                itemHandler = null;
+            }
+
             if (row.BindingContext is not NotificationItemViewModel item)
             {
                 return;
             }
 
-            ApplyRowState(row, iconTile, iconGlyph, titleLabel, item.IsUnread);
-            var sourceLabel = _registry is not null && _registry.TryGet(item.Source, out var descriptor).Value
-                ? descriptor.DisplayNameAr.Value
-                : string.Empty;
-            metaLabel.Text = string.IsNullOrWhiteSpace(sourceLabel)
-                ? item.PostedRelative
-                : $"{sourceLabel} · {item.PostedRelative}";
-            SemanticProperties.SetDescription(row, item.Title);
+            void SyncRow()
+            {
+                ApplyRowState(row, iconTile, iconGlyph, titleLabel, item.IsUnread);
+                var sourceLabel = _registry is not null && _registry.TryGet(item.Source, out var descriptor).Value
+                    ? descriptor.DisplayNameAr.Value
+                    : string.Empty;
+                metaLabel.Text = string.IsNullOrWhiteSpace(sourceLabel)
+                    ? item.PostedRelative
+                    : $"{sourceLabel} · {item.PostedRelative}";
+                SemanticProperties.SetDescription(row, item.Title);
+            }
+
+            boundItem = item;
+            itemHandler = (_, e) =>
+            {
+                if (e.PropertyName is null or ""
+                    or nameof(NotificationItemViewModel.IsUnread)
+                    or nameof(NotificationItemViewModel.Title)
+                    or nameof(NotificationItemViewModel.PostedRelative)
+                    or nameof(NotificationItemViewModel.Project))
+                {
+                    MainThread.BeginInvokeOnMainThread(SyncRow);
+                }
+            };
+            item.PropertyChanged += itemHandler;
+            SyncRow();
         };
 
         row.Tapped += async (_, _) =>

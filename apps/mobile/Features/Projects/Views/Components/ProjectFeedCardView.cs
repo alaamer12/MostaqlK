@@ -26,6 +26,7 @@ public sealed class ProjectFeedCardView : ContentView
     private readonly Action<ProjectCardViewModel> _onOpen;
     private readonly Action<ProjectCardViewModel> _onToggleBookmark;
     private readonly Action<ProjectCardViewModel> _onMarkRead;
+    private readonly SavedProjectsStore? _savedStore;
 
     private readonly SwipeView _swipeView;
     private readonly FaIcon _swipeBookmarkIcon;
@@ -74,6 +75,7 @@ public sealed class ProjectFeedCardView : ContentView
         _onOpen = onOpen;
         _onToggleBookmark = onToggleBookmark;
         _onMarkRead = onMarkRead;
+        _savedStore = IPlatformApplication.Current?.Services.GetService<SavedProjectsStore>();
 
         FlowDirection = FlowDirection.RightToLeft;
 
@@ -460,9 +462,8 @@ public sealed class ProjectFeedCardView : ContentView
     /// <summary>Updates the visual bookmark indicator against <see cref="SavedProjectsStore"/>.</summary>
     public void RefreshBookmarkVisual(ProjectCardViewModel card)
     {
-        var saved = IPlatformApplication.Current?.Services
-            .GetService<SavedProjectsStore>() is { } store
-            && store.IsSaved(new SourceProjectId(card.Project.Source, card.Project.ProjectId)).Value;
+        var saved = _savedStore is not null
+            && _savedStore.IsSaved(new SourceProjectId(card.Project.Source, card.Project.ProjectId)).Value;
         _bookmarkIcon.IsVisible = saved;
         _swipeBookmarkIcon.Icon = saved ? FaGlyph.BookmarkCheck : FaGlyph.Bookmark;
         _swipeBookmarkIcon.Regular = !saved;
@@ -521,7 +522,29 @@ public sealed class ProjectFeedCardView : ContentView
 
     private void OnCardPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_boundCard is { } card)
+        if (_boundCard is not { } card)
+        {
+            return;
+        }
+
+        if (e.PropertyName is null or ""
+            or nameof(ProjectCardViewModel.Project)
+            or nameof(ProjectCardViewModel.Title)
+            or nameof(ProjectCardViewModel.Description)
+            or nameof(ProjectCardViewModel.Budget)
+            or nameof(ProjectCardViewModel.ClientName)
+            or nameof(ProjectCardViewModel.ClientMeta)
+            or nameof(ProjectCardViewModel.PublishTimeText)
+            or nameof(ProjectCardViewModel.ProposalCountText)
+            or nameof(ProjectCardViewModel.Delivery)
+            or nameof(ProjectCardViewModel.StatusText)
+            or nameof(ProjectCardViewModel.IsUnread)
+            or nameof(ProjectCardViewModel.IsStale)
+            or nameof(ProjectCardViewModel.IsProvisional)
+            or nameof(ProjectCardViewModel.IsBroken)
+            or nameof(ProjectCardViewModel.BrokenMessage)
+            or nameof(ProjectCardViewModel.EnrichmentBadgeText)
+            or nameof(ProjectCardViewModel.SkillTags))
         {
             Bind(card);
         }

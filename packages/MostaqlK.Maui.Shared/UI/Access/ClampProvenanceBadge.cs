@@ -1,5 +1,7 @@
 using Microsoft.Maui.Controls;
+using MostaqlK.Core;
 using MostaqlK.Core.Configuration;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
@@ -9,10 +11,11 @@ namespace MostaqlK.UI.Access;
 
 /// <summary>
 /// ADR-0021 clamping-provenance badge for settings surfaces. Renders the
-/// <see cref="ConfigClampOutcome"/> of an <see cref="EffectiveNumericResolution"/>:
-/// safety/surface/channel clamps are neutral explanatory hints and NEVER carry
-/// an upgrade CTA; only <see cref="ConfigClampOutcome.ConfigClampedByPlan"/>
-/// renders the upgrade affordance, fired through
+/// <see cref="ConfigClampOutcome"/> of an <see cref="EffectiveNumericResolution"/>
+/// via exhaustive Dunet <c>.Match(...)</c>: safety/surface/channel clamps are
+/// neutral explanatory hints and NEVER carry an upgrade CTA; only
+/// <see cref="ConfigClampOutcome.ConfigClampedByPlan"/> renders the upgrade
+/// affordance, fired through
 /// <see cref="IAccessUpgradeHandler.HandleBoundUpgradeAsync"/>.
 /// </summary>
 public sealed class ClampProvenanceBadge : Border
@@ -62,52 +65,43 @@ public sealed class ClampProvenanceBadge : Border
     {
         if (Resolution is not { } resolution)
         {
-            IsVisible = false;
-            Content = null;
+            Hide();
             return;
         }
 
-        switch (resolution.Outcome)
-        {
-            case ConfigClampOutcome.ConfigUnclamped:
-                IsVisible = false;
-                Content = null;
-                return;
-
-            case ConfigClampOutcome.ConfigClampedBySafety safety:
-                Present($"محدود بحد أمان ({LayerName(safety.Layer)}): {resolution.Effective.Value}",
-                    tone: ThemeTokens.TextSecondary, onTap: null);
-                return;
-
-            case ConfigClampOutcome.ConfigClampedBySurface surface:
-                Present($"محدود بحد المضيف ({surface.EnvelopeId}): {resolution.Effective.Value}",
-                    tone: ThemeTokens.TextSecondary, onTap: null);
-                return;
-
-            case ConfigClampOutcome.ConfigDisjointFallback disjoint:
-                Present($"تعارض حدود ({LayerName(disjoint.MinOwner)}/{LayerName(disjoint.MaxOwner)}) — طُبّق الحد الأشد",
-                    tone: ThemeTokens.Warning, onTap: null);
-                return;
-
-            case ConfigClampOutcome.ConfigClampedByPlan plan:
-                // The ONLY outcome allowed to carry an upgrade affordance.
-                Present($"محدود بالباقة الحالية: {resolution.Effective.Value}",
-                    tone: ThemeTokens.Accent,
-                    onTap: UpgradeHandler is null
-                        ? null
-                        : () => _ = UpgradeHandler.HandleBoundUpgradeAsync(
-                            plan, resolution.Key, resolution));
-                return;
-
-            default:
-                throw new InvalidOperationException($"Unhandled ConfigClampOutcome: {resolution.Outcome.GetType().Name}");
-        }
+        resolution.Outcome.Match(
+            _ => Hide(),
+            safety => Present(
+                $"محدود بحد أمان ({LayerName(safety.Layer)}): {resolution.Effective.Value}",
+                ThemeTokenKeys.TextSecondary,
+                onTap: null),
+            surface => Present(
+                $"محدود بحد المضيف ({surface.EnvelopeId}): {resolution.Effective.Value}",
+                ThemeTokenKeys.TextSecondary,
+                onTap: null),
+            plan => Present(
+                $"محدود بالباقة الحالية: {resolution.Effective.Value}",
+                ThemeTokenKeys.Brand,
+                onTap: UpgradeHandler is null
+                    ? null
+                    : () => FireBoundUpgradeSafe(plan, resolution)),
+            disjoint => Present(
+                $"تعارض حدود ({LayerName(disjoint.MinOwner)}/{LayerName(disjoint.MaxOwner)}) — طُبّق الحد الأشد",
+                ThemeTokenKeys.Warning,
+                onTap: null));
     }
 
-    private void Present(string text, Color tone, Action? onTap)
+    private void Hide()
     {
-        Stroke = tone;
-        var label = new Label { Text = text, FontSize = 11, TextColor = tone };
+        IsVisible = false;
+        Content = null;
+    }
+
+    private void Present(string text, string toneKey, Action? onTap)
+    {
+        this.SetDynamicResource(StrokeProperty, toneKey);
+        var label = new Label { Text = text, FontSize = 11 };
+        label.SetDynamicResource(Label.TextColorProperty, toneKey);
         if (onTap is not null)
         {
             var tap = new TapGestureRecognizer { Command = new Command(onTap) };
@@ -116,6 +110,33 @@ public sealed class ClampProvenanceBadge : Border
 
         Content = label;
         IsVisible = true;
+    }
+
+    private void FireBoundUpgradeSafe(
+        ConfigClampOutcome.ConfigClampedByPlan plan,
+        EffectiveNumericResolution resolution)
+    {
+        _ = RunBoundUpgradeAsync(plan, resolution);
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "bound upgrade handler failure logged without crashing UI")]
+    private async Task RunBoundUpgradeAsync(
+        ConfigClampOutcome.ConfigClampedByPlan plan,
+        EffectiveNumericResolution resolution)
+    {
+        if (UpgradeHandler is not { } handler)
+        {
+            return;
+        }
+
+        try
+        {
+            await handler.HandleBoundUpgradeAsync(plan, resolution.Key, resolution).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            InteractionLogger.Fault(PlainString.From("ClampProvenanceBadge.HandleBoundUpgrade"), ex);
+        }
     }
 
     private static string LayerName(BoundLimitingLayer layer) => layer switch

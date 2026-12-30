@@ -245,6 +245,35 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
     }
 
     [Fact]
+    public async Task Input_DuplicateSingleValueQueryParam_Rejected400()
+    {
+        var response = await Client.SendAsync(
+            Authed(HttpMethod.Get, "/api/v1/projects?maxPageSize=10&maxPageSize=20"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await ReadProblemAsync(response);
+        Assert.Equal("API-004", problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public void HermeticFilterParser_BudgetBindsAsReal_NormalizesDigitsAndUtc()
+    {
+        Assert.True(HermeticFilterParser.TryCompile(
+            "budgetMin >= ١٥٠.٥ AND publishedAtUtc >= 2026-12-01T02:00:00+02:00",
+            out var whereSql, out var parameters, out var errors),
+            string.Join(", ", errors.Select(e => e.Detail)));
+
+        Assert.Contains("CAST(f.budget_min AS REAL)", whereSql);
+        Assert.IsType<double>(parameters[0].Value);
+        Assert.Equal(150.5, (double)parameters[0].Value);
+        Assert.Equal("2026-12-01T00:00:00.0000000+00:00", parameters[1].Value);
+
+        // Non-NFC filter rejected directly by parser as well.
+        Assert.False(HermeticFilterParser.TryCompile(
+            "sourceId=mostaql\u0301", out _, out _, out var nfcErrors));
+        Assert.Contains(nfcErrors, e => e.Reason == "non_nfc");
+    }
+
+    [Fact]
     public async Task Input_NonNfcQuery_Rejected()
     {
         // "é" as e + combining acute (NFD) — must be rejected, never silently normalized.
@@ -266,6 +295,29 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
         var missing = await Client.SendAsync(Authed(HttpMethod.Get, $"/api/v1/projects/{absentId}"));
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("API-008", (await ReadProblemAsync(missing)).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public void CrockfordBase32Id_RoundTripsAll37ChecksumRemainders()
+    {
+        // Previously Normalize() mapped I/L->1 and O->0 across index 12 (the Mod-37 checksum char),
+        // corrupting 3/37 (~8.1%) of valid encoded IDs (including remainders 18='I', 21='L', 24='O').
+        var seenRemainders = new HashSet<char>();
+        for (long value = 0; seenRemainders.Count < CrockfordBase32Id.ChecksumAlphabet.Length && value < 10_000; value++)
+        {
+            var encoded = CrockfordBase32Id.Encode(value);
+            seenRemainders.Add(encoded[^1]);
+            Assert.True(CrockfordBase32Id.TryDecode(PlainString.From(encoded), out var decoded),
+                $"Failed to decode '{encoded}' (checksum='{encoded[^1]}', value={value})");
+            Assert.Equal(value, decoded);
+            // Lowercase + dashes must also round-trip cleanly.
+            var formatted = $"{encoded[..4]}-{encoded[4..8]}-{encoded[8..]}".ToLowerInvariant();
+            Assert.True(CrockfordBase32Id.TryDecode(PlainString.From(formatted), out var decodedFormatted),
+                $"Failed to decode formatted '{formatted}' (value={value})");
+            Assert.Equal(value, decodedFormatted);
+        }
+
+        Assert.Equal(CrockfordBase32Id.ChecksumAlphabet.Length, seenRemainders.Count);
     }
 
     // ---------- H-rate: per-consumer throttle ----------
@@ -564,8 +616,13 @@ public sealed class PlatformApiHostileTests(PlatformApiHostileFixture fixture)
         // Hidden: draft + off release flags must be indistinguishable from nonexistent.
         Assert.DoesNotContain("test.ff.rel_draft", delivered);
         Assert.DoesNotContain("test.ff.rel_off", delivered);
-        // No unregistered/fabricated keys may appear.
-        Assert.All(delivered, key => Assert.StartsWith("test.ff.", key, StringComparison.Ordinal));
+        // Admin seeds the registered catalog flags at startup (W3.1); ensure no unregistered keys leak.
+        var catalogKeys = MostaqlK.Admin.FeatureFlags.AdminFlags.Catalog.Definitions
+            .Select(d => d.Key.ToString())
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.All(delivered, key => Assert.True(
+            key.StartsWith("test.ff.", StringComparison.Ordinal) || catalogKeys.Contains(key),
+            $"Unexpected delivered flag key '{key}'"));
     }
 
     [Fact]

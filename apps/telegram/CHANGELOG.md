@@ -11,6 +11,19 @@ per release.
   10 to .NET 11 (`net11.0`, SDK `11.0.101` via `global.json`, Microsoft.*
   packages on the `11.0.x` train).
 
+### Fixed (0.1.1)
+
+- Master plans closure (Wave 5, D5 & W8.5): relocated `ITelegramCopyPack.cs` to
+  `Localization/` and `SubscriberStateCodec.cs` to `Infrastructure/Persistence/`;
+  enforced zero raw CLR primitives across `Core/`, `Access/`, `Application/`,
+  and `FeatureFlags/` under `TypingTiersGate` (D5); consolidated shared helpers
+  (`BudgetFormatter`, `Placeholder.Unknown`, `TextTruncator`, `Jitter`,
+  `Result<T>`); wired `MarkBlockedAsync` on HTTP 403, `BotCallbackKind.Upgrade`,
+  inline URL buttons, per-chat 1 msg/sec pacing, `TimeProvider` injection,
+  `CanonicalTimestamp.TryParseUtc`, HTML escaping, Medallion v16 honest labels,
+  `304 Not Modified` cache hits, expired-token cursor reset, and `404`
+  saved-query preservation.
+
 ### Added
 
 - Access-gate rendering (ADR-0021): `TelegramAccessRenderer` maps the typed

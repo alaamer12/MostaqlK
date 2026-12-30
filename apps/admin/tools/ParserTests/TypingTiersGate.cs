@@ -166,6 +166,34 @@ internal static partial class TypingTiersGate
         $"{RepoPaths.CapabilitiesRoot}/Core/Analysis/Winnability/WinnabilityEngine.cs",
         $"{RepoPaths.CapabilitiesRoot}/Core/Analysis/ProfileCompleteness/ProfileCompletenessEngine.cs",
         $"{RepoPaths.CapabilitiesRoot}/Core/Sources/PlatformEnablement.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/AccessAuditTrail.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/AccessContext.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/AccessEnums.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/AccessErrors.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/AccessPipeline.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/AccessPipelineBuilder.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/AccessVerdict.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/IAccessSoul.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/Snapshots.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/SnapshotSources.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Access/SoulStepOutcome.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Configuration/ConfigBoundConstraint.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Configuration/ConfigClampOutcome.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Configuration/EffectiveConfigResolver.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Configuration/EffectiveNumericResolution.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Configuration/IConfigBoundsContributor.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Configuration/ISurfaceConfigEnvelope.cs",
+        $"{RepoPaths.FoundationRoot}/Core/Configuration/NumericBound.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Access/AccessPipelineComposition.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Access/AccessSoulPorts.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Access/AccessSouls.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Access/AccessVerdictFacade.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/ConfigBounds/ConfigBoundsComposition.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/ConfigBounds/SurfaceConfigEnvelopes.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Transport/AutoTransportLadderPolicy.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Transport/TransportLadderDecider.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Transport/TransportLadderDecision.cs",
+        $"{RepoPaths.CapabilitiesRoot}/Core/Transport/TransportLadderFacts.cs",
         "apps/admin/src/MostaqlK.Admin/Ingestion/SourceAccessPolicy.cs",
         $"{RepoPaths.MauiSharedRoot}/Services/SourceMorph.cs",
         $"{RepoPaths.MauiSharedRoot}/Services/Onboarding/OnboardingStateService.cs",
@@ -192,6 +220,7 @@ internal static partial class TypingTiersGate
         [
             .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
             Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
+            RepoPaths.TierPath(root, RepoPaths.TelegramRoot),
             .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
         ];
 
@@ -210,7 +239,9 @@ internal static partial class TypingTiersGate
             {
                 string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
                 if (rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
-                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                    || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/tests/", StringComparison.OrdinalIgnoreCase)
+                    || rel.Contains("/tools/", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -398,6 +429,7 @@ internal static partial class TypingTiersGate
     [
         .. RepoPaths.AllCoreTierRoots.Select(t => RepoPaths.TierPath(root, t)),
         Path.Combine(root, "apps", "admin", "src", "MostaqlK.Admin"),
+        RepoPaths.TierPath(root, RepoPaths.TelegramRoot),
         .. RepoPaths.AllMauiClientRoots.Select(c => RepoPaths.TierPath(root, c)),
     ];
 
@@ -448,6 +480,7 @@ internal static partial class TypingTiersGate
     private static bool IsExcludedFromProductionScan(string rel) =>
         rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
         || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+        || rel.Contains("/tests/", StringComparison.OrdinalIgnoreCase)
         || rel.Contains("/tools/", StringComparison.OrdinalIgnoreCase)
         || rel.Contains("/MostaqlK.UITests/", StringComparison.OrdinalIgnoreCase)
         || rel.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase)
@@ -522,6 +555,11 @@ internal static partial class TypingTiersGate
             return IsAdminBoundaryRelativePath(rel);
         }
 
+        if (rel.StartsWith($"{RepoPaths.TelegramRoot}/", O))
+        {
+            return IsTelegramBoundaryRelativePath(rel[(RepoPaths.TelegramRoot.Length + 1)..]);
+        }
+
         if (rel.StartsWith($"{RepoPaths.MauiSharedRoot}/", O))
         {
             return IsMauiBoundaryRelativePath(rel[(RepoPaths.MauiSharedRoot.Length + 1)..]);
@@ -541,13 +579,25 @@ internal static partial class TypingTiersGate
     }
 
     // Sources modules are wire adapters (HTML/DOM, JSON-LD, HTTP) except their typed surface:
-    // the source facade, query vocabulary, and profile-canon definitions.
+    // the source facade, query vocabulary, profile-canon definitions, and Medallion projectors.
     private static bool IsSourcesDomainRelativePath(string rel)
     {
         string fileName = rel[(rel.LastIndexOf('/') + 1)..];
         return fileName.EndsWith("Source.cs", StringComparison.Ordinal)
             || fileName.EndsWith("QueryVocabulary.cs", StringComparison.Ordinal)
-            || fileName.EndsWith("ProfileCanon.cs", StringComparison.Ordinal);
+            || fileName.EndsWith("ProfileCanon.cs", StringComparison.Ordinal)
+            || fileName.EndsWith("Projector.cs", StringComparison.Ordinal);
+    }
+
+    // Decision D5: apps/telegram uses the same boundary discipline as Admin and MAUI.
+    // Only wire/framework/UI-copy edges stay raw CLR; Core/, Access/, Application/,
+    // FeatureFlags/, and Ports/ are scanned with full strictness.
+    private static bool IsTelegramBoundaryRelativePath(string rest)
+    {
+        int slash = rest.IndexOf('/');
+        string top = slash < 0 ? rest : rest[..slash];
+        return top is "Infrastructure" or "Configuration" or "Hosting" or "Localization" or "Ports"
+            || string.Equals(rest, "Program.cs", StringComparison.Ordinal);
     }
 
     private static bool IsAdminBoundaryRelativePath(string rel)

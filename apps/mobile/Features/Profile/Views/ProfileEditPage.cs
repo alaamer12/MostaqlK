@@ -860,8 +860,8 @@ public sealed class ProfileEditPage : ContentPage
         _saveButton.IsLoading = true;
         try
         {
-            await _viewModel.SaveAsync();
-            if (_viewModel.IsDirty)
+            var saved = await _viewModel.SaveAsync();
+            if (!saved.Value || _viewModel.IsDirty)
             {
                 _haptics?.NotifyWarning();
                 if (_toasts is not null && _viewModel.HasStatusMessage)

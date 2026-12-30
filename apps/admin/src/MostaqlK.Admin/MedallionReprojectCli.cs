@@ -1,7 +1,7 @@
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Persistence;
-using MostaqlK.Core.Sources;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.Medallion;
 using MostaqlK.Infrastructure.Database.Schema;
@@ -11,6 +11,8 @@ using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Mostaql.Persistence;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Sources.Nafezly.Persistence;
+using MostaqlK.Sources.Upwork;
+using MostaqlK.Sources.Upwork.Persistence;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -39,10 +41,12 @@ public static class MedallionReprojectCli
                 new AdminAnalyticsSchemaModule(),
                 new AdminPlatformApiSchemaModule(),
                 new AdminFeatureFlagSchemaModule(),
+                new AdminEntitlementSchemaModule(),
                 new TransportStateSchemaModule(),
                 new ElharefaBronzeSchemaModule(),
                 new MostaqlBronzeSchemaModule(),
                 new NafezlyBronzeSchemaModule(),
+                new UpworkBronzeSchemaModule(),
             ]);
         await AdminDatabaseMigrator.InstallAsync(factory).ConfigureAwait(false);
 
@@ -50,6 +54,7 @@ public static class MedallionReprojectCli
         [
             MostaqlSource.Instance,
             NafezlySource.Instance,
+            UpworkSource.Instance,
             ElharefaSource.Instance,
         ]);
         var coordinator = new BronzeSilverCoordinator(
@@ -61,6 +66,7 @@ public static class MedallionReprojectCli
                 new BronzeSilverCoordinator.SourceMedallionBinding(new ElharefaBronzeStore(), new ElharefaProjector()),
                 new BronzeSilverCoordinator.SourceMedallionBinding(new MostaqlBronzeStore(), new MostaqlProjector()),
                 new BronzeSilverCoordinator.SourceMedallionBinding(new NafezlyBronzeStore(), new NafezlyProjector()),
+                new BronzeSilverCoordinator.SourceMedallionBinding(new UpworkBronzeStore(), new UpworkProjector()),
             ]);
 
         if (string.Equals(target, "--all", StringComparison.Ordinal))

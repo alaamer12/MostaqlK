@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\..\..\runtime\MostaqlK.Runtime\MostaqlK.Runtime.csproj" />
     <ProjectReference Include="..\..\..\..\sources\MostaqlK.Sources.Mostaql\MostaqlK.Sources.Mostaql.csproj" />
     <ProjectReference Include="..\..\..\..\sources\MostaqlK.Sources.Nafezly\MostaqlK.Sources.Nafezly.csproj" />
+    <ProjectReference Include="..\..\..\..\sources\MostaqlK.Sources.Upwork\MostaqlK.Sources.Upwork.csproj" />
     <ProjectReference Include="..\..\..\..\sources\MostaqlK.Sources.Elharefa\MostaqlK.Sources.Elharefa.csproj" />
   </ItemGroup>
 

@@ -1,7 +1,5 @@
-﻿using System.Globalization;
-using System.Net;
+﻿using System.Net;
 using MostaqlK.Core;
-using MostaqlK.Core.Primitives;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Services.Diagnostics;
@@ -37,6 +35,7 @@ public sealed class NafezlyFetcher : IDisposable
     private readonly IHttpClientPolicyFactory _httpClientPolicyFactory;
     private readonly ICookieJar _cookieJar;
     private readonly SourceReadiness _readiness;
+    private readonly TimeProvider _clock;
     private readonly SourceTransportPipeline? _pipeline;
 
     private static readonly TransportSendOptions PipelineOptions = new(
@@ -49,10 +48,12 @@ public sealed class NafezlyFetcher : IDisposable
         IHttpClientPolicyFactory httpClientPolicyFactory,
         ICookieJarProvider cookieJarProvider,
         SourceReadiness readiness,
-        SourceTransportPipeline? pipeline = null)
+        SourceTransportPipeline? pipeline = null,
+        TimeProvider? clock = null)
     {
         _readiness = readiness;
         _pipeline = pipeline;
+        _clock = clock ?? TimeProvider.System;
         _httpClientPolicyFactory = httpClientPolicyFactory;
         // The module builds a client from its OWN descriptor's headers …
         _httpClient = httpClientPolicyFactory.Create(NafezlySource.Instance, new SourceHttpClientOptions(
@@ -124,10 +125,10 @@ public sealed class NafezlyFetcher : IDisposable
                 var is429 = error.HttpStatusCode?.Primitive.Value == 429;
                 if (is429 && attempt < Max429Retries.Value)
                 {
-                    var delay = TryGetRetryAfterDelay(exhausted.LastResponse, out var hinted)
+                    var delay = RetryAfterParser.TryParseDelay(exhausted.LastResponse?.Header("Retry-After"), BackoffCap, out var hinted, _clock)
                         ? hinted
-                        : GetBackoffDelay(NonNegativeInt.From(PlainInt.From(attempt)));
-                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                        : RetryAfterParser.ComputeBackoff(NonNegativeInt.From(PlainInt.From(attempt)), TimeSpan.FromSeconds(5), BackoffCap);
+                    await Task.Delay(delay, _clock, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -151,61 +152,6 @@ public sealed class NafezlyFetcher : IDisposable
         }
 
         throw new InvalidOperationException("The retry loop only exits through a return.");
-    }
-
-    /// <summary>
-    /// Parses <c>Retry-After</c> in both RFC 9110 forms — delta-seconds and HTTP-date — capped at
-    /// <see cref="BackoffCap"/>. Returns false when the header is absent or unparseable so the
-    /// caller falls back to the exponential ladder.
-    /// </summary>
-    private static bool TryGetRetryAfterDelay(TransportSendResponse? response, out TimeSpan delay)
-    {
-        delay = default;
-        var raw = response?.Header("Retry-After")?.Trim();
-        if (string.IsNullOrEmpty(raw))
-        {
-            return false;
-        }
-
-        if (int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0)
-        {
-            delay = TimeSpan.FromSeconds(Math.Min(seconds, BackoffCap.TotalSeconds));
-            return true;
-        }
-
-        if (CanonicalTimestamp.TryParseUtc(raw, out var date))
-        {
-            var remaining = date - DateTimeOffset.UtcNow;
-            if (remaining <= TimeSpan.Zero)
-            {
-                return false;
-            }
-
-            delay = remaining > BackoffCap ? BackoffCap : remaining;
-            return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>Maps a parsed <see cref="RetryConditionHeaderValue"/> (Delta or Date) onto a capped delay.</summary>
-    private static TimeSpan RetryAfterToDelay(System.Net.Http.Headers.RetryConditionHeaderValue retryAfter)
-    {
-        if (retryAfter.Delta is { } delta && delta > TimeSpan.Zero)
-        {
-            return delta > BackoffCap ? BackoffCap : delta;
-        }
-
-        if (retryAfter.Date is { } date)
-        {
-            var remaining = date - DateTimeOffset.UtcNow;
-            if (remaining > TimeSpan.Zero)
-            {
-                return remaining > BackoffCap ? BackoffCap : remaining;
-            }
-        }
-
-        return GetBackoffDelay(NonNegativeInt.From(PlainInt.From(0)));
     }
 
     private async Task<Result<PlainString>> GetViaExecutorAsync(HttpUrl url, CancellationToken cancellationToken)
@@ -238,11 +184,11 @@ public sealed class NafezlyFetcher : IDisposable
                 if ((int)response.StatusCode == 429 && attempt < Max429Retries.Value)
                 {
                     // Rate-limited: wait (Retry-After Delta or HTTP-Date, else exponential) and retry.
-                    var delay = response.Headers.RetryAfter is { } retryAfter
-                        ? RetryAfterToDelay(retryAfter)
-                        : GetBackoffDelay(NonNegativeInt.From(PlainInt.From(attempt)));
+                    var delay = RetryAfterParser.TryGetDelay(response.Headers.RetryAfter, BackoffCap, out var hinted, _clock)
+                        ? hinted
+                        : RetryAfterParser.ComputeBackoff(NonNegativeInt.From(PlainInt.From(attempt)), TimeSpan.FromSeconds(5), BackoffCap);
                     response.Dispose();
-                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(delay, _clock, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -292,17 +238,6 @@ public sealed class NafezlyFetcher : IDisposable
         }
 
         throw new InvalidOperationException("The retry loop only exits through a return.");
-    }
-
-    /// <summary>
-    /// Exponential fallback for a 429 without a usable <c>Retry-After</c>: 5/10/20s ladder capped
-    /// at <see cref="BackoffCap"/>. The legacy executor path resolves <c>Retry-After</c> itself
-    /// before calling this.
-    /// </summary>
-    private static TimeSpan GetBackoffDelay(NonNegativeInt attempt)
-    {
-        var seconds = Math.Min(BackoffCap.TotalSeconds, 5 * Math.Pow(2, attempt.Value));
-        return TimeSpan.FromSeconds(seconds);
     }
 
     public void Dispose() => _httpClient.Dispose();

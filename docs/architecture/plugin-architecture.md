@@ -54,10 +54,10 @@ compiler proves `Auto` can never reach a plugin.
 | Capability | Kind | Seam | Public name | Wall | Rule |
 |---|---|---|---|---|---|
 | Managed HTTP baseline | Framework | `runtime/.../Http/RequestsTransportPlugin.cs` | `ITransportPlugin` | `TransportPluginGate` | `TP-001` |
-| Browser TLS/H2 impersonation | Vendor | `apps/*/Infrastructure/Http/*CffiHttpEngine.cs` | `ICffiHttpEngine` | `TransportVendorImportWallGate` | `TW-001` |
-| Source bespoke transport | Contract | `runtime/.../Http/ISourceTransportContribution.cs` | `ISourceTransportContribution` | `TransportPluginGate` | `TP-002` |
+| Browser TLS/H2 impersonation | Vendor | `apps/admin/.../LoxifiCffiHttpEngine.cs` & `apps/desktop/Platforms/Windows/LoxifiCffiHttpEngine.cs` | `ICffiHttpEngine` | `TransportVendorImportWallGate` | `TW-001` |
+| Source bespoke transport | Contract | `apps/admin/.../PlaywrightElharefaBrowserFallback.cs` (`ISourceTransportContribution`, D3) | `ISourceTransportContribution` | `TransportPluginGate` | `TP-002` |
 | Adaptive tier state | Utility | `runtime/.../Schema/TransportStateSchemaModule.cs` | `ITransportLadderStateStore` | `RepositoryOwnershipGate` | `RO-001` |
-| WAF JS challenge mint | Vendor | `sources/.../MostaqlWafTokenProvider.cs` + `Platforms/*TokenMint.cs` | `ITokenMint`/`ITokenMint` | `WafMintContract` | `WM-001` |
+| WAF JS challenge mint | Vendor | `sources/.../MostaqlWafTokenProvider.cs` + `Platforms/*TokenMint.cs` | `ITokenMint` | `WafMintContract` | `WM-001` |
 
 ## 5. The Two-Ladder Execution Model
 

@@ -1,114 +1,119 @@
 @using MostaqlK.Core.Access
 @using MostaqlK.Types.Brands
 
-@* ADR-0021 verdict renderer: interprets AccessVerdict exhaustively; never
-   re-derives precedence. Hidden renders nothing (zero-leak); only
-   RequiresUpgrade/QuotaExceeded surface an upgrade affordance via OnUpgrade. *@
+@* ADR-0021 verdict renderer: interprets AccessVerdict exhaustively via Dunet
+   .Match(...); never re-derives precedence. Hidden renders nothing (zero-leak);
+   only RequiresUpgrade/QuotaExceeded surface an upgrade affordance via OnUpgrade. *@
 
-@if (Verdict is null)
-{
-    @ChildContent
-}
-else if (Verdict is AccessVerdict.AccessHidden)
-{
-    @* Intentionally empty — the feature must be indistinguishable from absent. *@
-}
-else if (Verdict is AccessVerdict.AccessAllowed)
-{
-    @ChildContent
-}
-else if (Verdict is AccessVerdict.AccessDegraded degraded)
-{
-    <div class="access-gate">
-        @ChildContent
-        @if (degraded.Caveats.Count > 0)
-        {
-            <ul class="access-caveats" aria-label="Capability caveats">
-                @foreach (var caveat in degraded.Caveats)
-                {
-                    <li>@caveat.Message</li>
-                }
-            </ul>
-        }
-    </div>
-}
-else if (Verdict is AccessVerdict.AccessRequiresUpgrade upgrade)
-{
-    <div class="access-gate denied" data-verdict="requires-upgrade">
-        @ChildContent
-        <div class="access-panel" role="note">
-            <strong>@(upgrade.Message?.ToString() ?? "This feature requires a higher plan.")</strong>
-            <p>Required plan: <code dir="auto">@upgrade.RequiredPlan</code></p>
-            @if (upgrade.Presentation == UpgradePresentationMode.LockedBadge)
-            {
-                <span class="status-badge warning">plan-gated</span>
-            }
-            else if (OnUpgrade.HasDelegate)
-            {
-                <button type="button" class="button primary" @onclick="() => OnUpgrade.InvokeAsync(upgrade.UpgradeActionKey)">Upgrade</button>
-            }
-        </div>
-    </div>
-}
-else if (Verdict is AccessVerdict.AccessQuotaExceeded quota)
-{
-    <div class="access-gate denied" data-verdict="quota-exceeded">
-        @ChildContent
-        <div class="access-panel" role="note">
-            <strong>Usage limit reached</strong>
-            <p><code dir="auto">@quota.Metric</code>: @quota.Used.Value/@quota.Limit.Value — resets @quota.ResetAtUtc</p>
-            @if (OnUpgrade.HasDelegate)
-            {
-                <button type="button" class="button primary" @onclick="() => OnUpgrade.InvokeAsync(quota.UpgradeActionKey)">Upgrade or top up</button>
-            }
-        </div>
-    </div>
-}
-else if (Verdict is AccessVerdict.AccessUnavailableBySource unavailable)
-{
-    <div class="access-gate denied" data-verdict="unavailable-by-source">
-        <div class="access-panel" role="note">
-            <strong>Not available on the selected source</strong>
-            <p dir="auto">@unavailable.Reason</p>
-            @if (unavailable.SuggestedSources.Count > 0)
-            {
-                <p>Suggested: @string.Join(", ", unavailable.SuggestedSources.Select(s => s.ToString()))</p>
-            }
-        </div>
-    </div>
-}
-else if (Verdict is AccessVerdict.AccessUnsupportedOnHost unsupported)
-{
-    <div class="access-gate denied" data-verdict="unsupported-on-host">
-        <div class="access-panel" role="note">
-            <strong>Not supported on this host</strong>
-            <p dir="auto">@unsupported.Requirement</p>
-        </div>
-    </div>
-}
-else if (Verdict is AccessVerdict.AccessForbidden)
-{
-    <div class="access-gate denied" data-verdict="forbidden">
-        <div class="access-panel" role="note">
-            <strong>Access denied</strong>
-            <p>This feature is not available for your account.</p>
-        </div>
-    </div>
-}
-else
-{
-    @* Unknown future variant: fail visibly, never silently pass. *@
-    <div class="access-gate denied" data-verdict="unknown"><div class="access-panel">Unknown access verdict.</div></div>
-}
+@RenderVerdict()
 
 @code {
-    /// <summary>The evaluated verdict; <see langword="null"/> renders the child content unguarded.</summary>
+    /// <summary>The evaluated verdict; <see langword="null"/> renders nothing (not yet evaluated).</summary>
     [Parameter] public AccessVerdict? Verdict { get; set; }
 
-    /// <summary>Content shown when the verdict allows access (Allowed/Degraded/InteractivePreview).</summary>
+    /// <summary>Content shown when the verdict allows access (Allowed/Degraded/InteractivePreview/LockedBadge).</summary>
     // boundary: Blazor edge — RenderFragment is framework surface.
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>Upgrade CTA handler carrying the verdict's <see cref="UpgradeActionKey"/>.</summary>
     [Parameter] public EventCallback<UpgradeActionKey> OnUpgrade { get; set; }
+
+    private RenderFragment RenderVerdict() => Verdict is null
+        ? builder => { }
+        : Verdict.Match<RenderFragment>(
+            _ => @<text>@ChildContent</text>,
+            degraded => @<div class="access-gate">
+                @ChildContent
+                @if (degraded.Caveats.Count > 0)
+                {
+                    <ul class="access-caveats" aria-label="تنبيهات الإمكانية">
+                        @foreach (var caveat in degraded.Caveats)
+                        {
+                            <li>@caveat.Message</li>
+                        }
+                    </ul>
+                }
+            </div>,
+            upgrade => RenderRequiresUpgrade(upgrade),
+            quota => @<div class="access-gate denied" data-verdict="quota-exceeded">
+                <div class="access-panel" role="note">
+                    <strong>تم استنفاد حد الاستخدام</strong>
+                    <p><code dir="auto">@quota.Metric</code>: @quota.Used.Value/@quota.Limit.Value — يتجدد في <span dir="ltr">@quota.ResetAtUtc</span></p>
+                    @if (OnUpgrade.HasDelegate)
+                    {
+                        <button type="button" class="button primary" @onclick="() => OnUpgrade.InvokeAsync(quota.UpgradeActionKey)">ترقية أو شحن الرصيد</button>
+                    }
+                </div>
+            </div>,
+            unavailable => @<div class="access-gate denied" data-verdict="unavailable-by-source">
+                <div class="access-panel" role="note">
+                    <strong>غير متاح على المصدر المحدد</strong>
+                    <p dir="auto">@unavailable.Reason</p>
+                    @if (unavailable.SuggestedSources.Count > 0)
+                    {
+                        <p>مصادر مقترحة: @string.Join("، ", unavailable.SuggestedSources.Select(s => s.ToString()))</p>
+                    }
+                </div>
+            </div>,
+            unsupported => @<div class="access-gate denied" data-verdict="unsupported-on-host">
+                <div class="access-panel" role="note">
+                    <strong>غير مدعوم على هذا المضيف</strong>
+                    <p dir="auto">@unsupported.Requirement</p>
+                </div>
+            </div>,
+            _ => @<div class="access-gate denied" data-verdict="forbidden">
+                <div class="access-panel" role="note">
+                    <strong>تم رفض الوصول</strong>
+                    <p>هذه الميزة غير متاحة لحسابك.</p>
+                </div>
+            </div>,
+            _ => builder => { });
+
+    private RenderFragment RenderRequiresUpgrade(AccessVerdict.AccessRequiresUpgrade upgrade) => upgrade.Presentation switch
+    {
+        UpgradePresentationMode.LockedBadge => @<div class="access-gate denied" data-verdict="requires-upgrade">
+            @ChildContent
+            <div class="access-panel" role="note">
+                <strong>@(upgrade.Message?.ToString() ?? "هذه الميزة تتطلب باقة أعلى.")</strong>
+                <p>الباقة المطلوبة: <code dir="auto">@upgrade.RequiredPlan</code></p>
+                <span class="status-badge warning">ميزة الباقة</span>
+                @if (OnUpgrade.HasDelegate)
+                {
+                    <button type="button" class="button primary" @onclick="() => OnUpgrade.InvokeAsync(upgrade.UpgradeActionKey)">ترقية</button>
+                }
+            </div>
+        </div>,
+        UpgradePresentationMode.InteractivePreview => @<div class="access-gate denied" data-verdict="requires-upgrade">
+            @ChildContent
+            <div class="access-panel" role="note">
+                <strong>@(upgrade.Message?.ToString() ?? "هذه الميزة تتطلب باقة أعلى.")</strong>
+                <p>الباقة المطلوبة: <code dir="auto">@upgrade.RequiredPlan</code></p>
+                @if (OnUpgrade.HasDelegate)
+                {
+                    <button type="button" class="button primary" @onclick="() => OnUpgrade.InvokeAsync(upgrade.UpgradeActionKey)">الترقية لفتح الميزة</button>
+                }
+            </div>
+        </div>,
+        UpgradePresentationMode.BlurredOverlay => @<div class="access-gate denied access-blurred" data-verdict="requires-upgrade">
+            @ChildContent
+            <div class="access-panel" role="note">
+                <strong>@(upgrade.Message?.ToString() ?? "هذه الميزة تتطلب باقة أعلى.")</strong>
+                <p>الباقة المطلوبة: <code dir="auto">@upgrade.RequiredPlan</code></p>
+                @if (OnUpgrade.HasDelegate)
+                {
+                    <button type="button" class="button primary" @onclick="() => OnUpgrade.InvokeAsync(upgrade.UpgradeActionKey)">الترقية لفتح الميزة</button>
+                }
+            </div>
+        </div>,
+        _ => @<div class="access-gate denied" data-verdict="requires-upgrade">
+            <div class="access-panel" role="note">
+                <strong>@(upgrade.Message?.ToString() ?? "هذه الميزة تتطلب باقة أعلى.")</strong>
+                <p>الباقة المطلوبة: <code dir="auto">@upgrade.RequiredPlan</code></p>
+                @if (OnUpgrade.HasDelegate)
+                {
+                    <button type="button" class="button primary" @onclick="() => OnUpgrade.InvokeAsync(upgrade.UpgradeActionKey)">الترقية لفتح الميزة</button>
+                }
+            </div>
+        </div>,
+    };
 }

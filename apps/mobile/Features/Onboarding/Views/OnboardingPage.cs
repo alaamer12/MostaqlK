@@ -1346,6 +1346,9 @@ public sealed class OnboardingPage : ContentPage
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "OnboardingPage_SkipAndFinishAsync")]
     private async Task SkipAndFinishAsync()
     {
+        // Mark completion handled BEFORE calling SkipCommand so OnOnboardingCompleted skips the
+        // .ob-done panel and Skip lands directly on Home.
+        Interlocked.Exchange(ref _completionHandled, 1);
         if (_viewModel is null)
         {
             await NavigateHomeAsync();
@@ -1357,10 +1360,7 @@ public sealed class OnboardingPage : ContentPage
         try
         {
             await _viewModel.SkipCommand.ExecuteAsync(null);
-            if (Interlocked.Exchange(ref _completionHandled, 1) == 0)
-            {
-                await NavigateHomeAsync();
-            }
+            await NavigateHomeAsync();
         }
         catch (Exception ex)
         {

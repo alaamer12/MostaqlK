@@ -16,7 +16,7 @@
 
 - **Shell-Level RTL:** All MAUI Shells/pages declare
   `FlowDirection="RightToLeft"` and all Admin/Web/Design HTML roots declare
-  `dir="rtl" lang="ar"`. Layouts use logical edge properties (`Start`/`End`,
+  `dir="rtl" lang="ar"`. *(Deferred — Decision D4: `apps/admin/src/MostaqlK.Admin/Components/App.razor:4` remains English LTR during the Wave 0–9 master-plans closure wave; full bilingual Arabic + English + RTL/LTR parity across all code is deferred to the dedicated i18n wave.)* Layouts use logical edge properties (`Start`/`End`,
   `margin-inline-start`, `border-inline-start`) so structural rails and unread
   indicators mirror cleanly without physical `Left`/`Right` hacks.
 - **Bidirectional (BiDi) Isolation:** Numeric metadata, timestamps, URLs,
@@ -81,6 +81,7 @@ question and container width:
   `CapabilityEvaluator.EvaluateEffective`, which composes the `/ff` gate inside
   `/fc` evaluation (kill switch ⇒ uniform `DisabledByFlag`), and surfaces
   consume it through per-tier Domain Facades
-  (`MostaqlK.Competitor`, `MobileDomain`, `AdminDomain`, `PlatformApiDomain`,
-  `TelegramDomain`, `WebDomain`) so labels and `Full`/`Partial`/`Unavailable`
-  badges never bypass the `ff × fc` matrix.
+  (`ISourcesFeatureFacade`, `IPersonalizationFeatureFacade`,
+  `IAnalyticsFeatureFacade`, `IMobileFeatureFacade`,
+  `IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`) so labels and
+  `Full`/`Partial`/`Unavailable` badges never bypass the `ff × fc` matrix.

@@ -143,15 +143,15 @@ internal static class UpworkNuxtData
                 case JsonValueKind.Array:
                     return ResolveArray(element);
                 case JsonValueKind.Object:
-                {
-                    var map = new Dictionary<string, object?>(StringComparer.Ordinal);
-                    foreach (var property in element.EnumerateObject())
                     {
-                        map[property.Name] = ResolveIndex(property.Value);
-                    }
+                        var map = new Dictionary<string, object?>(StringComparer.Ordinal);
+                        foreach (var property in element.EnumerateObject())
+                        {
+                            map[property.Name] = ResolveIndex(property.Value);
+                        }
 
-                    return map;
-                }
+                        return map;
+                    }
                 case JsonValueKind.String:
                     return element.GetString();
                 case JsonValueKind.Number:

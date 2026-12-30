@@ -28,6 +28,8 @@ internal static partial class ProviderLiteralGate
         // --seed-design-data fixture writer for design-parity captures; inherently
         // materializes concrete SourceIds for the mockup data set.
         "packages/MostaqlK.Maui.Shared/Infrastructure/Database/DesignDataSeeder.cs",
+        // Standalone offline CLI composition root (--reproject) sibling to Program.cs.
+        "apps/admin/src/MostaqlK.Admin/MedallionReprojectCli.cs",
     };
 
     public static void Verify(Action<string, bool, string?> check, string root)

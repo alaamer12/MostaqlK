@@ -64,9 +64,18 @@ public sealed class ProjectDetailsPage : ContentPage
     private SourceProjectId? _currentIdentity;
     private Label? _descLabel;
     private Label? _descToggleLabel;
+    [Flags]
+    private enum DetailsDirtyFlags
+    {
+        None = 0,
+        Description = 1 << 0,
+        Body = 1 << 1,
+    }
+
     private bool _isSubscribed;
     private bool _isOffline;
-    private bool _renderQueued;
+    private int _renderQueued;
+    private int _renderDirtyFlags;
     private readonly List<(AttachmentItemViewModel Item, PropertyChangedEventHandler Handler)> _attachmentHandlers = [];
 
     /// <summary>Registered route for a project — shared by feed/home row taps and startup navigation.</summary>
@@ -392,9 +401,8 @@ public sealed class ProjectDetailsPage : ContentPage
             await _viewModel.LoadAsync(identity);
 
             // Mark-read on open: optimistic store overlay + deferred DB write (same path the
-            // feed row tap uses). Guarded by the store's unread flag so repeat opens don't
-            // re-enqueue redundant writes.
-            if (_viewModel.IsLoadedUnread)
+            // feed row tap uses). Covers both unread feed rows and rows outside the top-100 slice.
+            if (_viewModel.ShouldMarkReadOnOpen)
             {
                 _ = _viewModel.MarkAsReadAsync();
             }
@@ -412,39 +420,61 @@ public sealed class ProjectDetailsPage : ContentPage
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        // Coalesce the LoadAsync property storm (Details → Skills → Attachments → Bidders →
-        // MetaSections → …) into ONE body rebuild per UI frame instead of 8–10 full rebuilds.
-        if (_renderQueued)
+        var flag = DetailsDirtyFlags.None;
+        if (string.Equals(e.PropertyName, nameof(ProjectDetailsViewModel.IsDescriptionExpanded), StringComparison.Ordinal))
+        {
+            flag = DetailsDirtyFlags.Description;
+        }
+        else if (e.PropertyName is nameof(ProjectDetailsViewModel.Details)
+            or nameof(ProjectDetailsViewModel.IsLoading)
+            or nameof(ProjectDetailsViewModel.HasError)
+            or nameof(ProjectDetailsViewModel.ShowDetails)
+            or nameof(ProjectDetailsViewModel.HasSkills)
+            or nameof(ProjectDetailsViewModel.HasAttachments)
+            or nameof(ProjectDetailsViewModel.HasBidders)
+            or nameof(ProjectDetailsViewModel.DecisionFacts)
+            or nameof(ProjectDetailsViewModel.SchemaSections)
+            or nameof(ProjectDetailsViewModel.OwnerStats)
+            or nameof(ProjectDetailsViewModel.HasOwnerRecentProjects)
+            or nameof(ProjectDetailsViewModel.IsLoadedUnread))
+        {
+            flag = DetailsDirtyFlags.Body;
+        }
+
+        if (flag == DetailsDirtyFlags.None)
         {
             return;
         }
 
-        _renderQueued = true;
-        MainThread.BeginInvokeOnMainThread(() =>
+        // Coalesce the LoadAsync property storm (Details → Skills → Attachments → Bidders →
+        // MetaSections → …) into ONE body rebuild per UI frame instead of 8–10 full rebuilds.
+        Interlocked.Or(ref _renderDirtyFlags, (int)flag);
+        if (Interlocked.Exchange(ref _renderQueued, 1) != 0)
         {
-            _renderQueued = false;
-            if (string.Equals(e.PropertyName, nameof(ProjectDetailsViewModel.IsDescriptionExpanded), StringComparison.Ordinal))
-            {
-                SyncDescriptionClamp();
-                return;
-            }
+            return;
+        }
 
-            if (e.PropertyName is nameof(ProjectDetailsViewModel.Details)
-                or nameof(ProjectDetailsViewModel.IsLoading)
-                or nameof(ProjectDetailsViewModel.HasError)
-                or nameof(ProjectDetailsViewModel.ShowDetails)
-                or nameof(ProjectDetailsViewModel.HasSkills)
-                or nameof(ProjectDetailsViewModel.HasAttachments)
-                or nameof(ProjectDetailsViewModel.HasBidders)
-                or nameof(ProjectDetailsViewModel.DecisionFacts)
-                or nameof(ProjectDetailsViewModel.SchemaSections)
-                or nameof(ProjectDetailsViewModel.OwnerStats)
-                or nameof(ProjectDetailsViewModel.HasOwnerRecentProjects)
-                or nameof(ProjectDetailsViewModel.IsLoadedUnread))
-            {
-                SyncStateViews();
-            }
-        });
+        MainThread.BeginInvokeOnMainThread(FlushPendingRender);
+    }
+
+    private void FlushPendingRender()
+    {
+        Interlocked.Exchange(ref _renderQueued, 0);
+        if (!_isSubscribed)
+        {
+            Interlocked.Exchange(ref _renderDirtyFlags, 0);
+            return;
+        }
+
+        var flags = (DetailsDirtyFlags)Interlocked.Exchange(ref _renderDirtyFlags, 0);
+        if ((flags & DetailsDirtyFlags.Body) != 0)
+        {
+            SyncStateViews();
+        }
+        else if ((flags & DetailsDirtyFlags.Description) != 0)
+        {
+            SyncDescriptionClamp();
+        }
     }
 
     /// <summary>
@@ -989,13 +1019,15 @@ public sealed class ProjectDetailsPage : ContentPage
         };
         initials.SetDynamicResource(Label.TextColorProperty, "BrandInk");
 
-        // Avatar: real profile image when the source carried one, initials badge otherwise.
+        // Avatar: real profile image when the source carried a valid http/https URL, initials badge otherwise.
         View avatarContent = initials;
-        if (!string.IsNullOrWhiteSpace(_viewModel.OwnerAvatarUrl))
+        if (!string.IsNullOrWhiteSpace(_viewModel.OwnerAvatarUrl)
+            && Uri.TryCreate(_viewModel.OwnerAvatarUrl, UriKind.Absolute, out var avatarUri)
+            && (avatarUri.Scheme == Uri.UriSchemeHttp || avatarUri.Scheme == Uri.UriSchemeHttps))
         {
             avatarContent = new Image
             {
-                Source = ImageSource.FromUri(new Uri(_viewModel.OwnerAvatarUrl)),
+                Source = ImageSource.FromUri(avatarUri),
                 Aspect = Aspect.AspectFill,
             };
         }
@@ -1235,7 +1267,7 @@ public sealed class ProjectDetailsPage : ContentPage
 
         try
         {
-            await Launcher.Default.OpenAsync(url).ConfigureAwait(false);
+            await Launcher.Default.OpenAsync(url);
         }
         catch (Exception ex)
         {
@@ -1427,7 +1459,7 @@ public sealed class ProjectDetailsPage : ContentPage
                 HeightRequest = 20,
                 HorizontalOptions = LayoutOptions.Start,
             };
-            spinner.SetDynamicResource(ActivityIndicator.ColorProperty, "Accent");
+            spinner.SetDynamicResource(ActivityIndicator.ColorProperty, "Brand");
             box.Children.Add(spinner);
         }
 
@@ -1491,12 +1523,25 @@ public sealed class ProjectDetailsPage : ContentPage
         if (enabled && action is not null)
         {
             var tap = new TapGestureRecognizer();
-            tap.Tapped += async (_, _) => await action().ConfigureAwait(false);
+            tap.Tapped += (_, _) => _ = RunAttachmentActionSafelyAsync(action);
             button.GestureRecognizers.Add(tap);
         }
 
         SemanticProperties.SetDescription(button, text);
         return button;
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "ProjectDetailsPage.RunAttachmentActionSafelyAsync")]
+    private static async Task RunAttachmentActionSafelyAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("ProjectDetailsPage.AttachmentAction"), ex);
+        }
     }
 
     private View BuildBiddersSection()
@@ -1573,7 +1618,16 @@ public sealed class ProjectDetailsPage : ContentPage
         var facts = new List<string>();
         if (bidder.HasBidAmount)
         {
-            facts.Add($"{bidder.BidAmountText} ريال");
+            var descriptor = _viewModel.Details is { } d && _registry.TryGet(d.Source, out var found).Value
+                ? found
+                : null;
+            var bidText = descriptor is not null
+                ? MostaqlK.Core.Formatting.BudgetFormatter.Format(
+                    PlainString.From(bidder.BidAmountText),
+                    descriptor.CurrencySuffix.AsPlain(),
+                    descriptor.CurrencyPlacement).Value
+                : bidder.BidAmountText;
+            facts.Add(bidText);
         }
 
         if (bidder.HasDeliveredDays)
@@ -1661,7 +1715,7 @@ public sealed class ProjectDetailsPage : ContentPage
         try
         {
             _haptics?.Selection();
-            await Launcher.Default.OpenAsync(url).ConfigureAwait(false);
+            await Launcher.Default.OpenAsync(url);
         }
         catch (Exception ex)
         {
@@ -1811,7 +1865,7 @@ public sealed class ProjectDetailsPage : ContentPage
             }
 
             _haptics?.Selection();
-            await Clipboard.Default.SetTextAsync(url).ConfigureAwait(false);
+            await Clipboard.Default.SetTextAsync(url);
             if (_toast is not null)
             {
                 await _toast.ShowAsync("تم نسخ رابط المشروع");

@@ -44,7 +44,7 @@ internal static class ElharefaShapes
             // ('unset', 'qualitative') have no bounds, and the Silver bounds
             // trigger rejects currency under a non-numeric shape. The raw code
             // stays lossless in Bronze.
-            budgetShape.HasNumericBounds() ? CurrencyFor(currencyCode) : null,
+            budgetShape.HasNumericBounds().Value ? CurrencyFor(currencyCode) : null,
             DeriveDuration(jobTypeCode, durationCode),
             hasClientName ? ClientIdentityState.Named : ClientIdentityState.AuthGated);
     }

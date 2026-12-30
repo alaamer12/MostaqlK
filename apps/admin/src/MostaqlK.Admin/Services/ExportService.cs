@@ -55,6 +55,7 @@ public sealed class PreparedExport : IDisposable
     public NonEmptyString ContentType { get; }
     public OperationId OperationId { get; }
 
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "best-effort temp export file cleanup during Dispose must not throw")]
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
@@ -91,6 +92,7 @@ public sealed class ExportService(
     private readonly SemaphoreSlim _exportGate = new(1, 1);
     private readonly string _tempDirectory = Path.Combine(options.DataRoot, "tmp", "exports");
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "bounded export read failures are logged via InteractionLogger and returned as AnalyticsErrors")]
     public async Task<Result<ExportFile>> ExportAsync(ExportRequest request, CancellationToken cancellationToken = default)
     {
         var preparedResult = await PrepareAsync(
@@ -128,6 +130,7 @@ public sealed class ExportService(
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "export preparation failures are audited, logged via InteractionLogger, and returned as AnalyticsErrors")]
     public async Task<Result<PreparedExport>> PrepareAsync(
         ExportRequest request,
         ExportPolicy policy,
@@ -322,10 +325,9 @@ public sealed class ExportService(
 
                 if (written.Value != estimate.Value.Rows)
                 {
-                    return Result<PreparedExport>.Err(new DomainError(
-                        NonEmptyString.From(PlainString.From("analytics.export_count_mismatch")),
-                        NonEmptyString.From(PlainString.From("CSV export row count did not match the bounded estimate.")),
-                        NonEmptyString.From(PlainString.From("Export verification failed. No file was returned."))));
+                    return Result<PreparedExport>.Err(AnalyticsErrors.ProjectionUnavailable(
+                        NonEmptyString.From(PlainString.From("CSV export verification")),
+                        new InvalidDataException("CSV export row count did not match the bounded estimate.")));
                 }
             }
 
@@ -401,6 +403,7 @@ public sealed class ExportService(
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "best-effort temp export file cleanup ignores IO/permission errors")]
     private static void TryDelete(string? path)
     {
         try
@@ -434,6 +437,7 @@ public sealed class ExportService(
             error => Result<(long, long)>.Err(error));
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "CSV streaming failures are logged via InteractionLogger and returned as AnalyticsErrors")]
     private async Task<Result<long>> WriteCsvAsync(
         string limitedSql,
         IReadOnlyList<AnalyticsParameter> parameters,

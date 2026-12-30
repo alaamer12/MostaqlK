@@ -159,6 +159,40 @@ public sealed class FlagsApiModule(
             channel = parsedChannel;
         }
 
+        var sourceRaw = PlatformApiModuleSupport.SingleQuery(http, "source");
+        SourceId? source = null;
+        if (sourceRaw is not null)
+        {
+            if (!SourceId.TryFrom(PlainString.From(sourceRaw), out var parsedSource))
+            {
+                problem = PlatformApiErrors.BadRequest("API-004", "Invalid source",
+                    "The source parameter is not a recognized source id.");
+                return false;
+            }
+
+            source = parsedSource;
+        }
+
+        IReadOnlySet<CapabilityId>? capabilities = null;
+        var capabilityRaw = PlatformApiModuleSupport.SingleQuery(http, "capability");
+        if (!string.IsNullOrWhiteSpace(capabilityRaw))
+        {
+            var parsedCaps = new HashSet<CapabilityId>();
+            foreach (var part in capabilityRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!CapabilityId.TryFrom(PlainString.From(part), out var parsedCap))
+                {
+                    problem = PlatformApiErrors.BadRequest("API-004", "Invalid capability",
+                        $"The capability '{part}' is not a valid capability id.");
+                    return false;
+                }
+
+                parsedCaps.Add(parsedCap);
+            }
+
+            capabilities = parsedCaps;
+        }
+
         var version = PlatformApiModuleSupport.SingleQuery(http, "version");
         var subject = BucketSubjectKey.TryFrom(PlainString.From(consumer.ConsumerId.ToString()), out var bucket)
             ? bucket
@@ -168,8 +202,10 @@ public sealed class FlagsApiModule(
             surface,
             channel,
             EnvironmentContext.Mode,
+            Source: source,
             AppVersion: version is null ? null : PlainString.From(version),
-            Subject: subject);
+            Subject: subject,
+            SupportedCapabilities: capabilities);
         return true;
     }
 
@@ -183,7 +219,7 @@ public sealed class FlagsApiModule(
         {
             store = await flags.LoadAdminStoreAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var logger = http.RequestServices.GetService<ILogger<FlagsApiModule>>();
             logger?.LogError(exception, "Flag store failure on admin list");
@@ -286,23 +322,8 @@ public sealed class FlagsApiModule(
             return Results.Empty;
         }
 
-        // ETag/If-Match optimistic concurrency → 412 (never 409).
-        var store = await SafeLoadStoreAsync(http, cancellationToken);
-        if (store is null)
-        {
-            return Results.Empty;
-        }
-
-        var currentEtag = $"\"{SqliteFeatureFlagRepository.AdminEtag(store)}\"";
-        var ifMatch = http.Request.Headers["If-Match"].FirstOrDefault();
-        if (string.IsNullOrEmpty(ifMatch) || !string.Equals(ifMatch.Trim(), currentEtag, StringComparison.Ordinal))
-        {
-            await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.PreconditionFailed(
-                "If-Match does not match the current flag registry ETag."));
-            return Results.Empty;
-        }
-
-        // Idempotency-Key + SHA-256 → 409 on fingerprint mismatch (API-012).
+        // Idempotency-Key + SHA-256 checked BEFORE If-Match so concurrent retries with the
+        // same key replay/409 instead of returning 412 after the winner advances row_version.
         var rawBody = await ReadBodyAsync(http, cancellationToken).ConfigureAwait(false);
         if (rawBody is null)
         {
@@ -349,6 +370,32 @@ public sealed class FlagsApiModule(
             claimedKey = idempotencyKey;
         }
 
+        // ETag/If-Match optimistic concurrency → 412 (never 409). Release claim on mismatch.
+        var store = await SafeLoadStoreAsync(http, cancellationToken);
+        if (store is null)
+        {
+            if (claimedKey is not null)
+            {
+                await consumers.ReleaseIdempotencyKeyAsync(CallerId, endpoint, claimedKey, cancellationToken).ConfigureAwait(false);
+            }
+
+            return Results.Empty;
+        }
+
+        var currentEtag = $"\"{SqliteFeatureFlagRepository.AdminEtag(store)}\"";
+        var ifMatch = http.Request.Headers["If-Match"].FirstOrDefault();
+        if (string.IsNullOrEmpty(ifMatch) || !string.Equals(ifMatch.Trim(), currentEtag, StringComparison.Ordinal))
+        {
+            if (claimedKey is not null)
+            {
+                await consumers.ReleaseIdempotencyKeyAsync(CallerId, endpoint, claimedKey, cancellationToken).ConfigureAwait(false);
+            }
+
+            await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.PreconditionFailed(
+                "If-Match does not match the current flag registry ETag."));
+            return Results.Empty;
+        }
+
         // Body: presence-aware patch fields (4-state semantics) + validateOnly.
         if (!TryParsePatchBody(rawBody, out var patch, out var problem))
         {
@@ -389,7 +436,10 @@ public sealed class FlagsApiModule(
             patch.CleanupTicket,
             patch.Description,
             ActorId(http),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            hasCleanupTicket: patch.HasCleanupTicket,
+            hasParentKey: patch.HasParentKey,
+            parentKey: patch.ParentKey).ConfigureAwait(false);
 
         switch (result)
         {
@@ -430,7 +480,7 @@ public sealed class FlagsApiModule(
         {
             return await flags.LoadAdminStoreAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var logger = http.RequestServices.GetService<ILogger<FlagsApiModule>>();
             logger?.LogError(exception, "Flag store failure on admin patch");
@@ -459,22 +509,50 @@ public sealed class FlagsApiModule(
         bool? SafeDefault,
         string? ReviewBy,
         string? CleanupTicket,
+        bool HasCleanupTicket,
+        string? ParentKey,
+        bool HasParentKey,
         string? Description,
         bool ValidateOnly);
 
     private static readonly HashSet<string> PatchFields = new(StringComparer.Ordinal)
     {
-        "status", "safeDefault", "reviewBy", "cleanupTicket", "description", "validateOnly",
+        "status", "safeDefault", "reviewBy", "cleanupTicket", "parentKey", "description", "validateOnly",
     };
+
+    private static bool TryReadOptionalString(
+        JsonObject obj,
+        string field,
+        out bool present,
+        out string? value,
+        out PlatformApiProblem? problem)
+    {
+        present = obj.ContainsKey(field);
+        value = null;
+        problem = null;
+        if (!present || obj[field] is null)
+        {
+            return true;
+        }
+
+        if (obj[field] is not JsonValue jv || !jv.TryGetValue<string>(out var parsed))
+        {
+            problem = PlatformApiErrors.BadRequest("API-004", $"Invalid {field}", $"{field} must be a string or null.");
+            return false;
+        }
+
+        value = parsed;
+        return true;
+    }
 
     /// <summary>
     /// Parses the PATCH body with presence-aware semantics and rejects unknown
-    /// members (BOPLA unmapped-member 400). JSON <c>null</c> on a nullable field
-    /// maps to SQL NULL via COALESCE-free explicit clears where supported.
+    /// members (BOPLA unmapped-member 400). JSON <c>null</c> on nullable fields
+    /// (<c>cleanupTicket</c>, <c>parentKey</c>) maps to SQL <c>NULL</c>.
     /// </summary>
     private static bool TryParsePatchBody(string raw, out PatchBody patch, out PlatformApiProblem? problem)
     {
-        patch = new PatchBody(null, null, null, null, null, false);
+        patch = new PatchBody(null, null, null, null, false, null, false, null, false);
         problem = null;
         JsonNode? node;
         try
@@ -504,15 +582,16 @@ public sealed class FlagsApiModule(
         string? status = null;
         if (obj.ContainsKey("status"))
         {
-            var rawStatus = obj["status"]?.GetValue<string>();
-            if (rawStatus is null || !FlagStatusExtensions.TryParse(PlainString.From(rawStatus), out _))
+            if (obj["status"] is not JsonValue statusValue
+                || !statusValue.TryGetValue<string>(out var rawStatus)
+                || !FlagStatusExtensions.TryParse(PlainString.From(rawStatus), out var parsedStatus))
             {
                 problem = PlatformApiErrors.BadRequest("API-004", "Invalid status",
                     "status must be one of draft|rolling_out|on|off|retired.");
                 return false;
             }
 
-            status = FlagStatusExtensions.ParseOrDefault(PlainString.From(rawStatus)).ToWire().Value;
+            status = parsedStatus.ToWire().Value;
         }
 
         bool? safeDefault = null;
@@ -527,13 +606,39 @@ public sealed class FlagsApiModule(
             safeDefault = b;
         }
 
-        var validateOnly = obj["validateOnly"] is JsonValue vo && vo.TryGetValue<bool>(out var vb) && vb;
+        if (!TryReadOptionalString(obj, "reviewBy", out _, out var reviewBy, out problem)
+            || !TryReadOptionalString(obj, "cleanupTicket", out var hasCleanup, out var cleanupTicket, out problem)
+            || !TryReadOptionalString(obj, "parentKey", out var hasParent, out var parentKey, out problem)
+            || !TryReadOptionalString(obj, "description", out _, out var description, out problem))
+        {
+            return false;
+        }
+
+        if (hasParent && parentKey is not null && !FeatureFlagKey.TryFrom(PlainString.From(parentKey), out _))
+        {
+            problem = PlatformApiErrors.BadRequest("API-004", "Invalid parentKey", "parentKey must be a valid flag key or null.");
+            return false;
+        }
+
+        var validateOnly = false;
+        if (obj.ContainsKey("validateOnly"))
+        {
+            if (obj["validateOnly"] is not JsonValue vo || !vo.TryGetValue<bool>(out validateOnly))
+            {
+                problem = PlatformApiErrors.BadRequest("API-004", "Invalid validateOnly", "validateOnly must be a boolean.");
+                return false;
+            }
+        }
+
         patch = new PatchBody(
             status,
             safeDefault,
-            obj.ContainsKey("reviewBy") ? obj["reviewBy"]?.GetValue<string>() : null,
-            obj.ContainsKey("cleanupTicket") ? obj["cleanupTicket"]?.GetValue<string>() : null,
-            obj.ContainsKey("description") ? obj["description"]?.GetValue<string>() : null,
+            reviewBy,
+            cleanupTicket,
+            hasCleanup,
+            parentKey,
+            hasParent,
+            description,
             validateOnly);
         return true;
     }
@@ -614,8 +719,9 @@ public sealed class FlagsApiModule(
             return Results.Empty;
         }
 
-        var reason = body["reason"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(reason))
+        if (body["reason"] is not JsonValue reasonNode
+            || !reasonNode.TryGetValue<string>(out var reason)
+            || string.IsNullOrWhiteSpace(reason))
         {
             await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.BadRequest(
                 "API-004", "Invalid override", "reason is required for kill-switch overrides."));
@@ -658,7 +764,12 @@ public sealed class FlagsApiModule(
                 ["enabled"] = enabled,
             });
         }
-        catch (Exception exception)
+        catch (Microsoft.Data.Sqlite.SqliteException fk) when (fk.SqliteExtendedErrorCode == 787 || fk.SqliteErrorCode == 19)
+        {
+            await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.NotFound("Flag key is not registered."));
+            return Results.Empty;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var logger = http.RequestServices.GetService<ILogger<FlagsApiModule>>();
             logger?.LogError(exception, "Flag override store failure");
@@ -716,7 +827,7 @@ public sealed class FlagsApiModule(
                 ["cleared"] = removed,
             });
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var logger = http.RequestServices.GetService<ILogger<FlagsApiModule>>();
             logger?.LogError(exception, "Flag clear-override store failure");

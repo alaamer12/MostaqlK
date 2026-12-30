@@ -127,6 +127,7 @@ public sealed class SourcePipelineStatus : INotifyPropertyChanged
 
     private readonly Lock _workerSync = new();
     private WorkerState[] _workerStates = new WorkerState[3];
+    private long[] _workerAssignmentTokens = new long[3];
     private WorkerTelemetry[] _workers =
     [
         new WorkerTelemetry(NonNegativeInt.From(PlainInt.From(0))),
@@ -152,6 +153,7 @@ public sealed class SourcePipelineStatus : INotifyPropertyChanged
             }
 
             Array.Resize(ref _workerStates, count);
+            Array.Resize(ref _workerAssignmentTokens, count);
             Array.Resize(ref _workers, count);
             for (var i = 0; i < count; i++)
             {
@@ -439,6 +441,39 @@ public sealed class SourcePipelineStatus : INotifyPropertyChanged
         WorkerStateChanged?.Invoke(index, state);
     }
 
+    /// <summary>Raised directly when a project finishes enrichment (success or failure), carrying its identity without worker-index correlation.</summary>
+    public event Action<SourceProjectId, PlainBool>? ProjectEnrichmentFinished;
+
+    public void NotifyProjectEnrichmentFinished(SourceProjectId projectId, PlainBool succeeded) =>
+        ProjectEnrichmentFinished?.Invoke(projectId, succeeded);
+
+    /// <summary>Returns the monotonic assignment token for the given worker slot.</summary>
+    public NonNegativeLong CurrentWorkerAssignmentToken(NonNegativeInt workerIndex)
+    {
+        lock (_workerSync)
+        {
+            var raw = workerIndex.Value < _workerAssignmentTokens.Length
+                ? _workerAssignmentTokens[workerIndex.Value]
+                : 0L;
+            return NonNegativeLong.From(PlainLong.From(raw));
+        }
+    }
+
+    /// <summary>Resets a worker to <see cref="WorkerState.Idle"/> only if no newer project was assigned since <paramref name="expectedToken"/>.</summary>
+    public void ResetWorkerToIdleIfTokenMatches(NonNegativeInt workerIndex, NonNegativeLong expectedToken)
+    {
+        lock (_workerSync)
+        {
+            if (workerIndex.Value >= _workerAssignmentTokens.Length
+                || _workerAssignmentTokens[workerIndex.Value] != expectedToken.Value)
+            {
+                return;
+            }
+        }
+
+        UpdateWorkerState(workerIndex, WorkerState.Idle);
+    }
+
     /// <summary>Raised when a brand new project id enters the pipeline (discovery -> backlog).</summary>
     public event Action<InternalProjectId, PlainString>? ProjectDiscovered;
 
@@ -518,6 +553,13 @@ public sealed class SourcePipelineStatus : INotifyPropertyChanged
         var resolved = string.IsNullOrWhiteSpace(rawTitle) ? TitleOf(token).Value : rawTitle.Trim();
 
         var worker = Workers[workerIndex.Value];
+        lock (_workerSync)
+        {
+            if (workerIndex.Value < _workerAssignmentTokens.Length)
+            {
+                _workerAssignmentTokens[workerIndex.Value]++;
+            }
+        }
         worker.CurrentProjectId = projectId.ProjectId;
         // The id is only a last resort now: the caller's title wins, then the title remembered from
         // discovery, and `#id` only remains for a project recovered from the persisted backlog whose

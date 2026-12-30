@@ -14,7 +14,9 @@ namespace MostaqlK.Admin.Api.Platform;
 /// — never raw Base64. Uniform 60-minute TTL; tokens bound to the issuing
 /// <paramref name="filterDigest"/> so a cursor cannot be replayed against a different filter.
 /// </summary>
-public sealed class EncryptedPageTokenService(IDataProtectionProvider dataProtection)
+public sealed class EncryptedPageTokenService(
+    IDataProtectionProvider dataProtection,
+    TimeProvider? timeProvider = null)
 {
     /// <summary>Data-protection purpose isolating page tokens from every other protected payload.</summary>
     public const string Purpose = "MostaqlK.PlatformApi.PageToken.v1";
@@ -23,6 +25,7 @@ public sealed class EncryptedPageTokenService(IDataProtectionProvider dataProtec
     public static readonly TimeSpan TokenTtl = TimeSpan.FromMinutes(60);
 
     private readonly IDataProtector _protector = dataProtection.CreateProtector(Purpose);
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
     /// <summary>SHA-256 hex digest binding a token to its filter expression (empty filter digests too).</summary>
     public static string FilterDigest(string? filter)
@@ -63,7 +66,7 @@ public sealed class EncryptedPageTokenService(IDataProtectionProvider dataProtec
         if (payload is null
             || payload.Seq < 0
             || !CanonicalTimestamp.TryParseUtc(payload.IssuedAtUtc, out var issuedAt)
-            || issuedAt + TokenTtl <= DateTimeOffset.UtcNow
+            || issuedAt + TokenTtl <= _time.GetUtcNow()
             || !string.Equals(payload.FilterDigestHash, expectedFilterDigest, StringComparison.Ordinal))
         {
             return false;
@@ -79,7 +82,7 @@ public sealed class EncryptedPageTokenService(IDataProtectionProvider dataProtec
         var payload = new PageTokenPayload(
             afterSeq,
             filterDigest,
-            CanonicalTimestamp.NowUtcIso());
+            CanonicalTimestamp.NowUtcIso(_time));
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(payload);
         return Convert.ToBase64String(_protector.Protect(plaintext));
     }

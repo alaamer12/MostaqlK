@@ -134,19 +134,34 @@ internal static class PipelineRadarSheet
         var workersHost = new VerticalStackLayout { Spacing = 8 };
         host.BodyStack.Children.Add(workersHost);
 
-        var workerCards = new List<(PipelineWorkerRow Row, Border Card, CircleDot Dot, Label TitleLabel, Label ProjectLabel, Label ElapsedLabel)>();
+        var workerCards = new List<(PipelineWorkerRow Row, Border Card, CircleDot Dot, Label TitleLabel, Label ProjectLabel, Label StateLabel, Label ElapsedLabel)>();
+        var rowHandlers = new List<(PipelineWorkerRow Row, PropertyChangedEventHandler Handler)>();
+
+        void DetachRowHandlers()
+        {
+            foreach (var (r, handler) in rowHandlers)
+            {
+                r.PropertyChanged -= handler;
+            }
+
+            rowHandlers.Clear();
+        }
 
         void RebuildWorkers()
         {
+            DetachRowHandlers();
             workerCards.Clear();
             workersHost.Children.Clear();
             foreach (var row in viewModel.Workers)
             {
-                var card = BuildWorkerCard(row, out var dot, out var titleLabel, out var projectLabel, out var elapsedLabel);
+                var card = BuildWorkerCard(row, out var dot, out var titleLabel, out var projectLabel, out var stateLabel, out var elapsedLabel);
                 workersHost.Children.Add(card);
-                row.PropertyChanged += (_, e) => UpdateWorkerCard(row, dot, titleLabel, projectLabel, elapsedLabel);
-                workerCards.Add((row, card, dot, titleLabel, projectLabel, elapsedLabel));
-                UpdateWorkerCard(row, dot, titleLabel, projectLabel, elapsedLabel);
+                PropertyChangedEventHandler handler = (_, _) =>
+                    MainThread.BeginInvokeOnMainThread(() => UpdateWorkerCard(row, dot, titleLabel, projectLabel, stateLabel, elapsedLabel));
+                row.PropertyChanged += handler;
+                rowHandlers.Add((row, handler));
+                workerCards.Add((row, card, dot, titleLabel, projectLabel, stateLabel, elapsedLabel));
+                UpdateWorkerCard(row, dot, titleLabel, projectLabel, stateLabel, elapsedLabel);
             }
         }
 
@@ -162,18 +177,22 @@ internal static class PipelineRadarSheet
             }
         }
 
-        radar.SelectionChanged += (_, _) => HighlightWorker(radar.FocusedWorker);
-        radar.FocusedWorkerChanged += _ => HighlightWorker(radar.FocusedWorker);
+        Action<RadarRegion, int> onRadarSelectionChanged = (_, _) => HighlightWorker(radar.FocusedWorker);
+        Action<int> onRadarFocusedWorkerChanged = _ => HighlightWorker(radar.FocusedWorker);
+        radar.SelectionChanged += onRadarSelectionChanged;
+        radar.FocusedWorkerChanged += onRadarFocusedWorkerChanged;
 
-        RebuildWorkers();
-        viewModel.Workers.CollectionChanged += (_, e) =>
+        void OnWorkersCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
             if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Remove
                 or NotifyCollectionChangedAction.Reset)
             {
                 MainThread.BeginInvokeOnMainThread(RebuildWorkers);
             }
-        };
+        }
+
+        RebuildWorkers();
+        viewModel.Workers.CollectionChanged += OnWorkersCollectionChanged;
 
         void RefreshTelemetry()
         {
@@ -228,6 +247,10 @@ internal static class PipelineRadarSheet
         viewModel.Start();
         return () =>
         {
+            radar.SelectionChanged -= onRadarSelectionChanged;
+            radar.FocusedWorkerChanged -= onRadarFocusedWorkerChanged;
+            viewModel.Workers.CollectionChanged -= OnWorkersCollectionChanged;
+            DetachRowHandlers();
             viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             viewModel.Stop();
         };
@@ -238,6 +261,7 @@ internal static class PipelineRadarSheet
         CircleDot dot,
         Label titleLabel,
         Label projectLabel,
+        Label stateLabel,
         Label elapsedLabel)
     {
         var token = row.State switch
@@ -251,6 +275,7 @@ internal static class PipelineRadarSheet
         titleLabel.Text = row.Title;
         projectLabel.Text = row.ProjectTitle;
         projectLabel.SetDynamicResource(Label.TextColorProperty, row.State == WorkerState.Error ? "Danger" : "TextSecondary");
+        stateLabel.Text = row.StateText;
         elapsedLabel.Text = row.ElapsedText;
     }
 
@@ -259,6 +284,7 @@ internal static class PipelineRadarSheet
         out CircleDot dot,
         out Label titleLabel,
         out Label projectLabel,
+        out Label stateLabel,
         out Label elapsedLabel)
     {
         dot = CircleDot.Create(8, "TextFaint");
@@ -291,7 +317,7 @@ internal static class PipelineRadarSheet
         };
         elapsedLabel.SetDynamicResource(Label.TextColorProperty, "TextMuted");
 
-        var stateLabel = new Label
+        stateLabel = new Label
         {
             Text = row.StateText,
             FontFamily = "Tajawal",

@@ -488,6 +488,15 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     public bool IsLoadedUnread => Details is { } d
         && _store.Peek(d.Source)?.Items.Any(i => i.ProjectId == d.ProjectId && i.Summary?.IsUnread.Value == true) == true;
 
+    /// <summary>
+    /// True when opening this project should mark it read: either the feed store explicitly lists
+    /// it unread, or the row sits outside the store's top-100 slice (e.g. opened from Saved/Search)
+    /// where the store cannot know whether it was already read.
+    /// </summary>
+    public bool ShouldMarkReadOnOpen => Details is { } d
+        && (_store.Peek(d.Source)?.Items.FirstOrDefault(i => i.ProjectId == d.ProjectId) is not { } item
+            || item.Summary?.IsUnread.Value == true);
+
     /// <summary>The owner's avatar image URL on the source site, when scraped.</summary>
     public string? OwnerAvatarUrl => Details?.Owner?.AvatarUrl?.ToString();
 
@@ -733,16 +742,22 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
         var shell = BuildShellFromStore(projectId);
         if (shell is not null)
         {
-            Details = shell;
-            IsProvisional = true;
-            IsLoading = false;
-            RebuildMetaSections();
-            OnPropertyChanged(nameof(ShowDetails));
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                Details = shell;
+                IsProvisional = true;
+                IsLoading = false;
+                RebuildMetaSections();
+                OnPropertyChanged(nameof(ShowDetails));
+            }).ConfigureAwait(false);
         }
         else
         {
-            IsProvisional = false;
-            IsLoading = true;
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                IsProvisional = false;
+                IsLoading = true;
+            }).ConfigureAwait(false);
         }
 
         try
@@ -759,50 +774,69 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
             if (!result.IsOk.Value)
             {
                 // Broken state WITH navigation already done — honest error + retry, not a spinner block.
-                HasError = true;
-                ErrorMessage = result.Error.ExternalMessage.Value;
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                {
+                    HasError = true;
+                    ErrorMessage = result.Error.ExternalMessage.Value;
+                }).ConfigureAwait(false);
                 return;
             }
 
             if (result.Value is null)
             {
-                HasError = true;
-                ErrorMessage = "لم يتم العثور على تفاصيل هذا المشروع.";
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                {
+                    HasError = true;
+                    ErrorMessage = "لم يتم العثور على تفاصيل هذا المشروع.";
+                }).ConfigureAwait(false);
                 return;
             }
 
-            Details = result.Value;
-            IsProvisional = false;
-
-            Skills.Clear();
-            foreach (var skill in Details.Skills)
+            var loadedDetails = result.Value;
+            await MainThread.InvokeOnMainThreadAsync(() =>
             {
-                Skills.Add(skill);
-            }
+                if (projectId != _lastRequested)
+                {
+                    return;
+                }
 
-            Attachments.Clear();
-            foreach (var asset in Details.Attachments)
-            {
-                Attachments.Add(new AttachmentItemViewModel(asset, _assetDownloadService, Details.Source));
-            }
+                Details = loadedDetails;
+                IsProvisional = false;
 
-            // Schema-driven meta rows: read the descriptor's SchemaMap/Capabilities, never the source id.
-            RebuildMetaSections();
+                Skills.Clear();
+                foreach (var skill in loadedDetails.Skills)
+                {
+                    Skills.Add(skill);
+                }
+
+                Attachments.Clear();
+                foreach (var asset in loadedDetails.Attachments)
+                {
+                    Attachments.Add(new AttachmentItemViewModel(asset, _assetDownloadService, loadedDetails.Source));
+                }
+
+                // Schema-driven meta rows: read the descriptor's SchemaMap/Capabilities, never the source id.
+                RebuildMetaSections();
+            }).ConfigureAwait(false);
+
             await LoadBiddersAsync(projectId).ConfigureAwait(false);
             await LoadOwnerRecentAsync().ConfigureAwait(false);
 
             // Fresh project ⇒ the description clamp starts collapsed (v3 details mockup: "عرض المزيد").
-            ResetDescriptionState();
+            await MainThread.InvokeOnMainThreadAsync(ResetDescriptionState).ConfigureAwait(false);
         }
         finally
         {
             if (projectId == _lastRequested)
             {
-                IsLoading = false;
-                OnPropertyChanged(nameof(ShowDetails));
-                OnPropertyChanged(nameof(HasSkills));
-                OnPropertyChanged(nameof(HasAttachments));
-                OnPropertyChanged(nameof(HasOwnerRecentProjects));
+                await MainThread.InvokeOnMainThreadAsync(() =>
+                {
+                    IsLoading = false;
+                    OnPropertyChanged(nameof(ShowDetails));
+                    OnPropertyChanged(nameof(HasSkills));
+                    OnPropertyChanged(nameof(HasAttachments));
+                    OnPropertyChanged(nameof(HasOwnerRecentProjects));
+                }).ConfigureAwait(false);
             }
         }
     }
@@ -815,38 +849,48 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// </summary>
     private async Task LoadBiddersAsync(SourceProjectId projectId)
     {
-        Bidders.Clear();
-        if (SourceDescriptor?.Capabilities.HasBidderRows.Value != true)
+        var items = new List<BidderItemViewModel>();
+        if (SourceDescriptor?.Capabilities.HasBidderRows.Value == true)
         {
-            OnPropertyChanged(nameof(HasBidders));
-            OnPropertyChanged(nameof(BidderCountText));
-            return;
-        }
-
-        var rows = await _bidderRepository.GetForProjectAsync(projectId.Source, projectId.ProjectId).ConfigureAwait(false);
-        if (rows.IsOk.Value)
-        {
-            foreach (var bidder in rows.Value)
+            var rows = await _bidderRepository.GetForProjectAsync(projectId.Source, projectId.ProjectId).ConfigureAwait(false);
+            if (rows.IsOk.Value)
             {
-                // Hydrate resolved rivals with their stored performer file (rating, completed
-                // projects, live presence, profile/avatar URLs) — unresolved offer-keyed rows
-                // carry no person id and stay bare by design (R4.13).
-                Performer? performer = null;
-                if (bidder.IsResolvedIdentity.Value)
+                foreach (var bidder in rows.Value)
                 {
-                    var hydrated = await _performerRepository.GetByKeyAsync(bidder.Source, bidder.PerformerKey).ConfigureAwait(false);
-                    if (hydrated.IsOk.Value)
+                    // Hydrate resolved rivals with their stored performer file (rating, completed
+                    // projects, live presence, profile/avatar URLs) — unresolved offer-keyed rows
+                    // carry no person id and stay bare by design (R4.13).
+                    Performer? performer = null;
+                    if (bidder.IsResolvedIdentity.Value)
                     {
-                        performer = hydrated.Value;
+                        var hydrated = await _performerRepository.GetByKeyAsync(bidder.Source, bidder.PerformerKey).ConfigureAwait(false);
+                        if (hydrated.IsOk.Value)
+                        {
+                            performer = hydrated.Value;
+                        }
                     }
-                }
 
-                Bidders.Add(new BidderItemViewModel(bidder, performer));
+                    items.Add(new BidderItemViewModel(bidder, performer));
+                }
             }
         }
 
-        OnPropertyChanged(nameof(HasBidders));
-        OnPropertyChanged(nameof(BidderCountText));
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            if (projectId != _lastRequested)
+            {
+                return;
+            }
+
+            Bidders.Clear();
+            foreach (var item in items)
+            {
+                Bidders.Add(item);
+            }
+
+            OnPropertyChanged(nameof(HasBidders));
+            OnPropertyChanged(nameof(BidderCountText));
+        }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -855,31 +899,38 @@ public sealed partial class ProjectDetailsViewModel : ObservableObject
     /// </summary>
     private async Task LoadOwnerRecentAsync()
     {
-        OwnerRecentProjects.Clear();
-        if (Details is not { } details || details.Owner.OwnerId == default)
+        var details = Details;
+        var recent = new List<ProjectSummary>();
+        if (details is not null && details.Owner.OwnerId != default)
         {
-            OnPropertyChanged(nameof(HasOwnerRecentProjects));
-            return;
-        }
-
-        var rows = await _projectRepository.GetByOwnerAsync(
-            details.Source,
-            details.Owner.OwnerId,
-            PositiveInt.From(PlainInt.From(5))).ConfigureAwait(false);
-        if (rows.IsOk.Value)
-        {
-            foreach (var summary in rows.Value)
+            var rows = await _projectRepository.GetByOwnerAsync(
+                details.Source,
+                details.Owner.OwnerId,
+                PositiveInt.From(PlainInt.From(5))).ConfigureAwait(false);
+            if (rows.IsOk.Value)
             {
-                if (summary.ProjectId == details.ProjectId)
+                foreach (var summary in rows.Value)
                 {
-                    continue;
-                }
+                    if (summary.ProjectId == details.ProjectId)
+                    {
+                        continue;
+                    }
 
-                OwnerRecentProjects.Add(summary);
+                    recent.Add(summary);
+                }
             }
         }
 
-        OnPropertyChanged(nameof(HasOwnerRecentProjects));
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            OwnerRecentProjects.Clear();
+            foreach (var summary in recent)
+            {
+                OwnerRecentProjects.Add(summary);
+            }
+
+            OnPropertyChanged(nameof(HasOwnerRecentProjects));
+        }).ConfigureAwait(false);
     }
 
     /// <summary>The stored offer rows for the project on screen, in the order the page listed them.</summary>

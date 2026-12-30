@@ -429,9 +429,9 @@ string.Equals(page, "settings", StringComparison.Ordinal) ? null : SourceId.Most
 
         Assert.True(result.IsOk.Value, result.IsError.Value ? $"{result.Error} Cause: {result.Error.Cause}" : null);
         Assert.Equal(10, result.Value.SampleCount.Value);
-        var gmv = Assert.Single(result.Value.Data.Cards, card => string.Equals(card.Key.Value, "estimated_gmv_mostaql", StringComparison.Ordinal));
+        var gmv = Assert.Single(result.Value.Data.Cards, card => string.Equals(card.Key.Value, "estimated_gmv_mostaql_USD", StringComparison.Ordinal));
         Assert.Contains("1,450", gmv.Value.Value, StringComparison.Ordinal);
-        Assert.Contains("$", gmv.Value.Value, StringComparison.Ordinal);
+        Assert.Contains("USD", gmv.Value.Value, StringComparison.Ordinal);
         Assert.Contains("never realized", gmv.Definition?.Value, StringComparison.OrdinalIgnoreCase);
     }
 

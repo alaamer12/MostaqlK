@@ -44,7 +44,9 @@ public interface IEntitlementPolicy
 /// <param name="RequiredPlan">Lowest plan tier granting the feature.</param>
 /// <param name="Presentation">How hosts render the gate.</param>
 /// <param name="UpgradeActionKey">Deep-link/telemetry key for the upgrade CTA.</param>
+/// <param name="Message">Optional operator-configured upgrade message.</param>
 public sealed record EntitlementRequirement(
     PlanTierId RequiredPlan,
     UpgradePresentationMode Presentation,
-    UpgradeActionKey UpgradeActionKey);
+    UpgradeActionKey UpgradeActionKey,
+    NonEmptyString? Message = null);

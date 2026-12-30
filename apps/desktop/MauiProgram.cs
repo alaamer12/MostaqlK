@@ -5,6 +5,7 @@ using Microsoft.Maui.LifecycleEvents;
 using MostaqlK.Core.Access;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.ConfigBounds;
+using MostaqlK.Core.Configuration;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
@@ -24,13 +25,14 @@ using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Notifications;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
+using MostaqlK.Runtime.Features.Access;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
-using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Elharefa;
+using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.Sources.Upwork;
 using MostaqlK.Types.Brands;
@@ -183,6 +185,7 @@ public static class MauiProgram
             schemaModules: new MostaqlK.Infrastructure.Database.Schema.ISchemaModule[]
             {
                 new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
+                new MostaqlK.Infrastructure.Database.Schema.TransportStateSchemaModule(),
                 new MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeSchemaModule(),
                 new MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeSchemaModule(),
                 new MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeSchemaModule(),
@@ -218,7 +221,11 @@ public static class MauiProgram
         // MacCatalyst Cffi rung: NSUrlSessionHandler = authentic Safari/WebKit TLS & H2 with
         // zero native binaries (ADR §4) — a plain osx-arm64 dylib would fail Catalyst codesign.
         builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
-            static () => new System.Net.Http.NSUrlSessionHandler(),
+            static () => new System.Net.Http.NSUrlSessionHandler
+            {
+                AllowAutoRedirect = false,
+                DisableCaching = true,
+            },
             (ImpersonationProfile[])[ImpersonationProfile.SafariIos]));
 #else
         builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
@@ -254,12 +261,38 @@ public static class MauiProgram
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<FeatureGates>();
-        // ADR-0021 access vessel: flag + host-capability souls only until a remote
-        // entitlement/quota snapshot source lands — absent probes pass, never fail open.
-        builder.Services.AddSingleton<IAccessVerdictFacade>(sp => new AccessVerdictFacade(
-            AccessPipelineComposition.Create(
-                flags: sp.GetRequiredService<IFeatureFlagEvaluator>(),
-                flagResolver: _ => null)));
+        // ADR-0021: single composition point for the six-layer config-bounds resolver.
+        builder.Services.AddSingleton(sp => ConfigBoundsComposition.Create(sp.GetRequiredService<SourceRegistry>()));
+        builder.Services.AddSingleton<IHostCapabilityProbe>(sp => new TransportHostCapabilityProbe(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<SourceRegistry>()));
+        // ADR-0021 access vessel: Tier 10 (/ff) + Tier 30 (host capability if registered) + Tier 40 (/fc)
+        // souls wired live; remote entitlement/quota sync stays deferred (D6) until billing ships.
+        builder.Services.AddSingleton<IAccessVerdictFacade>(sp =>
+        {
+            var registry = sp.GetRequiredService<SourceRegistry>();
+            var flags = sp.GetRequiredService<IFeatureFlagEvaluator>();
+            return new AccessVerdictFacade(AccessPipelineComposition.Create(
+                flags: flags,
+                flagResolver: static ctx =>
+                    FeatureFlagKey.TryFrom(ctx.Feature.AsPlain(), out var key) ? key : null,
+                hostProbe: sp.GetService<IHostCapabilityProbe>(),
+                capabilityEvaluator: ctx =>
+                {
+                    if (!CapabilityId.TryFrom(ctx.Feature.AsPlain(), out var capId))
+                    {
+                        return new MostaqlK.Core.Capabilities.CapabilityEvaluation(
+                            CapabilityId.From(PlainString.From("cap.unknown")),
+                            MostaqlK.Core.Capabilities.CapabilityCoverageMode.Full,
+                            registry.All, [], []);
+                    }
+
+                    var selected = ctx.Source is { } srcId
+                        ? registry.All.Where(d => d.Id == srcId).ToArray()
+                        : registry.All;
+                    return MostaqlK.Core.Capabilities.CapabilityEvaluator.EvaluateEffective(selected, capId, registry.All, flags);
+                }));
+        });
         builder.Services.AddSingleton<ISourcesFeatureFacade, SourcesFeatureFacade>();
         builder.Services.AddSingleton<IPersonalizationFeatureFacade, PersonalizationFeatureFacade>();
         builder.Services.AddSingleton<IAnalyticsFeatureFacade, AnalyticsFeatureFacade>();
@@ -431,7 +464,7 @@ public static class MauiProgram
             () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
             sp.GetService<IFeatureFlagEvaluator>(),
             sp.GetService<IAuthorityBus>(),
-            ConfigBoundsComposition.Create(registry),
+            sp.GetRequiredService<EffectiveConfigResolver>(),
             FeatureSurface.MauiDesktop,
             sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>());
         });

@@ -40,7 +40,13 @@ public interface IMobileSheetService
     public Task ShowPipelineRadarAsync(CancellationToken ct = default);
 
     /// <summary>Opens the project filters sheet and invokes <paramref name="onApplied"/> when confirmed.</summary>
-    public Task ShowProjectFiltersAsync(ProjectFilterResult current, Func<ProjectFilterResult, Task> onApplied, CancellationToken ct = default);
+    public Task ShowProjectFiltersAsync(
+        ProjectFilterResult current,
+        Func<ProjectFilterResult, Task> onApplied,
+        MostaqlK.Core.Sources.ISourceDescriptor? descriptor = null,
+        string storedQuery = "",
+        Action<IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>>? onFacetsApplied = null,
+        CancellationToken ct = default);
 
     /// <summary>Opens a native confirmation sheet for destructive or discard-changes actions.</summary>
     public Task<bool> ShowConfirmAsync(

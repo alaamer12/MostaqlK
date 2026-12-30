@@ -1,4 +1,5 @@
 using System.Text;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Core;
 
@@ -14,17 +15,17 @@ public static class TelegramHtmlEscaper
     public const char Pdi = '⁩'; // U+2069 POP DIRECTIONAL ISOLATE
 
     /// <summary>Escapes &amp;, &lt;, &gt; — the only entities Telegram's parser requires.</summary>
-    public static string Escape(string? value)
+    public static PlainString Escape(PlainString? value)
     {
-        if (string.IsNullOrEmpty(value))
+        if (value is not { } raw || string.IsNullOrEmpty(raw.Value))
         {
-            return string.Empty;
+            return PlainString.Empty;
         }
 
         // Lone surrogates are invalid Unicode — Telegram rejects the whole message.
-        value = Utf16Text.Sanitize(value)!;
-        var sb = new StringBuilder(value.Length + 16);
-        foreach (var c in value)
+        var sanitized = Utf16Text.Sanitize(raw)!.Value.Value;
+        var sb = new StringBuilder(sanitized.Length + 16);
+        foreach (var c in sanitized)
         {
             switch (c)
             {
@@ -35,10 +36,11 @@ public static class TelegramHtmlEscaper
             }
         }
 
-        return sb.ToString();
+        return PlainString.From(sb.ToString());
     }
 
     /// <summary>Wraps <paramref name="value"/> in BiDi isolates — applied to every
     /// mixed-direction field (title, budget, description excerpt).</summary>
-    public static string Isolate(string? value) => $"{Fsi}{Escape(value)}{Pdi}";
+    public static PlainString Isolate(PlainString? value) =>
+        PlainString.From($"{Fsi}{Escape(value).Value}{Pdi}");
 }

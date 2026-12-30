@@ -71,55 +71,19 @@ public sealed class PipelineStoreBridge : IDisposable
     private void Attach(SourcePipeline pipeline)
     {
         var status = pipeline.Status;
-        // workerIndex -> project the worker is currently enriching, remembered from
-        // ProjectAssignedToWorker so WorkerStateChanged (which carries no id) can name the row.
-        // WorkerStateChanged/ProjectAssignedToWorker are raised on each EnrichmentWorker's own
-        // thread, so the map is guarded; Dictionary is not safe for concurrent mutation.
-        var workerProjects = new Dictionary<int, SourceProjectId>();
-        var workerProjectsLock = new Lock();
 
         void OnProjectDiscovered(InternalProjectId internalId, PlainString title)
         {
             var projectId = _registry.FromInternalProjectId(pipeline.Source, internalId);
             _ = _feedStore.RefreshFromPipelineAsync(pipeline.Source);
-            Raise(ProjectDiscovered, projectId);
+            Raise(() => ProjectDiscovered, projectId);
         }
 
-        void OnProjectAssignedToWorker(NonNegativeInt workerIndex, InternalProjectId internalId, PlainString title)
+        void OnProjectEnrichmentFinished(SourceProjectId projectId, PlainBool succeeded)
         {
-            lock (workerProjectsLock)
-            {
-                workerProjects[workerIndex.Value] = _registry.FromInternalProjectId(pipeline.Source, internalId);
-            }
-        }
-
-        void OnWorkerStateChanged(NonNegativeInt workerIndex, WorkerState state)
-        {
-            if (state is WorkerState.Completed or WorkerState.Error)
-            {
-                _ = _feedStore.RefreshFromPipelineAsync(pipeline.Source);
-                SourceProjectId projectId = default;
-                var hasProject = false;
-                lock (workerProjectsLock)
-                {
-                    hasProject = workerProjects.TryGetValue(workerIndex.Value, out var foundProjectId);
-                    if (hasProject)
-                    {
-                        projectId = foundProjectId;
-                    }
-                }
-                if (hasProject)
-                {
-                    Raise(ProjectEnriched, projectId);
-                }
-            }
-            else if (state == WorkerState.Idle)
-            {
-                lock (workerProjectsLock)
-                {
-                    workerProjects.Remove(workerIndex.Value);
-                }
-            }
+            _ = succeeded;
+            _ = _feedStore.RefreshFromPipelineAsync(pipeline.Source);
+            Raise(() => ProjectEnriched, projectId);
         }
 
         void OnProjectRemovedFromQueue(InternalProjectId internalId) =>
@@ -131,39 +95,36 @@ public sealed class PipelineStoreBridge : IDisposable
                 && status.LastScanNewCount.Value > 0)
             {
                 _ = _feedStore.RefreshFromPipelineAsync(pipeline.Source);
-                Raise(ScanCompleted, pipeline.Source);
+                Raise(() => ScanCompleted, pipeline.Source);
             }
         }
 
         status.ProjectDiscovered += OnProjectDiscovered;
-        status.ProjectAssignedToWorker += OnProjectAssignedToWorker;
-        status.WorkerStateChanged += OnWorkerStateChanged;
+        status.ProjectEnrichmentFinished += OnProjectEnrichmentFinished;
         status.ProjectRemovedFromQueue += OnProjectRemovedFromQueue;
         status.PropertyChanged += OnStatusPropertyChanged;
 
         _detach.Add(() => status.ProjectDiscovered -= OnProjectDiscovered);
-        _detach.Add(() => status.ProjectAssignedToWorker -= OnProjectAssignedToWorker);
-        _detach.Add(() => status.WorkerStateChanged -= OnWorkerStateChanged);
+        _detach.Add(() => status.ProjectEnrichmentFinished -= OnProjectEnrichmentFinished);
         _detach.Add(() => status.ProjectRemovedFromQueue -= OnProjectRemovedFromQueue);
         _detach.Add(() => status.PropertyChanged -= OnStatusPropertyChanged);
     }
 
-    private void Raise<T>(Action<T>? handler, T argument)
+    private void Raise<T>(Func<Action<T>?> getHandler, T argument)
     {
-        if (handler is null)
-        {
-            return;
-        }
-
-        // Same contract as SourceFeedStore.RaiseSnapshotUpdated: each subscriber is isolated so
-        // one faulting handler neither starves later subscribers nor propagates back onto the
-        // pipeline worker thread that raised the source event; the marshal itself is guarded for
-        // the shutdown window where the dispatcher is already torn down (SourcePipelineStatus
-        // precedent).
+        // Same contract as SourceFeedStore.RaiseSnapshotUpdated: read the invocation list INSIDE
+        // the marshal lambda so subscribers detached while queued are never invoked, and isolate
+        // each subscriber so one fault neither starves others nor escapes onto the worker thread.
         try
         {
             _marshal(() =>
             {
+                var handler = getHandler();
+                if (handler is null)
+                {
+                    return;
+                }
+
                 foreach (var subscriber in handler.GetInvocationList())
                 {
                     try

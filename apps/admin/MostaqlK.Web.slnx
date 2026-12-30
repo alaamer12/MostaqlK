@@ -12,6 +12,8 @@
   <Folder Name="/sources/">
     <Project Path="../../sources/MostaqlK.Sources.Mostaql/MostaqlK.Sources.Mostaql.csproj" />
     <Project Path="../../sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj" />
+    <Project Path="../../sources/MostaqlK.Sources.Upwork/MostaqlK.Sources.Upwork.csproj" />
+    <Project Path="../../sources/MostaqlK.Sources.Elharefa/MostaqlK.Sources.Elharefa.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MostaqlK.Admin/MostaqlK.Admin.csproj" />

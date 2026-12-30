@@ -100,7 +100,20 @@ public sealed class HomePage : ContentPage
     private int _todayCount;
     private int _discovered24hCount;
     private bool _hasStoreCounts;
+    [Flags]
+    private enum UiDirtyFlags
+    {
+        None = 0,
+        Power = 1 << 0,
+        Pipeline = 1 << 1,
+        Stats = 1 << 2,
+        Source = 1 << 3,
+        Feed = 1 << 4,
+    }
+
+    private int _uiDirtyFlags;
     private int _uiRefreshQueued;
+    private FeedSnapshot? _pendingSnapshot;
 
     public HomePage()
     {
@@ -588,9 +601,9 @@ public sealed class HomePage : ContentPage
         if (_authorityBus is not null)
         {
             _authoritySubscriptions.Add(_authorityBus.Subscribe<SourceEnablementChanged>(
-                _ => QueueUiRefresh(RefreshPowerCardAndStrip)));
+                _ => QueueUiRefresh(UiDirtyFlags.Power | UiDirtyFlags.Pipeline | UiDirtyFlags.Stats)));
             _authoritySubscriptions.Add(_authorityBus.Subscribe<PollingStateChanged>(
-                _ => QueueUiRefresh(RefreshPowerCardAndStrip)));
+                _ => QueueUiRefresh(UiDirtyFlags.Power | UiDirtyFlags.Pipeline | UiDirtyFlags.Stats)));
         }
 
         _isSubscribed = true;
@@ -634,71 +647,110 @@ public sealed class HomePage : ContentPage
     }
 
     /// <summary>Coalesces a burst of status/snapshot events into at most one repaint per frame.</summary>
-    private void QueueUiRefresh(Action repaint)
+    private void QueueUiRefresh(UiDirtyFlags flags)
     {
+        Interlocked.Or(ref _uiDirtyFlags, (int)flags);
         if (Interlocked.Exchange(ref _uiRefreshQueued, 1) != 0)
         {
             return;
         }
 
-        MainThread.BeginInvokeOnMainThread(() =>
+        MainThread.BeginInvokeOnMainThread(FlushPendingUiUpdates);
+    }
+
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "HomePage_FlushPendingUiUpdates")]
+    private void FlushPendingUiUpdates()
+    {
+        Interlocked.Exchange(ref _uiRefreshQueued, 0);
+        if (!_isAppearing)
         {
-            _uiRefreshQueued = 0;
-            repaint();
-        });
+            Interlocked.Exchange(ref _uiDirtyFlags, 0);
+            Interlocked.Exchange(ref _pendingSnapshot, null);
+            return;
+        }
+
+        var flags = (UiDirtyFlags)Interlocked.Exchange(ref _uiDirtyFlags, 0);
+        var snapshot = Interlocked.Exchange(ref _pendingSnapshot, null);
+
+        try
+        {
+            if ((flags & UiDirtyFlags.Source) != 0)
+            {
+                var nextSource = _globalStatus.ActiveSource;
+                var sourceChanged = _activeSource != nextSource;
+                _activeSource = nextSource;
+
+                if (sourceChanged)
+                {
+                    _hasConfirmedProjects = false;
+                    _hasStoreCounts = false;
+                    _trackedCount = 0;
+                    _unreadCount = 0;
+                    _todayCount = 0;
+                    _discovered24hCount = 0;
+                    PaintFromPeek(nextSource);
+                    _ = LoadLatestProjectsAsync(refreshRemote: true);
+                }
+
+                RefreshPowerCardAndStrip();
+            }
+            else
+            {
+                if ((flags & UiDirtyFlags.Power) != 0)
+                {
+                    RefreshPower();
+                    UpdatePulseTimerState();
+                }
+
+                if ((flags & UiDirtyFlags.Pipeline) != 0)
+                {
+                    RefreshPipelineStrip();
+                }
+
+                if ((flags & UiDirtyFlags.Stats) != 0)
+                {
+                    RefreshStats();
+                }
+            }
+
+            if ((flags & UiDirtyFlags.Feed) != 0 && snapshot is not null && snapshot.Source == _globalStatus.ActiveSource)
+            {
+                ApplyFeedSnapshot(snapshot);
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("HomePage.FlushPendingUiUpdates"), ex);
+        }
     }
 
     private void OnStatusChanged(object? sender, PropertyChangedEventArgs e)
     {
-        QueueUiRefresh(() => ApplyStatusChange(e.PropertyName));
-    }
-
-    private void ApplyStatusChange(string? propertyName)
-    {
-        if (propertyName is null or "" or nameof(GlobalAppStatusService.ActiveSource))
+        var flags = e.PropertyName switch
         {
-            var nextSource = _globalStatus.ActiveSource;
-            var sourceChanged = _activeSource != nextSource;
-            _activeSource = nextSource;
+            null or "" or nameof(GlobalAppStatusService.ActiveSource) => UiDirtyFlags.Source,
+            nameof(GlobalAppStatusService.ProjectsAddedTodayCount)
+                or nameof(GlobalAppStatusService.LastScanCompletedAt)
+                or nameof(GlobalAppStatusService.LastScanNewCount)
+                or nameof(GlobalAppStatusService.IsScanning)
+                or nameof(GlobalAppStatusService.LastScanFailed)
+                or nameof(GlobalAppStatusService.LastScanErrorMessage)
+                or nameof(GlobalAppStatusService.LastScanFixMessage) => UiDirtyFlags.Power | UiDirtyFlags.Stats,
+            nameof(GlobalAppStatusService.QueuePressure)
+                or nameof(GlobalAppStatusService.QueueCount)
+                or nameof(GlobalAppStatusService.WorkerStates) => UiDirtyFlags.Pipeline,
+            _ => UiDirtyFlags.None,
+        };
 
-            if (sourceChanged)
-            {
-                _hasConfirmedProjects = false;
-                _hasStoreCounts = false;
-                _trackedCount = 0;
-                _unreadCount = 0;
-                _todayCount = 0;
-                _discovered24hCount = 0;
-                PaintFromPeek(nextSource);
-                _ = LoadLatestProjectsAsync(refreshRemote: true);
-            }
-
-            RefreshPowerCardAndStrip();
-            return;
-        }
-
-        if (propertyName is nameof(GlobalAppStatusService.ProjectsAddedTodayCount)
-            or nameof(GlobalAppStatusService.LastScanCompletedAt)
-            or nameof(GlobalAppStatusService.LastScanNewCount)
-            or nameof(GlobalAppStatusService.IsScanning)
-            or nameof(GlobalAppStatusService.LastScanFailed)
-            or nameof(GlobalAppStatusService.LastScanErrorMessage)
-            or nameof(GlobalAppStatusService.LastScanFixMessage))
+        if (flags != UiDirtyFlags.None)
         {
-            RefreshPower();
-            RefreshStats();
-        }
-        else if (propertyName is nameof(GlobalAppStatusService.QueuePressure)
-            or nameof(GlobalAppStatusService.QueueCount)
-            or nameof(GlobalAppStatusService.WorkerStates))
-        {
-            RefreshPipelineStrip();
+            QueueUiRefresh(flags);
         }
     }
 
     private void OnPipelineVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        RefreshPipelineStrip();
+        QueueUiRefresh(UiDirtyFlags.Pipeline);
     }
 
     private void OnFeedSnapshotUpdated(FeedSnapshot snapshot)
@@ -708,7 +760,8 @@ public sealed class HomePage : ContentPage
             return;
         }
 
-        QueueUiRefresh(() => ApplyFeedSnapshot(snapshot));
+        Interlocked.Exchange(ref _pendingSnapshot, snapshot);
+        QueueUiRefresh(UiDirtyFlags.Feed);
     }
 
     private void PaintFromPeek(SourceId source)
@@ -820,7 +873,7 @@ public sealed class HomePage : ContentPage
             : storedInterval;
         var lastScan = _globalStatus.LastScanCompletedAt is { } at
             ? ArabicRelativeTime.Since(at).Value
-            : "—";
+            : MostaqlK.Core.Conventions.Placeholder.Unknown;
         var cadenceText = running
             ? $"يتم الفحص كل {interval} ثانية · آخر فحص {lastScan}"
             : platformDisabled
@@ -901,7 +954,7 @@ public sealed class HomePage : ContentPage
         _trackedValue.Text = _trackedCount.ToString(CultureInfo.InvariantCulture);
         _rateValue.Text = _hasStoreCounts
             ? $"{(_discovered24hCount / 24.0).ToString("0.#", CultureInfo.InvariantCulture)}/ساعة"
-            : "—";
+            : MostaqlK.Core.Conventions.Placeholder.Unknown;
 
         _latestSourceLabel.Text = ResolveSourceDisplayName(source);
     }
@@ -1092,7 +1145,7 @@ public sealed class HomePage : ContentPage
             Padding = new Thickness(12, 16),
             Content = ScreenStates.Hint(
                 FaGlyph.Inbox,
-                "لا توجد مشاريع بعد — اسحب للتحديث عند بدء الفحص."),
+                "لا توجد مشاريع بعد — ستظهر هنا فور اكتشافها عند بدء الفحص."),
         };
         card.SetDynamicResource(VisualElement.BackgroundColorProperty, "SurfaceCard");
         card.SetDynamicResource(Border.StrokeProperty, "HairlineBrush");
@@ -1402,8 +1455,7 @@ public sealed class HomePage : ContentPage
             _haptics?.ImpactLight();
             var identity = new SourceProjectId(project.Source, project.ProjectId);
             _feedStore?.ApplyOptimisticRead(identity.Source, identity.ProjectId);
-            var readResult = await _projects.MarkAsReadAsync(identity, CancellationToken.None)
-                .ConfigureAwait(false);
+            var readResult = await _projects.MarkAsReadAsync(identity, CancellationToken.None);
             if (!readResult.IsOk.Value)
             {
                 InteractionLogger.Mark(
@@ -1412,7 +1464,8 @@ public sealed class HomePage : ContentPage
                     new { code = readResult.Error.Code, message = readResult.Error.ExternalMessage.Value });
             }
 
-            await AppRoutes.NavigateAsync(ProjectDetailsPage.RouteFor(project.Source, project.ProjectId));
+            await MainThread.InvokeOnMainThreadAsync(() =>
+                AppRoutes.NavigateAsync(ProjectDetailsPage.RouteFor(project.Source, project.ProjectId)));
         }
         catch (Exception ex)
         {

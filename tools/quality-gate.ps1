@@ -1,4 +1,4 @@
-# Quality gate: the one command that runs what a reviewer would otherwise check by hand.
+﻿# Quality gate: the one command that runs what a reviewer would otherwise check by hand.
 #
 # WHY THIS EXISTS. The repo has real gates - ParserTests (headless checks incl. source lints),
 # CrashPathTests, .editorconfig code style, build-clean requirements, and the coexistence smoke -
@@ -164,6 +164,10 @@ Invoke-Step "ErrorHandlingAudit" {
     dotnet run --project apps/desktop/tools/ErrorHandlingAudit -- .
 }
 
+Invoke-Step "Transport ladder audit" {
+    python .agents/skills/ladder/scripts/ladder_audit.py docs/architecture/transport-ladder-rules.json
+}
+
 if ($WebTests -or (Test-Path "apps/web/src/lib/pocketbase/generated.ts")) {
     Invoke-Step "Web unit tests (Vitest)" {
         # Windows PowerShell 5.1 turns native stderr lines into ErrorRecords, and
@@ -183,6 +187,8 @@ if ($WebTests -or (Test-Path "apps/web/src/lib/pocketbase/generated.ts")) {
 Invoke-DotNetTest "EngineTests" "apps/admin/tests/MostaqlK.Engine.Tests/MostaqlK.Engine.Tests.csproj"
 
 Invoke-DotNetTest "AdminTests" "apps/admin/tests/MostaqlK.Admin.Tests/MostaqlK.Admin.Tests.csproj"
+
+Invoke-DotNetTest "TelegramTests" "apps/telegram/tests/MostaqlK.Telegram.Tests/MostaqlK.Telegram.Tests.csproj"
 
 # Coverage floor: Engine.Tests is the suite that exercises the shared 5-tier libraries
 # (packages/, capabilities/, runtime/, sources/). The MTP runner uses
@@ -340,7 +346,9 @@ if ($Build) {
             "capabilities/MostaqlK.Capabilities/MostaqlK.Capabilities.csproj",
             "runtime/MostaqlK.Runtime/MostaqlK.Runtime.csproj",
             "sources/MostaqlK.Sources.Mostaql/MostaqlK.Sources.Mostaql.csproj",
-            "sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj"
+            "sources/MostaqlK.Sources.Nafezly/MostaqlK.Sources.Nafezly.csproj",
+            "sources/MostaqlK.Sources.Upwork/MostaqlK.Sources.Upwork.csproj",
+            "sources/MostaqlK.Sources.Elharefa/MostaqlK.Sources.Elharefa.csproj"
         )) {
             dotnet restore $proj
             if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed for $proj (exit $LASTEXITCODE)" }

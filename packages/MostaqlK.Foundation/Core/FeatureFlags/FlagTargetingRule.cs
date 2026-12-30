@@ -22,6 +22,7 @@ namespace MostaqlK.Core.FeatureFlags;
 /// <param name="MinAppVersion">Minimum normalized app version (inclusive).</param>
 /// <param name="RolloutPermille">Sticky-bucket rollout size 0..10000; requires <see cref="FlagEvaluationContext.Subject"/>.</param>
 /// <param name="RequiredCapabilities">Client must support ALL listed capabilities.</param>
+/// <param name="TargetValue">Value returned when this rule matches; <see langword="null"/> defaults to <see cref="PlainBool.True"/>.</param>
 public sealed record FlagTargetingRule(
     FlagRuleId RuleId,
     FeatureFlagKey FlagKey,
@@ -33,4 +34,5 @@ public sealed record FlagTargetingRule(
     SourceId? SourceId = null,
     PlainString? MinAppVersion = null,
     NonNegativeInt? RolloutPermille = null,
-    IReadOnlyList<CapabilityId>? RequiredCapabilities = null);
+    IReadOnlyList<CapabilityId>? RequiredCapabilities = null,
+    PlainBool? TargetValue = null);

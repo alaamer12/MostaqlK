@@ -4,6 +4,7 @@
 @using MostaqlK.Core.Access
 @using MostaqlK.Core.ConfigBounds
 @using MostaqlK.Core.Configuration
+@using MostaqlK.Core.Conventions
 @using MostaqlK.Core.Environment
 @using MostaqlK.Core.FeatureFlags
 @using MostaqlK.Types.Brands
@@ -53,7 +54,7 @@
                     <label class="filter-field"><span>Source id (optional)</span><input type="text" @bind="_pvSource" placeholder="mostaql" /></label>
                     <label class="filter-field"><span>Subject id (optional)</span><input type="text" @bind="_pvSubject" placeholder="install-…" /></label>
                     <label class="filter-field"><span>Requested RPM</span><input type="number" min="0" @bind="_pvRequestedRpm" /></label>
-                    <label class="filter-field"><span>Setting key</span><input type="text" @bind="_pvSetting" placeholder="sources.max_requests_per_minute" /></label>
+                    <label class="filter-field"><span>Setting key</span><input type="text" @bind="_pvSetting" placeholder="settings_max_requests_per_minute" /></label>
                 </div>
                 <div class="form-actions">
                     <button type="button" class="button primary" @onclick="RunPreviewAsync">Evaluate</button>
@@ -77,7 +78,7 @@
                                             <td>@step.Tier</td>
                                             <td dir="auto">@step.Soul</td>
                                             <td>@step.Outcome</td>
-                                            <td dir="auto">@(step.Detail?.ToString() ?? "—")</td>
+                                            <td dir="auto">@(step.Detail?.ToString() ?? Placeholder.Unknown)</td>
                                         </tr>
                                     }
                                 </tbody>
@@ -92,7 +93,7 @@
                 }
             </section>
 
-            @* ---------- Plans ---------- *@}
+            @* ---------- Plans ---------- *@
             <section class="table-zone" aria-labelledby="plans-title">
                 <div class="zone-heading">
                     <div>
@@ -132,7 +133,7 @@
 
             @if (_detail is not null)
             {
-                @* ---------- Plan children ---------- *@}
+                @* ---------- Plan children ---------- *@
                 <section class="table-zone" aria-labelledby="entitlements-title">
                     <div class="zone-heading"><div><h2 id="entitlements-title">Feature entitlements — @_detail!.Plan.PlanId</h2>
                         <p>Absent row = feature not commercially gated by this plan's policy.</p></div></div>
@@ -146,7 +147,7 @@
                                         <td><code dir="auto">@e.FeatureId</code></td>
                                         <td>@(e.IsIncluded ? "yes" : "no")</td>
                                         <td>@e.PresentationMode</td>
-                                        <td dir="auto">@(e.UpgradeActionKey ?? "—")</td>
+                                        <td dir="auto">@(e.UpgradeActionKey ?? Placeholder.Unknown)</td>
                                         <td><button type="button" class="button soft" @onclick="() => DeleteEntitlementAsync(e.FeatureId)">Delete</button></td>
                                     </tr>
                                 }
@@ -182,7 +183,7 @@
                                         <td><code dir="auto">@q.MetricId</code></td>
                                         <td>@q.MaxLimit</td>
                                         <td>@q.WindowKind</td>
-                                        <td dir="auto">@(q.UpgradeActionKey ?? "—")</td>
+                                        <td dir="auto">@(q.UpgradeActionKey ?? Placeholder.Unknown)</td>
                                         <td><button type="button" class="button soft" @onclick="() => DeleteQuotaAsync(q.MetricId)">Delete</button></td>
                                     </tr>
                                 }
@@ -213,11 +214,11 @@
                                 {
                                     <tr>
                                         <td><code dir="auto">@b.SettingKey</code></td>
-                                        <td dir="auto">@(b.Surface ?? "—")</td>
-                                        <td dir="auto">@(b.SourceId ?? "—")</td>
-                                        <td>@(b.MinValue?.ToString() ?? "—")</td>
-                                        <td>@(b.MaxValue?.ToString() ?? "—")</td>
-                                        <td dir="auto">@(b.UpgradeActionKey ?? "—")</td>
+                                        <td dir="auto">@(b.Surface ?? Placeholder.Unknown)</td>
+                                        <td dir="auto">@(b.SourceId ?? Placeholder.Unknown)</td>
+                                        <td>@(b.MinValue?.ToString() ?? Placeholder.Unknown)</td>
+                                        <td>@(b.MaxValue?.ToString() ?? Placeholder.Unknown)</td>
+                                        <td dir="auto">@(b.UpgradeActionKey ?? Placeholder.Unknown)</td>
                                         <td><button type="button" class="button soft" @onclick="() => DeleteBoundAsync(b.BoundId)">Delete</button></td>
                                     </tr>
                                 }
@@ -225,7 +226,7 @@
                         </table>
                     </div>
                     <div class="settings-grid">
-                        <label class="filter-field"><span>Setting key</span><input type="text" @bind="_boundKey" placeholder="sources.max_requests_per_minute" /></label>
+                        <label class="filter-field"><span>Setting key</span><input type="text" @bind="_boundKey" placeholder="settings_max_requests_per_minute" /></label>
                         <label class="filter-field"><span>Surface (optional)</span><input type="text" @bind="_boundSurface" /></label>
                         <label class="filter-field"><span>Source (optional)</span><input type="text" @bind="_boundSource" /></label>
                         <label class="filter-field"><span>Min</span><input type="number" @bind="_boundMin" /></label>
@@ -236,7 +237,7 @@
                 </section>
             }
 
-            @* ---------- Subscriptions + intents ---------- *@}
+            @* ---------- Subscriptions + intents ---------- *@
             <section class="table-zone" aria-labelledby="subs-title">
                 <div class="zone-heading"><div><h2 id="subs-title">Subject subscriptions</h2></div></div>
                 <div class="settings-grid">
@@ -248,7 +249,7 @@
                     </label>
                     <label class="filter-field"><span>Status</span>
                         <select @bind="_subStatus">
-                            <option>active</option><option>trialing</option><option>past_due</option><option>canceled</option>
+                            <option>active</option><option>trialing</option><option>past_due</option><option>canceled</option><option>expired</option>
                         </select>
                     </label>
                 </div>
@@ -276,7 +277,7 @@
                                     <td dir="auto">@i.CreatedAtUtc</td>
                                     <td dir="auto">@i.SubjectId</td>
                                     <td><code dir="auto">@i.FeatureId</code></td>
-                                    <td dir="auto">@(i.RequiredPlanId ?? "—")</td>
+                                    <td dir="auto">@(i.RequiredPlanId ?? Placeholder.Unknown)</td>
                                     <td dir="auto">@i.ActionKey</td>
                                     <td dir="auto">@i.DecidingSoul</td>
                                 </tr>
@@ -387,92 +388,167 @@
     {
         _selectedPlanId = planId;
         _planId = planId;
-        if (_detail?.Plan.DisplayName is { } name) _planName = name;
         _detail = await Entitlements.GetPlanAsync(planId);
-        if (_plans.Count > 0 && _subPlan.Length == 0) _subPlan = planId;
+        if (_detail?.Plan is { } plan)
+        {
+            _planName = plan.DisplayName;
+            _planRank = plan.Rank;
+            _planActive = plan.IsActive;
+        }
+
         _subPlan = planId;
     }
 
     private async Task SavePlanAsync()
     {
-        var result = await Entitlements.UpsertPlanAsync(
-            _planId.Trim(), _planName.Trim(), _planRank, _planActive, expectedRowVersion: null);
-        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Plan saved." : $"Plan write: {result}.";
-        await LoadAsync();
+        try
+        {
+            long? expected = _detail is not null && string.Equals(_detail.Plan.PlanId, _planId.Trim(), StringComparison.Ordinal)
+                ? _detail.Plan.RowVersion
+                : null;
+            var result = await Entitlements.UpsertPlanAsync(
+                _planId.Trim(), _planName.Trim(), _planRank, _planActive, expectedRowVersion: expected);
+            _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Plan saved." : $"Plan write: {result}.";
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: plan save failed.";
+        }
     }
 
     private async Task SaveEntitlementAsync()
     {
         if (_detail is null) return;
-        var result = await Entitlements.UpsertFeatureEntitlementAsync(
-            _detail!.Plan.PlanId, _entFeature.Trim(), _entIncluded, _entMode,
-            string.IsNullOrWhiteSpace(_entAction) ? null : _entAction.Trim(),
-            string.IsNullOrWhiteSpace(_entMessage) ? null : _entMessage.Trim());
-        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Entitlement saved." : $"Entitlement write: {result}.";
-        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+        try
+        {
+            var result = await Entitlements.UpsertFeatureEntitlementAsync(
+                _detail.Plan.PlanId, _entFeature.Trim(), _entIncluded, _entMode,
+                string.IsNullOrWhiteSpace(_entAction) ? null : _entAction.Trim(),
+                string.IsNullOrWhiteSpace(_entMessage) ? null : _entMessage.Trim());
+            _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Entitlement saved." : $"Entitlement write: {result}.";
+            _detail = await Entitlements.GetPlanAsync(_detail.Plan.PlanId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: entitlement save failed.";
+        }
     }
 
     private async Task DeleteEntitlementAsync(string featureId)
     {
         if (_detail is null) return;
-        await Entitlements.DeleteFeatureEntitlementAsync(_detail!.Plan.PlanId, featureId);
-        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+        try
+        {
+            await Entitlements.DeleteFeatureEntitlementAsync(_detail.Plan.PlanId, featureId);
+            _detail = await Entitlements.GetPlanAsync(_detail.Plan.PlanId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: entitlement delete failed.";
+        }
     }
 
     private async Task SaveQuotaAsync()
     {
         if (_detail is null) return;
-        var result = await Entitlements.UpsertQuotaLimitAsync(
-            _detail!.Plan.PlanId, _quotaMetric.Trim(), _quotaMax, _quotaWindow,
-            string.IsNullOrWhiteSpace(_quotaAction) ? null : _quotaAction.Trim());
-        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Quota saved." : $"Quota write: {result}.";
-        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+        try
+        {
+            var result = await Entitlements.UpsertQuotaLimitAsync(
+                _detail.Plan.PlanId, _quotaMetric.Trim(), _quotaMax, _quotaWindow,
+                string.IsNullOrWhiteSpace(_quotaAction) ? null : _quotaAction.Trim());
+            _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Quota saved." : $"Quota write: {result}.";
+            _detail = await Entitlements.GetPlanAsync(_detail.Plan.PlanId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: quota save failed.";
+        }
     }
 
     private async Task DeleteQuotaAsync(string metricId)
     {
         if (_detail is null) return;
-        await Entitlements.DeleteQuotaLimitAsync(_detail!.Plan.PlanId, metricId);
-        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+        try
+        {
+            await Entitlements.DeleteQuotaLimitAsync(_detail.Plan.PlanId, metricId);
+            _detail = await Entitlements.GetPlanAsync(_detail.Plan.PlanId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: quota delete failed.";
+        }
     }
 
     private async Task SaveBoundAsync()
     {
         if (_detail is null) return;
-        var result = await Entitlements.UpsertPlanBoundAsync(
-            _detail!.Plan.PlanId, _boundKey.Trim(),
-            string.IsNullOrWhiteSpace(_boundSurface) ? null : _boundSurface.Trim(),
-            string.IsNullOrWhiteSpace(_boundSource) ? null : _boundSource.Trim(),
-            _boundMin, _boundMax,
-            string.IsNullOrWhiteSpace(_boundAction) ? null : _boundAction.Trim(), null);
-        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Bound saved." : $"Bound write: {result}.";
-        _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+        try
+        {
+            var result = await Entitlements.UpsertPlanBoundAsync(
+                _detail.Plan.PlanId, _boundKey.Trim(),
+                string.IsNullOrWhiteSpace(_boundSurface) ? null : _boundSurface.Trim(),
+                string.IsNullOrWhiteSpace(_boundSource) ? null : _boundSource.Trim(),
+                _boundMin, _boundMax,
+                string.IsNullOrWhiteSpace(_boundAction) ? null : _boundAction.Trim(), null);
+            _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Bound saved." : $"Bound write: {result}.";
+            _detail = await Entitlements.GetPlanAsync(_detail.Plan.PlanId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: bound save failed.";
+        }
     }
 
     private async Task DeleteBoundAsync(long boundId)
     {
-        await Entitlements.DeletePlanBoundAsync(boundId);
-        if (_detail is not null) _detail = await Entitlements.GetPlanAsync(_detail!.Plan.PlanId);
+        if (_detail is null) return;
+        try
+        {
+            await Entitlements.DeletePlanBoundAsync(_detail.Plan.PlanId, boundId);
+            _detail = await Entitlements.GetPlanAsync(_detail.Plan.PlanId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: bound delete failed.";
+        }
     }
 
     private async Task LoadSubscriptionAsync()
     {
-        _sub = await Entitlements.GetSubscriptionAsync(_subSubject.Trim());
-        if (_sub is not null)
+        try
         {
-            _subPlan = _sub.PlanId;
-            _subStatus = _sub.Status;
+            _sub = await Entitlements.GetSubscriptionAsync(_subSubject.Trim());
+            if (_sub is not null)
+            {
+                _subPlan = _sub.PlanId;
+                _subStatus = _sub.Status;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: subscription load failed.";
         }
     }
 
     private async Task SaveSubscriptionAsync()
     {
-        var result = await Entitlements.UpsertSubscriptionAsync(
-            _subSubject.Trim(), _subPlan.Trim(), _subStatus.Trim(),
-            expiresAtUtc: null, externalProvider: null, externalRef: null,
-            expectedRowVersion: null);
-        _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Subscription saved." : $"Subscription write: {result}.";
-        await LoadSubscriptionAsync();
+        try
+        {
+            long? expected = _sub is not null && string.Equals(_sub.SubjectId, _subSubject.Trim(), StringComparison.Ordinal)
+                ? _sub.RowVersion
+                : null;
+            var result = await Entitlements.UpsertSubscriptionAsync(
+                _subSubject.Trim(), _subPlan.Trim(), _subStatus.Trim(),
+                expiresAtUtc: null, externalProvider: null, externalRef: null,
+                expectedRowVersion: expected);
+            _notice = result == SqliteEntitlementRepository.WriteResult.Ok ? "Subscription saved." : $"Subscription write: {result}.";
+            await LoadSubscriptionAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notice = $"{ex.GetType().Name}: subscription save failed.";
+        }
     }
 
     private async Task RunPreviewAsync()

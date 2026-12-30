@@ -1,6 +1,10 @@
+using System.Globalization;
 using System.Text;
-
+using MostaqlK.Core.Conventions;
+using MostaqlK.Core.Formatting;
+using MostaqlK.Telegram.Localization;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Core;
 
@@ -8,7 +12,8 @@ namespace MostaqlK.Telegram.Core;
 /// Single-origin alert card renderer (Ring 1, /display + /fc + /bugfree discipline):
 /// produces Telegram HTML ≤ 4096 UTF-16 units with balanced tags, BiDi-isolated
 /// mixed-direction fields, per-field capability degradation (Unavailable → omit,
-/// never "0"/"—"; Full-but-absent → "—" placeholder), source-native currency placement,
+/// never "0"/"—"; Full-but-absent → <see cref="Placeholder.Unknown"/>), source-native
+/// currency placement via <see cref="BudgetFormatter"/>, honest Medallion v16 shape labels,
 /// and a progressive truncation ladder that always lands on valid HTML.
 /// </summary>
 public static class TelegramMessageFormatter
@@ -16,20 +21,21 @@ public static class TelegramMessageFormatter
     /// <summary>Telegram's hard cap: 4096 UTF-16 code units per message.</summary>
     public const int MaxUtf16Units = 4096;
 
-    private const string Placeholder = "—";
+    private static readonly PositiveInt TwoSentences = PositiveInt.From(PlainInt.From(2));
+    private static readonly PositiveInt OneSentence = PositiveInt.From(PlainInt.From(1));
 
     /// <summary>
     /// Renders one project card. <paramref name="fieldSupport"/> maps
     /// <see cref="TelegramProjectField"/> keys to their /fc level for this project's
     /// source; missing keys default to <see cref="FieldSupport.Full"/>.
     /// </summary>
-    public static string Format(
+    public static NonEmptyString Format(
         CachedProject project,
         TelegramMessageProfile profile,
         ITelegramCopyPack copy,
         LanguageTag languageTag,
         IReadOnlyDictionary<TelegramProjectField, FieldSupport>? fieldSupport = null,
-        string? sourceDisplayName = null)
+        PlainString? sourceDisplayName = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(copy);
@@ -38,30 +44,40 @@ public static class TelegramMessageFormatter
         FieldSupport Support(TelegramProjectField key) =>
             fieldSupport.TryGetValue(key, out var level) ? level : FieldSupport.Full;
 
+        var effectiveSourceName = sourceDisplayName is { } explicitName && !string.IsNullOrWhiteSpace(explicitName.Value)
+            ? explicitName.Value
+            : project.SourceDisplayName?.Value;
+
         // Progressive ladder: full card → shorter excerpt → compact → hard truncate.
-        foreach (var (attemptProfile, sentences, units) in new (TelegramMessageProfile Profile, int Sentences, int Units)[]
+        foreach (var (attemptProfile, sentences) in new (TelegramMessageProfile Profile, PositiveInt Sentences)[]
         {
-            (profile, 2, MaxUtf16Units),
-            (profile, 1, MaxUtf16Units),
-            (TelegramMessageProfile.CompactAlert, 1, MaxUtf16Units),
+            (profile, TwoSentences),
+            (profile, OneSentence),
+            (TelegramMessageProfile.CompactAlert, OneSentence),
         })
         {
             var rendered = RenderOnce(project, attemptProfile, sentences, copy, languageTag,
-                Support, sourceDisplayName, units);
+                Support, effectiveSourceName, MaxUtf16Units);
             if (rendered.Length <= MaxUtf16Units && IsBalancedHtml(rendered))
             {
-                return rendered;
+                return NonEmptyString.From(PlainString.From(rendered));
             }
         }
 
         // Last resort: strip to title + link only — always fits, always balanced.
-        return RenderCompactFloor(project, copy, languageTag);
+        return NonEmptyString.From(PlainString.From(RenderCompactFloor(project, copy, languageTag)));
     }
+
+    private static string Esc(string? value) =>
+        TelegramHtmlEscaper.Escape(PlainString.From(value)).Value;
+
+    private static string Iso(string? value) =>
+        TelegramHtmlEscaper.Isolate(PlainString.From(value)).Value;
 
     private static string RenderOnce(
         CachedProject project,
         TelegramMessageProfile profile,
-        int maxSentences,
+        PositiveInt maxSentences,
         ITelegramCopyPack copy,
         LanguageTag languageTag,
         Func<TelegramProjectField, FieldSupport> support,
@@ -69,48 +85,50 @@ public static class TelegramMessageFormatter
         int charBudget)
     {
         var sb = new StringBuilder(charBudget);
-        sb.Append("<b>").Append(TelegramHtmlEscaper.Isolate(project.Title)).Append("</b>\n");
+        sb.Append("<b>").Append(Iso(project.Title.Primitive.Value)).Append("</b>\n");
 
         if (profile != TelegramMessageProfile.DigestItem)
         {
-            sb.Append(TelegramHtmlEscaper.Isolate(copy.NewProjectAlert(languageTag))).Append('\n');
+            sb.Append(Iso(copy.NewProjectAlert(languageTag))).Append('\n');
         }
 
         var meta = new List<string>();
         if (!string.IsNullOrEmpty(sourceDisplayName))
         {
-            meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelSource(languageTag))}: {TelegramHtmlEscaper.Isolate(sourceDisplayName)}");
+            meta.Add($"{Esc(copy.LabelSource(languageTag))}: {Iso(sourceDisplayName)}");
         }
 
-        var budget = RenderBudget(project, support(TelegramProjectField.Budget));
+        var budget = RenderBudget(project, copy, languageTag, support(TelegramProjectField.Budget));
         if (budget is not null)
         {
-            meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelBudget(languageTag))}: {budget}");
+            meta.Add($"{Esc(copy.LabelBudget(languageTag))}: {budget}");
         }
 
-        var proposals = RenderCount(project.ProposalCount, null,
+        var proposals = RenderCount(
+            project.ProposalCount?.Primitive.Value,
+            project.ProposalCountText?.Value,
             support(TelegramProjectField.ProposalCount));
         if (proposals is not null)
         {
-            meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelProposals(languageTag))}: {proposals}");
+            meta.Add($"{Esc(copy.LabelProposals(languageTag))}: {proposals}");
         }
 
-        var duration = RenderText(project.DurationText, support(TelegramProjectField.Duration));
+        var duration = RenderDuration(project, copy, languageTag, support(TelegramProjectField.Duration));
         if (duration is not null)
         {
-            meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelDuration(languageTag))}: {duration}");
+            meta.Add($"{Esc(copy.LabelDuration(languageTag))}: {duration}");
         }
 
         var skills = RenderSkills(project, support(TelegramProjectField.Skills));
         if (skills is not null)
         {
-            meta.Add($"{TelegramHtmlEscaper.Escape(copy.LabelSkills(languageTag))}: {skills}");
+            meta.Add($"{Esc(copy.LabelSkills(languageTag))}: {skills}");
         }
 
-        var owner = RenderText(project.OwnerRating, support(TelegramProjectField.OwnerRating));
-        if (owner is not null)
+        var client = RenderClient(project, copy, languageTag, support(TelegramProjectField.OwnerRating));
+        if (client is not null)
         {
-            meta.Add(owner);
+            meta.Add(client);
         }
 
         if (meta.Count > 0)
@@ -120,27 +138,24 @@ public static class TelegramMessageFormatter
 
         if (profile != TelegramMessageProfile.CompactAlert)
         {
-            var excerpt = SentenceExcerptExtractor.Extract(project.Description, maxSentences);
+            var excerpt = SentenceExcerptExtractor.Extract(project.Description, maxSentences).Value;
             if (excerpt.Length > 0)
             {
-                sb.Append(TelegramHtmlEscaper.Isolate(excerpt)).Append('\n');
+                sb.Append(Iso(excerpt)).Append('\n');
             }
         }
 
-        sb.Append("<a href=\"").Append(TelegramHtmlEscaper.Escape(project.Url.ToString())).Append("\">")
-            .Append(TelegramHtmlEscaper.Escape(copy.OpenProject(languageTag))).Append("</a>");
+        sb.Append("<a href=\"").Append(Esc(project.Url.ToString())).Append("\">")
+            .Append(Esc(copy.OpenProject(languageTag))).Append("</a>");
         return sb.ToString();
     }
 
     private static string RenderCompactFloor(CachedProject project, ITelegramCopyPack copy, LanguageTag languageTag)
     {
-        var escapedTitle = TelegramHtmlEscaper.Escape(Utf16Text.Sanitize(project.Title));
-        var link = "<a href=\"" + TelegramHtmlEscaper.Escape(project.Url.ToString()) + "\">"
-            + TelegramHtmlEscaper.Escape(copy.OpenProject(languageTag)) + "</a>";
+        var escapedTitle = Esc(Utf16Text.Sanitize(project.Title.Primitive.AsPlain())?.Value);
+        var link = "<a href=\"" + Esc(project.Url.ToString()) + "\">"
+            + Esc(copy.OpenProject(languageTag)) + "</a>";
 
-        // "<b>" + FSI + title + PDI + "</b>\n" + link — the title is the only variable
-        // part, so it gets exactly the remaining budget. Never truncate the composed
-        // HTML: a mid-tag cut produces unbalanced markup Telegram rejects (TG-004 loop).
         var titleBudget = MaxUtf16Units - (3 + 2 + 5 + link.Length);
         if (titleBudget > 0)
         {
@@ -153,10 +168,9 @@ public static class TelegramMessageFormatter
             return link;
         }
 
-        // Pathological URL leaves no room for an anchor: bold title + bare URL text.
         const int fixedOverhead = 3 + 2 + 5; // <b> + FSI + PDI + </b>\n
         var urlBudget = Math.Max(1, (MaxUtf16Units - fixedOverhead) / 2);
-        var shownUrl = TruncateEscapedField(TelegramHtmlEscaper.Escape(project.Url.ToString()), urlBudget);
+        var shownUrl = TruncateEscapedField(Esc(project.Url.ToString()), urlBudget);
         var spareTitle = MaxUtf16Units - fixedOverhead - shownUrl.Length - 1;
         var shownTitle = spareTitle > 0
             ? TruncateEscapedField(escapedTitle, spareTitle)
@@ -164,11 +178,6 @@ public static class TelegramMessageFormatter
         return $"<b>{TelegramHtmlEscaper.Fsi}{shownTitle}{TelegramHtmlEscaper.Pdi}</b>\n{shownUrl}";
     }
 
-    /// <summary>
-    /// Cuts an already-escaped field at <paramref name="maxUnits"/> UTF-16 units without
-    /// splitting a surrogate pair or leaving a dangling <c>&amp;</c>/<c>&lt;</c>/<c>&gt;</c>
-    /// entity — both produce invalid Telegram HTML.
-    /// </summary>
     private static string TruncateEscapedField(string escaped, int maxUnits)
     {
         if (escaped.Length <= maxUnits)
@@ -191,33 +200,142 @@ public static class TelegramMessageFormatter
         return escaped[..cut];
     }
 
-    /// <summary>/fc budget line: Unavailable → null (omit); Full+absent → "—"; else value.</summary>
-    private static string? RenderBudget(CachedProject project, FieldSupport support)
+    /// <summary>
+    /// /fc + ADR-0023 budget line: Unavailable → null (omit); Unset/Qualitative → honest label;
+    /// numeric bounds formatted through shared <see cref="BudgetFormatter.Format"/> honoring
+    /// <see cref="CurrencyPlacement"/> (Prefix vs Suffix); handles BudgetMax-only ranges too.
+    /// </summary>
+    private static string? RenderBudget(
+        CachedProject project,
+        ITelegramCopyPack copy,
+        LanguageTag languageTag,
+        FieldSupport support)
     {
         if (support == FieldSupport.Unavailable)
         {
             return null;
         }
 
-        var amount = project.BudgetText;
-        if (string.IsNullOrWhiteSpace(amount) && project.BudgetMin is not null)
+        string? amount = null;
+
+        if (project.BudgetShape == BudgetShapeKind.Unset)
         {
-            amount = project.BudgetMax is not null
-                ? $"{project.BudgetMin} - {project.BudgetMax} {project.CurrencyIso ?? string.Empty}".Trim()
-                : $"{project.BudgetMin} {project.CurrencyIso ?? string.Empty}".Trim();
+            amount = copy.BudgetUnset(languageTag);
+        }
+        else if (project.BudgetShape == BudgetShapeKind.Qualitative)
+        {
+            amount = !string.IsNullOrWhiteSpace(project.BudgetText?.Value)
+                ? project.BudgetText!.Value.Value
+                : copy.BudgetQualitative(languageTag);
+        }
+        else
+        {
+            var currency = project.CurrencyIso is { } iso ? iso.AsPlain() : PlainString.Empty;
+            var rawRange = ComposeRawBudgetRange(project);
+            if (!string.IsNullOrWhiteSpace(rawRange))
+            {
+                amount = BudgetFormatter.Format(
+                    PlainString.From(rawRange),
+                    currency,
+                    project.CurrencyPlacement).Value;
+            }
+            else if (!string.IsNullOrWhiteSpace(project.BudgetText?.Value))
+            {
+                amount = BudgetFormatter.Format(
+                    project.BudgetText,
+                    currency,
+                    project.CurrencyPlacement).Value;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(amount))
         {
-            return support == FieldSupport.Full ? Placeholder : null;
+            return support == FieldSupport.Full ? Placeholder.Unknown : null;
         }
 
-        var rendered = TelegramHtmlEscaper.Isolate(amount);
+        var rendered = Iso(amount);
         return support == FieldSupport.Partial ? rendered + " ~" : rendered;
     }
 
+    private static string? ComposeRawBudgetRange(CachedProject project)
+    {
+        var min = project.BudgetMin?.Value;
+        var max = project.BudgetMax?.Value;
+        if (!string.IsNullOrWhiteSpace(min) && !string.IsNullOrWhiteSpace(max))
+        {
+            return min == max ? min : $"{min} - {max}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(min))
+        {
+            return min;
+        }
+
+        if (!string.IsNullOrWhiteSpace(max))
+        {
+            return max;
+        }
+
+        return null;
+    }
+
+    private static string? RenderDuration(
+        CachedProject project,
+        ITelegramCopyPack copy,
+        LanguageTag languageTag,
+        FieldSupport support)
+    {
+        if (support == FieldSupport.Unavailable)
+        {
+            return null;
+        }
+
+        string? value = project.DurationShape switch
+        {
+            DurationShapeKind.Unset => copy.DurationUnset(languageTag),
+            DurationShapeKind.Bucket when string.IsNullOrWhiteSpace(project.DurationText?.Value) =>
+                copy.DurationBucket(languageTag),
+            _ => project.DurationText?.Value,
+        };
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return support == FieldSupport.Full ? null : null;
+        }
+
+        var rendered = Iso(value);
+        return support == FieldSupport.Partial ? rendered + " ~" : rendered;
+    }
+
+    private static string? RenderClient(
+        CachedProject project,
+        ITelegramCopyPack copy,
+        LanguageTag languageTag,
+        FieldSupport support)
+    {
+        if (support == FieldSupport.Unavailable)
+        {
+            return null;
+        }
+
+        var label = project.ClientIdentityState switch
+        {
+            ClientIdentityState.Anonymous => $"{Esc(copy.LabelClient(languageTag))}: {Iso(copy.ClientAnonymous(languageTag))}",
+            ClientIdentityState.AuthGated => $"{Esc(copy.LabelClient(languageTag))}: {Iso(copy.ClientAuthGated(languageTag))}",
+            _ => null,
+        };
+
+        var rating = RenderText(project.OwnerRating?.Value, support);
+        if (label is not null && rating is not null)
+        {
+            return $"{label} ({rating})";
+        }
+
+        return rating ?? label;
+    }
+
     private static string? RenderCount(
-        long? count, string? countText, FieldSupport support)
+        int? count, string? countText, FieldSupport support)
     {
         if (support == FieldSupport.Unavailable)
         {
@@ -226,11 +344,11 @@ public static class TelegramMessageFormatter
 
         if (count is null && string.IsNullOrWhiteSpace(countText))
         {
-            return support == FieldSupport.Full ? Placeholder : null;
+            return support == FieldSupport.Full ? Placeholder.Unknown : null;
         }
 
-        var value = count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? countText!;
-        var rendered = TelegramHtmlEscaper.Isolate(value);
+        var value = count?.ToString(CultureInfo.InvariantCulture) ?? countText!;
+        var rendered = Iso(value);
         return support == FieldSupport.Partial ? rendered + " ~" : rendered;
     }
 
@@ -241,7 +359,7 @@ public static class TelegramMessageFormatter
             return null;
         }
 
-        var rendered = TelegramHtmlEscaper.Isolate(value);
+        var rendered = Iso(value);
         return support == FieldSupport.Partial ? rendered + " ~" : rendered;
     }
 
@@ -252,12 +370,11 @@ public static class TelegramMessageFormatter
             return null;
         }
 
-        var joined = string.Join(", ", project.Skills.Take(5));
-        var rendered = TelegramHtmlEscaper.Isolate(joined);
+        var joined = string.Join(", ", project.Skills.Take(5).Select(s => s.Primitive.Value));
+        var rendered = Iso(joined);
         return support == FieldSupport.Partial ? rendered + " ~" : rendered;
     }
 
-    /// <summary>Verifies tag depth never goes negative and returns to zero — defensive gate.</summary>
     private static bool IsBalancedHtml(string html)
     {
         var depth = 0;

@@ -3132,7 +3132,7 @@ public static class Program
         Check("validator: non-numeric cadence rejected, not silently kept",
             SettingsValidator.Validate(poll, PlainString.From("abc")) is not null);
         Check("validator: rate floor of 1 enforced",
-            SettingsValidator.Validate(rpm, PlainString.From("0"))?.Primitive.Value == "الحد الأقصى للطلبات يجب أن يكون رقمًا أكبر من صفر."
+            SettingsValidator.Validate(rpm, PlainString.From("0"))?.Primitive.Value == "الحد الأقصى للطلبات يجب أن يكون رقمًا بين 1 و 300."
             && SettingsValidator.Validate(rpm, PlainString.From("1")) is null);
         Check("validator: ADR-0021 system ceiling of 300 RPM enforced above",
             SettingsValidator.Validate(rpm, PlainString.From("300")) is null
@@ -4195,6 +4195,7 @@ public static class Program
             $"{RepoPaths.SourcesMostaqlRoot}/MostaqlSource.cs",
             $"{RepoPaths.SourcesNafezlyRoot}/NafezlySource.cs",
             $"{RepoPaths.SourcesUpworkRoot}/UpworkSource.cs",
+            $"{RepoPaths.SourcesElharefaRoot}/ElharefaSource.cs",
         };
         var hex = new System.Text.RegularExpressions.Regex("#[0-9A-Fa-f]{3,8}\\b");
         var violations = new List<string>();

@@ -2,6 +2,7 @@ using MostaqlK.Admin.Api.Platform;
 using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Security;
 using MostaqlK.Core;
+using MostaqlK.Core.Business;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -137,8 +138,8 @@ public sealed class SavedQueryPoller(
         {
             // The query's fault stays on the query row; only genuine rate limiting feeds the
             // shared source budget — same split SavedQueryValidator applies to validation pings.
-            var outcome = HttpFailureClassifier.Classify(result.Error);
-            if (outcome.RateLimited.Value)
+            var assessment = HttpFailurePolicy.ClassifyTransport(result.Error);
+            if (assessment.Signal == TransportSignalKind.RateLimited429)
             {
                 runtime.Rate.OnRateLimited();
                 runtime.Scheduler.FreezeColdLane(runtime.Rate.Backoff);

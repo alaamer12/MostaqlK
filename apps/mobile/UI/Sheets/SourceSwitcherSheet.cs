@@ -69,6 +69,7 @@ internal static class SourceSwitcherSheet
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(registry);
 
+        var fallbackCts = new CancellationTokenSource();
         var liveRows = new List<LiveRow>();
         var totalUnread = 0;
         foreach (var descriptor in registry.All)
@@ -85,38 +86,41 @@ internal static class SourceSwitcherSheet
                 enablement,
                 globalStatus,
                 projectRepository,
-                feedStore);
+                feedStore,
+                fallbackCts.Token);
             liveRows.Add(row);
             host.BodyStack.Children.Add(row.Card);
         }
 
-        Border? totalChip = null;
-        Label? totalChipLabel = null;
-        if (totalUnread > 0)
+        var totalChipLabel = new Label
         {
-            totalChipLabel = new Label
-            {
-                Text = $"{totalUnread.ToString(CultureInfo.InvariantCulture)} غير مقروء",
-                FontFamily = "TajawalBold",
-                FontSize = 11.5,
-                VerticalOptions = LayoutOptions.Center,
-            };
-            totalChipLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
+            Text = $"{totalUnread.ToString(CultureInfo.InvariantCulture)} غير مقروء",
+            FontFamily = "TajawalBold",
+            FontSize = 11.5,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        totalChipLabel.SetDynamicResource(Label.TextColorProperty, "BrandInk");
 
-            totalChip = new Border
-            {
-                Padding = new Thickness(9, 4),
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                Content = totalChipLabel,
-                IsVisible = totalUnread > 0,
-            };
-            totalChip.SetDynamicResource(VisualElement.BackgroundColorProperty, "BrandSoft");
-            totalChip.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
-            host.SetHeaderAccessory(totalChip);
-        }
+        var totalChip = new Border
+        {
+            Padding = new Thickness(9, 4),
+            StrokeThickness = 1,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Content = totalChipLabel,
+            IsVisible = totalUnread > 0,
+        };
+        totalChip.SetDynamicResource(VisualElement.BackgroundColorProperty, "BrandSoft");
+        totalChip.SetDynamicResource(Border.StrokeProperty, "BrandBrush");
+        host.SetHeaderAccessory(totalChip);
 
-        var detachers = new List<Action>();
+        var detachers = new List<Action>
+        {
+            () =>
+            {
+                fallbackCts.Cancel();
+                fallbackCts.Dispose();
+            },
+        };
 
         // Live sync: every feed snapshot apply re-reads Peek() counts and repaints badges +
         // the header total — the sheet never needs a manual refresh while it is open.
@@ -134,11 +138,8 @@ internal static class SourceSwitcherSheet
                 }
             }
 
-            if (totalChip is not null && totalChipLabel is not null)
-            {
-                totalChipLabel.Text = $"{total.ToString(CultureInfo.InvariantCulture)} غير مقروء";
-                totalChip.IsVisible = total > 0;
-            }
+            totalChipLabel.Text = $"{total.ToString(CultureInfo.InvariantCulture)} غير مقروء";
+            totalChip.IsVisible = total > 0;
         }
 
         // Row chrome follows live state too: enablement flips (authority signal) repaint the
@@ -227,7 +228,8 @@ internal static class SourceSwitcherSheet
         PlatformEnablement? enablement,
         GlobalAppStatusService? globalStatus,
         IProjectRepository? projectRepository,
-        SourceFeedStore? feedStore)
+        SourceFeedStore? feedStore,
+        CancellationToken fallbackToken)
     {
         var tile = BuildSourceTile(descriptor);
         var isEnabled = enablement?.IsEnabled(descriptor.Id).Value ?? true;
@@ -337,22 +339,31 @@ internal static class SourceSwitcherSheet
             {
                 try
                 {
-                    var result = await projectRepository.CountTrackedAsync(capturedSource, CancellationToken.None);
-                    if (result.IsOk.Value)
+                    var result = await projectRepository.CountTrackedAsync(capturedSource, fallbackToken);
+                    if (!fallbackToken.IsCancellationRequested && result.IsOk.Value)
                     {
                         var unread = result.Value.Unread.Value;
                         MainThread.BeginInvokeOnMainThread(() =>
                         {
+                            if (fallbackToken.IsCancellationRequested)
+                            {
+                                return;
+                            }
+
                             capturedLabel.Text = unread > 99 ? "99+" : unread.ToString(CultureInfo.InvariantCulture);
                             capturedBadge.IsVisible = unread > 0;
                         });
                     }
                 }
+                catch (OperationCanceledException)
+                {
+                    // Sheet closed before fallback count completed.
+                }
                 catch (Exception ex)
                 {
                     InteractionLogger.Fault(PlainString.From("SourceSwitcherSheet.UnreadFallback"), ex);
                 }
-            });
+            }, fallbackToken);
         }
 
         if (isActive)

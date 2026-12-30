@@ -16,13 +16,16 @@ namespace MostaqlK.Sources.Elharefa;
 /// 2026-12-27: paginated listing <c>GET /jobs?Index={i}&amp;Size={n}</c> returns
 /// complete job payloads per item, single-job detail via
 /// <c>GET /jobs/find-by-permalink/{slug}</c>. The client profile endpoint is
-/// auth-gated (401), so owner display names are genuinely unavailable
-/// anonymously; enrichment uses the same honest generic label the Upwork
-/// module uses rather than inventing a name.
+/// auth-gated (401), so owner display names remain honestly empty with
+/// <c>ClientIdentityState.AuthGated</c> (ADR-0023) — nothing is fabricated.
 /// </summary>
 public sealed class ElharefaSource : ISourceDescriptor
 {
     public static ElharefaSource Instance { get; } = new();
+
+    /// <summary>Plugin key for Elharefa's optional Playwright <see cref="TransportTier.Custom"/> contribution.</summary>
+    public static readonly TransportPluginKey BrowserFallbackPluginKey =
+        TransportPluginKey.From(PlainString.From("elharefa.playwright"));
 
     public SourceId Id => SourceId.From(PlainString.From("elharefa"));
 
@@ -140,8 +143,14 @@ public sealed class ElharefaSource : ISourceDescriptor
             CapabilityCatalog.ColumnRenewalPeriod,
             CapabilityAvailability.Partial,
             NonEmptyString.From(PlainString.From("Populated for monthly engagements (jobType=3) only; one-time projects carry no renewal period."))),
-        CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerHireRate, CapabilityAvailability.Public),
-        CapabilityCatalog.ForSource(CapabilityCatalog.ColumnOwnerCountry, CapabilityAvailability.Public),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnOwnerHireRate,
+            CapabilityAvailability.AuthenticatedOnly,
+            NonEmptyString.From(PlainString.From("Client profiles are auth-gated (401); hire rate is not exposed on public job payloads."))),
+        CapabilityCatalog.ForSource(
+            CapabilityCatalog.ColumnOwnerCountry,
+            CapabilityAvailability.AuthenticatedOnly,
+            NonEmptyString.From(PlainString.From("Client profiles are auth-gated (401); client country is not exposed on public job payloads."))),
     ]);
 
     /// <summary>Platform-native terminology overrides when Elharefa is active alone.</summary>
@@ -155,6 +164,7 @@ public sealed class ElharefaSource : ISourceDescriptor
             [SemanticTerm.Client] = new(PlainString.From("عميل"), PlainString.From("عملاء"), PlainString.From("Client"), PlainString.From("Clients")),
             [SemanticTerm.Budget] = new(PlainString.From("الميزانية"), PlainString.From("الميزانيات"), PlainString.From("Budget"), PlainString.From("Budgets")),
             [SemanticTerm.Duration] = new(PlainString.From("المدة"), PlainString.From("المدد"), PlainString.From("Duration"), PlainString.From("Durations")),
+            [SemanticTerm.AwardedStatus] = new(PlainString.From("نجاح"), PlainString.From("نجاح"), PlainString.From("Awarded"), PlainString.From("Awarded")),
         });
 
     // JSON-API source: no HTML parse profile or DOM selectors exist. The Empty
@@ -194,7 +204,7 @@ public sealed class ElharefaSource : ISourceDescriptor
     public NonEmptyString SettingsContainerId { get; } = NonEmptyString.From(PlainString.From("elharefa"));
 
     public NonEmptyString UserAgent { get; } = NonEmptyString.From(PlainString.From(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"));
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
 
     public NonEmptyString AcceptHeader { get; } = NonEmptyString.From(PlainString.From(
         "application/json, text/plain, */*"));
@@ -252,6 +262,29 @@ public sealed class ElharefaSource : ISourceDescriptor
     /// </summary>
     public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId) =>
         ProjectUrl.From(PlainString.From($"{SiteRoot}/ar/jobs/o/job-{PermalinkSuffixFromSiteProjectId(siteProjectId)}"));
+
+    /// <summary>
+    /// Builds the stored project URL preserving a valid upstream <paramref name="permaLink"/>
+    /// instead of overwriting it with the synthetic <c>job-{hex}</c> fallback.
+    /// </summary>
+    public ProjectUrl BuildProjectUrl(SiteProjectId siteProjectId, PlainString? permaLink)
+    {
+        var raw = permaLink?.Value.Trim();
+        if (!string.IsNullOrEmpty(raw))
+        {
+            var candidate = raw.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? raw
+                : $"{SiteRoot}/ar/jobs/o/{Uri.EscapeDataString(raw.Trim('/'))}";
+            if (CanonicalProjectUrl.TryFrom(PlainString.From(candidate), CanonicalProjectUrlPattern, out var canonical)
+                && HttpUrl.TryFrom(canonical.Primitive.AsPlain(), out var httpUrl)
+                && IsSameSiteUrl(httpUrl).Value)
+            {
+                return ProjectUrl.From(canonical.Primitive.AsPlain());
+            }
+        }
+
+        return BuildProjectUrl(siteProjectId);
+    }
 
     /// <summary>
     /// API detail URL for a permalink segment — always URI-escaped because

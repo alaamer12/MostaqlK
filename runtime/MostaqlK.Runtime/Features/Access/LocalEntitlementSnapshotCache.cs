@@ -62,6 +62,10 @@ public sealed class LocalEntitlementSnapshotCache
         _authorityBus = authorityBus;
         _clock = clock ?? TimeProvider.System;
         _staleGrace = staleGrace ?? TimeSpan.FromHours(24);
+        if (_staleGrace < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(staleGrace), _staleGrace, "Stale grace window must be non-negative.");
+        }
     }
 
     /// <summary>The persisted snapshot path (diagnostics).</summary>
@@ -88,10 +92,22 @@ public sealed class LocalEntitlementSnapshotCache
     /// </summary>
     public async Task RefreshAsync(BucketSubjectKey subject, CancellationToken cancellationToken = default)
     {
-        var pair = _current ?? await TryReadAsync(cancellationToken).ConfigureAwait(false);
+        var readCorrupt = false;
+        SnapshotPair? pair = _current;
+        if (pair is null)
+        {
+            var read = await TryReadAsync(cancellationToken).ConfigureAwait(false);
+            pair = read.Pair;
+            readCorrupt = read.Corrupt;
+        }
 
-        EntitlementSnapshot? entitlement = pair?.Entitlement?.Subject == subject ? pair.Entitlement : null;
-        QuotaSnapshot? quota = pair?.Quota?.Subject == subject ? pair.Quota : null;
+        // Filter to the requested subject BEFORE any grace fallback — prevents cross-subject leakage.
+        EntitlementSnapshot? priorEntitlement = pair?.Entitlement?.Subject == subject ? pair.Entitlement : null;
+        QuotaSnapshot? priorQuota = pair?.Quota?.Subject == subject ? pair.Quota : null;
+        EntitlementSnapshot? entitlement = priorEntitlement;
+        QuotaSnapshot? quota = priorQuota;
+        var anyFreshSuccess = false;
+        var anyChange = false;
 
         if (_entitlements is not null)
         {
@@ -99,10 +115,27 @@ public sealed class LocalEntitlementSnapshotCache
             if (fresh.IsOk.Value)
             {
                 entitlement = fresh.Value;
+                anyFreshSuccess = true;
+                anyChange |= !Equals(priorEntitlement, entitlement);
             }
             else
             {
-                entitlement = WithinGrace(pair, pair?.Entitlement);
+                entitlement = WithinGrace(pair, priorEntitlement);
+                if (entitlement is not null)
+                {
+                    InteractionLogger.Mark(
+                        PlainString.From("LocalEntitlementSnapshotCache.StaleEntitlementFallback"),
+                        PlainString.From("Warning"),
+                        new { subject = subject.ToString(), error = fresh.Error.Code.Value });
+                }
+                else
+                {
+                    InteractionLogger.Failure(
+                        PlainString.From("LocalEntitlementSnapshotCache.EntitlementRefresh"),
+                        AccessErrors.SnapshotStale(fresh.Error.Cause),
+                        new { subject = subject.ToString(), innerError = fresh.Error.Code.Value });
+                    anyChange |= priorEntitlement is not null;
+                }
             }
         }
 
@@ -112,20 +145,49 @@ public sealed class LocalEntitlementSnapshotCache
             if (fresh.IsOk.Value)
             {
                 quota = fresh.Value;
+                anyFreshSuccess = true;
+                anyChange |= !Equals(priorQuota, quota);
             }
             else
             {
-                quota = WithinGrace(pair, pair?.Quota);
+                quota = WithinGrace(pair, priorQuota);
+                if (quota is not null)
+                {
+                    InteractionLogger.Mark(
+                        PlainString.From("LocalEntitlementSnapshotCache.StaleQuotaFallback"),
+                        PlainString.From("Warning"),
+                        new { subject = subject.ToString(), error = fresh.Error.Code.Value });
+                }
+                else
+                {
+                    InteractionLogger.Failure(
+                        PlainString.From("LocalEntitlementSnapshotCache.QuotaRefresh"),
+                        AccessErrors.SnapshotStale(fresh.Error.Cause),
+                        new { subject = subject.ToString(), innerError = fresh.Error.Code.Value });
+                    anyChange |= priorQuota is not null;
+                }
             }
         }
 
-        var next = new SnapshotPair(entitlement, quota, UtcInstant.Now(_clock));
+        var refreshedAt = anyFreshSuccess
+            ? UtcInstant.Now(_clock)
+            : pair?.RefreshedAtUtc ?? UtcInstant.Now(_clock);
+        var next = new SnapshotPair(entitlement, quota, refreshedAt);
         _current = next;
-        await PersistAsync(next, cancellationToken).ConfigureAwait(false);
-        _authorityBus?.Publish(new AccessSnapshotUpdated(
-            subject,
-            PlainBool.From(entitlement is not null),
-            PlainBool.From(quota is not null)));
+
+        // Preserve corrupt snapshot files untouched for forensics when no fresh snapshot arrived.
+        if (anyFreshSuccess || (!readCorrupt && (entitlement is not null || quota is not null)))
+        {
+            await PersistAsync(next, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (anyChange)
+        {
+            _authorityBus?.Publish(new AccessSnapshotUpdated(
+                subject,
+                PlainBool.From(entitlement is not null),
+                PlainBool.From(quota is not null)));
+        }
     }
 
     private TSnapshot? WithinGrace<TSnapshot>(SnapshotPair? pair, TSnapshot? cached)
@@ -157,7 +219,7 @@ public sealed class LocalEntitlementSnapshotCache
             await File.WriteAllTextAsync(tmp, json, cancellationToken).ConfigureAwait(false);
             File.Move(tmp, path, overwrite: true);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Cache persistence is best-effort; a read-only profile must not
             // break access evaluation.
@@ -170,25 +232,39 @@ public sealed class LocalEntitlementSnapshotCache
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "corrupt snapshot file is preserved for forensics and treated as absent cache")]
-    private async Task<SnapshotPair?> TryReadAsync(CancellationToken cancellationToken)
+    private async Task<(SnapshotPair? Pair, bool Corrupt)> TryReadAsync(CancellationToken cancellationToken)
     {
         var path = _filePath.Primitive.Value;
         if (!File.Exists(path))
         {
-            return null;
+            return (null, false);
         }
 
         try
         {
             var json = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             var dto = JsonSerializer.Deserialize<SnapshotFileDto>(json, JsonOptions);
-            return dto?.ToPair(UtcInstant.Now(_clock));
+            var pair = dto?.ToPair(UtcInstant.Now(_clock));
+            if (pair is null)
+            {
+                InteractionLogger.Failure(
+                    PlainString.From("LocalEntitlementSnapshotCache.CorruptSnapshot"),
+                    AccessErrors.SnapshotCorrupt(),
+                    new { path });
+                return (null, true);
+            }
+
+            return (pair, false);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Corrupt snapshot: preserve the file for forensics and report no
             // usable cache — souls treat absent snapshots as ungated/unmetered.
-            return null;
+            InteractionLogger.Failure(
+                PlainString.From("LocalEntitlementSnapshotCache.CorruptSnapshot"),
+                AccessErrors.SnapshotCorrupt(ex),
+                new { path });
+            return (null, true);
         }
     }
 
@@ -296,27 +372,36 @@ public sealed class LocalEntitlementSnapshotCache
 
     private sealed record SnapshotFileDto(
         [property: JsonPropertyName("entitlement")] EntitlementDto? Entitlement,
-        [property: JsonPropertyName("quota")] QuotaDto? Quota)
+        [property: JsonPropertyName("quota")] QuotaDto? Quota,
+        [property: JsonPropertyName("refreshedAtUtc")] string? RefreshedAtUtc = null)
     {
         public static SnapshotFileDto From(SnapshotPair pair) => new(
             pair.Entitlement is { } e ? EntitlementDto.From(e) : null,
-            pair.Quota is { } q ? QuotaDto.From(q) : null);
+            pair.Quota is { } q ? QuotaDto.From(q) : null,
+            pair.RefreshedAtUtc.ToIsoString());
 
-        public SnapshotPair? ToPair(UtcInstant refreshedAtUtc)
+        public SnapshotPair? ToPair(UtcInstant fallbackRefreshedAtUtc)
         {
             // A file that fails either half is treated as wholly unusable —
             // half-trusted billing state is worse than none.
-            if (Entitlement is not null && Entitlement.ToSnapshot() is null)
+            var entitlement = Entitlement?.ToSnapshot();
+            if (Entitlement is not null && entitlement is null)
             {
                 return null;
             }
 
-            if (Quota is not null && Quota.ToSnapshot() is null)
+            var quota = Quota?.ToSnapshot();
+            if (Quota is not null && quota is null)
             {
                 return null;
             }
 
-            return new SnapshotPair(Entitlement?.ToSnapshot(), Quota?.ToSnapshot(), refreshedAtUtc);
+            var refreshedAt = RefreshedAtUtc is { } raw
+                && UtcInstant.TryParse(PlainString.From(raw), out var parsed)
+                ? parsed
+                : fallbackRefreshedAtUtc;
+
+            return new SnapshotPair(entitlement, quota, refreshedAt);
         }
     }
 }

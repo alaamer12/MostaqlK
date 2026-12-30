@@ -121,7 +121,7 @@ public class PollForegroundService : Service
         {
             var services = IPlatformApplication.Current?.Services;
             var mobile = services?.GetService<IMobileFeatureFacade>();
-            if (mobile is not null && !mobile.CanUseBackgroundPolling.Value)
+            if (mobile is null || !mobile.CanUseBackgroundPolling.Value)
             {
                 return;
             }

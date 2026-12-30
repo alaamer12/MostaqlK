@@ -8,6 +8,7 @@ using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Jobs;
 using MostaqlK.Admin.Security;
 using MostaqlK.Core;
+using MostaqlK.Core.Business;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
@@ -73,6 +74,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         _discoveries = discoveries.ToDictionary(service => service.Source, service => service);
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "persistence failures map to IngestionErrors.PersistenceFailed returned via Result")]
     public async Task<Result<AdminPipelineStatus>> GetStatusAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -138,6 +140,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         CancellationToken cancellationToken = default) =>
         _store.GetSourceSnapshotsAsync(cancellationToken);
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "startup recovery failures are logged as Warning; durable runs remain queued for retry")]
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         try
@@ -203,6 +206,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "enqueue failures are logged, marked failed on the durable run, and returned via Result")]
     private async Task<Result<OperationReference>> RunNowCoreAsync(
         SourceId? source,
         CancellationToken cancellationToken)
@@ -259,6 +263,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
     /// re-orders existing queue state — lane scheduling, rate budgets, enablement, and lease
     /// fencing all still apply, so "now" means the next available slot, never a bypass.
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "unknown or disabled sources return explicit IngestionErrors via Result")]
     public async Task<Result<EnrichmentRequestOutcome>> RequestProjectEnrichmentAsync(
         SourceId source,
         SiteProjectId siteProjectId,
@@ -290,6 +295,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         return Result<EnrichmentRequestOutcome>.Ok(outcome);
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "audit and enqueue failures mark the durable run failed and return IngestionErrors via Result")]
     private async Task<Result<bool>> EnsureManualRunScheduledAsync(
         JobRunSnapshot run,
         SourceId? source,
@@ -384,13 +390,14 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "audit and persistence failures are recorded and returned via Result")]
     public async Task<Result<PlainBool>> SetRunningAsync(PlainBool isRunning, CancellationToken cancellationToken = default)
     {
         try
         {
             await _audit.RecordAsync("pipeline.running", "global", "attempt", payload: new { isRunning = isRunning.Value }, cancellationToken: cancellationToken);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
         }
@@ -412,14 +419,14 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             {
                 await _audit.RecordAsync("pipeline.running", "global", "success", payload: new { isRunning = isRunning.Value }, cancellationToken: cancellationToken);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
             }
 
             return Result<PlainBool>.Ok(PlainBool.True);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
             await _audit.RecordSystemAsync("pipeline.running", "global", "failure", error.Code.Value, cancellationToken: cancellationToken);
@@ -427,6 +434,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "audit, last-enabled-source, and persistence failures are recorded and returned via Result")]
     public async Task<Result<PlainBool>> SetSourceEnabledAsync(
         SourceId source,
         PlainBool enabled,
@@ -441,7 +449,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         {
             await _audit.RecordAsync("pipeline.source", source.ToString(), "attempt", payload: new { enabled = enabled.Value }, cancellationToken: cancellationToken);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
         }
@@ -464,14 +472,14 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             {
                 await _audit.RecordAsync("pipeline.source", source.ToString(), "success", payload: new { enabled = enabled.Value }, cancellationToken: cancellationToken);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 return Result<PlainBool>.Err(IngestionErrors.AuditFailed(exception));
             }
 
             return Result<PlainBool>.Ok(PlainBool.True);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             var error = IngestionErrors.PersistenceFailed(ex);
             await _audit.RecordSystemAsync("pipeline.source", source.ToString(), "failure", error.Code.Value, cancellationToken: cancellationToken);
@@ -479,6 +487,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "pipeline dispatcher logs failures and marks the durable job run Failed or Cancelled")]
     public async Task ExecutePipelineAsync(
         OperationId logicalRunKey,
         SourceId? source,
@@ -572,6 +581,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "lifecycle dispatcher logs failures and marks the durable job run Failed or Cancelled")]
     public async Task ExecuteLifecycleAsync(
         OperationId logicalRunKey,
         SourceId? source,
@@ -666,6 +676,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "discovery failures are logged, released on the lease, and recorded on runtime status")]
     private async Task<DiscoveryAttempt> DiscoverOnceAsync(
         SourceId source,
         PlainBool force,
@@ -728,8 +739,8 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             var result = await discovery.DiscoverAsync(MostaqlK.Types.Brands.QueryString.From(PlainString.From(query)), cancellationToken);
             if (result.IsError.Value)
             {
-                var outcome = HttpFailureClassifier.Classify(result.Error);
-                if (outcome.RateLimited.Value)
+                var assessment = HttpFailurePolicy.ClassifyTransport(result.Error);
+                if (assessment.Signal == TransportSignalKind.RateLimited429)
                 {
                     runtime.Rate.OnRateLimited();
                     runtime.Scheduler.FreezeColdLane(runtime.Rate.Backoff);
@@ -809,6 +820,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "unregistered source returns IngestionErrors.SourceUnknown via Result")]
     private Result<IReadOnlyList<SourceId>> ResolveSources(SourceId? source)
     {
         if (source is not { } sourceId)

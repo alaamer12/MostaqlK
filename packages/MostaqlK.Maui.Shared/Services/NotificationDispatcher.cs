@@ -21,9 +21,11 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
     private readonly ISettingsRepository _settings;
     private readonly PlatformEnablement _enablement;
     private readonly IProjectRepository? _projectRepository;
+    private readonly Action<Action> _marshal;
     private readonly IDisposable? _enablementSubscription;
     private readonly IDisposable? _policySubscription;
     private readonly Lock _historyGate = new();
+    private readonly Lock _hydrateGate = new();
     private readonly List<ProjectSummary> _history = [];
     private readonly HashSet<SourceId> _hydratedSources = [];
 
@@ -54,7 +56,8 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
         ISettingsRepository settings,
         PlatformEnablement enablement,
         IAuthorityBus? authorityBus = null,
-        IProjectRepository? projectRepository = null)
+        IProjectRepository? projectRepository = null,
+        Action<Action>? marshal = null)
     {
         _toastSender = toastSender;
         _grouper = grouper;
@@ -62,6 +65,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
         _settings = settings;
         _enablement = enablement;
         _projectRepository = projectRepository;
+        _marshal = marshal ?? (static action => action());
         _grouper.OnFlush += HandleFlush;
 
         if (authorityBus is not null)
@@ -111,9 +115,10 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
         }
     }
 
-    /// <summary>Disposes authority bus subscriptions created by this dispatcher.</summary>
+    /// <summary>Disposes authority bus and grouper subscriptions created by this dispatcher.</summary>
     public void Dispose()
     {
+        _grouper.OnFlush -= HandleFlush;
         _enablementSubscription?.Dispose();
         _policySubscription?.Dispose();
     }
@@ -183,7 +188,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
             }
 
             _globalStatus.IncrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(projects.Count)));
-            HistoryChanged?.Invoke();
+            RaiseHistoryChanged();
         }
 
         return Task.FromResult(Result<PlainBool>.Ok(PlainBool.True));
@@ -235,7 +240,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
     private void EnforcePerSourceCap()
     {
         var counts = new Dictionary<SourceId, int>();
-        for (var i = _history.Count - 1; i >= 0; i--)
+        for (var i = 0; i < _history.Count;)
         {
             var source = _history[i].Source;
             var seen = counts.TryGetValue(source, out var count) ? count + 1 : 1;
@@ -244,38 +249,90 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
             {
                 _history.RemoveAt(i);
             }
+            else
+            {
+                i++;
+            }
+        }
+    }
+
+    private void RaiseHistoryChanged()
+    {
+        try
+        {
+            _marshal(() =>
+            {
+                var handler = HistoryChanged;
+                if (handler is null)
+                {
+                    return;
+                }
+
+                foreach (var subscriber in handler.GetInvocationList())
+                {
+                    try
+                    {
+                        ((Action)subscriber)();
+                    }
+                    catch (Exception ex)
+                    {
+                        InteractionLogger.Fault(PlainString.From("NotificationDispatcher.HistoryChanged"), ex);
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("NotificationDispatcher.HistoryChanged.Marshal"), ex);
         }
     }
 
     /// <inheritdoc cref="INotificationDispatcher.MarkHistoryAsRead()"/>
     public void MarkHistoryAsRead()
     {
+        var unreadRemoved = 0;
         lock (_historyGate)
         {
             foreach (var project in _history)
             {
-                project.IsUnread = PlainBool.False;
+                if (project.IsUnread.Value)
+                {
+                    project.IsUnread = PlainBool.False;
+                    unreadRemoved++;
+                }
             }
         }
 
-        HistoryChanged?.Invoke();
+        if (unreadRemoved > 0)
+        {
+            _globalStatus.DecrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(unreadRemoved)));
+        }
+
+        RaiseHistoryChanged();
     }
 
     /// <inheritdoc cref="INotificationDispatcher.MarkHistoryAsRead(SourceId)"/>
     public void MarkHistoryAsRead(SourceId source)
     {
+        var unreadRemoved = 0;
         lock (_historyGate)
         {
             foreach (var project in _history)
             {
-                if (project.Source == source)
+                if (project.Source == source && project.IsUnread.Value)
                 {
                     project.IsUnread = PlainBool.False;
+                    unreadRemoved++;
                 }
             }
         }
 
-        HistoryChanged?.Invoke();
+        if (unreadRemoved > 0)
+        {
+            _globalStatus.DecrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(unreadRemoved)));
+        }
+
+        RaiseHistoryChanged();
     }
 
     /// <inheritdoc cref="INotificationDispatcher.MarkItemAsRead"/>
@@ -296,13 +353,15 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
 
         if (changed)
         {
-            HistoryChanged?.Invoke();
+            _globalStatus.DecrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(1)));
+            RaiseHistoryChanged();
         }
     }
 
     /// <inheritdoc cref="INotificationDispatcher.SyncProjectReadState"/>
     public void SyncProjectReadState(SourceProjectId projectId, PlainBool isUnread)
     {
+        var delta = 0;
         var changed = false;
         lock (_historyGate)
         {
@@ -313,29 +372,54 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
                     && project.IsUnread.Value != isUnread.Value)
                 {
                     project.IsUnread = isUnread;
+                    delta += isUnread.Value ? 1 : -1;
                     changed = true;
                 }
             }
         }
 
+        if (delta > 0)
+        {
+            _globalStatus.IncrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(delta)));
+        }
+        else if (delta < 0)
+        {
+            _globalStatus.DecrementUnreadNotificationCount(PositiveInt.From(PlainInt.From(-delta)));
+        }
+
         if (changed)
         {
-            HistoryChanged?.Invoke();
+            RaiseHistoryChanged();
         }
     }
 
     /// <inheritdoc cref="INotificationDispatcher.UpdateProjectSummary"/>
     public void UpdateProjectSummary(ProjectSummary updated)
     {
+        if (UpdateSummaryInLock(updated))
+        {
+            RaiseHistoryChanged();
+        }
+    }
+
+    /// <summary>
+    /// Batched summary refresh: updates all matching history rows under one lock and raises
+    /// <see cref="HistoryChanged"/> at most once if any display-relevant field actually changed.
+    /// </summary>
+    public void UpdateProjectSummaries(IReadOnlyList<ProjectSummary> updates)
+    {
+        if (updates.Count == 0)
+        {
+            return;
+        }
+
         var changed = false;
         lock (_historyGate)
         {
-            for (var i = 0; i < _history.Count; i++)
+            foreach (var updated in updates)
             {
-                var row = _history[i];
-                if (row.Source == updated.Source && row.ProjectId == updated.ProjectId)
+                if (UpdateSummaryLocked(updated))
                 {
-                    _history[i] = updated;
                     changed = true;
                 }
             }
@@ -343,16 +427,66 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
 
         if (changed)
         {
-            HistoryChanged?.Invoke();
+            RaiseHistoryChanged();
         }
     }
+
+    private bool UpdateSummaryInLock(ProjectSummary updated)
+    {
+        lock (_historyGate)
+        {
+            return UpdateSummaryLocked(updated);
+        }
+    }
+
+    private bool UpdateSummaryLocked(ProjectSummary updated)
+    {
+        var changed = false;
+        for (var i = 0; i < _history.Count; i++)
+        {
+            var row = _history[i];
+            if (row.Source != updated.Source || row.ProjectId != updated.ProjectId)
+            {
+                continue;
+            }
+
+            if (HasSummaryDelta(row, updated))
+            {
+                _history[i] = updated;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool HasSummaryDelta(ProjectSummary current, ProjectSummary next) =>
+        current.IsUnread.Value != next.IsUnread.Value
+        || current.EnrichmentStatus != next.EnrichmentStatus
+        || !string.Equals(current.Title.Primitive.Value, next.Title.Primitive.Value, StringComparison.Ordinal)
+        || !string.Equals(current.Budget?.Primitive.Value, next.Budget?.Primitive.Value, StringComparison.Ordinal)
+        || !string.Equals(current.SkillsText.Value, next.SkillsText.Value, StringComparison.Ordinal)
+        || !string.Equals(current.Description.Value, next.Description.Value, StringComparison.Ordinal)
+        || !string.Equals(current.ProposalCountText.Value, next.ProposalCountText.Value, StringComparison.Ordinal)
+        || !string.Equals(current.PublishTimeText.Value, next.PublishTimeText.Value, StringComparison.Ordinal);
 
     /// <inheritdoc cref="INotificationDispatcher.HydrateForSourceAsync"/>
     public async Task HydrateForSourceAsync(SourceId source, PlainBool force = default, CancellationToken cancellationToken = default)
     {
-        if (_projectRepository is null || (!force.Value && !_hydratedSources.Add(source)))
+        if (_projectRepository is null)
         {
             return;
+        }
+
+        if (!force.Value)
+        {
+            lock (_hydrateGate)
+            {
+                if (!_hydratedSources.Add(source))
+                {
+                    return;
+                }
+            }
         }
 
         var result = await _projectRepository.GetRecentAsync(
@@ -361,7 +495,10 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
             cancellationToken).ConfigureAwait(false);
         if (!result.IsOk.Value)
         {
-            _hydratedSources.Remove(source);
+            lock (_hydrateGate)
+            {
+                _hydratedSources.Remove(source);
+            }
             return;
         }
 
@@ -387,7 +524,7 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
 
         if (added)
         {
-            HistoryChanged?.Invoke();
+            RaiseHistoryChanged();
         }
     }
 
@@ -400,6 +537,6 @@ public sealed class NotificationDispatcher : INotificationDispatcher, IDisposabl
         }
 
         _globalStatus.ResetUnreadNotificationCount();
-        HistoryChanged?.Invoke();
+        RaiseHistoryChanged();
     }
 }

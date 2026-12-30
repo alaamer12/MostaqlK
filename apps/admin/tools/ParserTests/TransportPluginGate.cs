@@ -23,11 +23,14 @@ internal static partial class TransportPluginGate
     [
         "nafezly",
         "upwork",
+        "elharefa",
         "freelancer",
         "khamsat",
         "mostaql\\.com",
         "SourceId\\.Mostaql\\b",
         "SourceId\\.Nafezly\\b",
+        "SourceId\\.Upwork\\b",
+        "SourceId\\.Elharefa\\b",
     ];
 
     [GeneratedRegex(@"\bnew\s+(?:HttpClient|SocketsHttpHandler)\s*\(", RegexOptions.CultureInvariant, 1000)]
@@ -83,7 +86,7 @@ internal static partial class TransportPluginGate
         }
 
         check("tp-gate: every ISourceDescriptor implementation declares Transport explicitly",
-            scanned >= 2 && missing.Count == 0,
+            scanned >= 4 && missing.Count == 0,
             $"scanned={scanned} missing=[{string.Join(", ", missing)}]");
     }
 
@@ -179,7 +182,7 @@ internal static partial class TransportPluginGate
 
                     foreach (string token in SiteVendorTokens)
                     {
-                        if (Regex.IsMatch(line, token, RegexOptions.CultureInvariant))
+                        if (Regex.IsMatch(line, token, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase))
                         {
                             violations.Add($"{rel}: {line.Trim()}");
                             break;

@@ -22,10 +22,11 @@ public sealed class SavedProjectsStore
 
     private readonly ISavedProjectRepository _repository;
     private readonly Func<CancellationToken, Task>? _importLegacyBookmarks;
+    private readonly Action<Action> _marshal;
     private readonly SemaphoreSlim _hydrateLock = new(1, 1);
     private readonly System.Threading.Lock _gate = new();
     private HashSet<SourceProjectId> _ids = [];
-    private bool _hydrated;
+    private volatile bool _hydrated;
 
     /// <summary>DB-backed bookmark set over <c>saved_projects</c> (schema v13).</summary>
     /// <param name="importLegacyBookmarks">
@@ -33,12 +34,15 @@ public sealed class SavedProjectsStore
     /// The mobile host injects <c>LegacySavedBookmarksImporter.ImportAsync</c>; headless hosts
     /// pass <see langword="null"/> (no legacy data exists off-device).
     /// </param>
+    /// <param name="marshal">Optional UI-thread marshal for <see cref="Changed"/>.</param>
     public SavedProjectsStore(
         ISavedProjectRepository repository,
-        Func<CancellationToken, Task>? importLegacyBookmarks = null)
+        Func<CancellationToken, Task>? importLegacyBookmarks = null,
+        Action<Action>? marshal = null)
     {
         _repository = repository;
         _importLegacyBookmarks = importLegacyBookmarks;
+        _marshal = marshal ?? (static action => action());
     }
 
     /// <summary>Raised after any successful mutation or refresh.</summary>
@@ -96,13 +100,13 @@ public sealed class SavedProjectsStore
                 {
                     _ids = new HashSet<SourceProjectId>(result.Value);
                 }
+
+                _hydrated = true;
             }
             else
             {
                 InteractionLogger.Failure(PlainString.From("SavedProjectsStore.Hydrate"), result.Error);
             }
-
-            _hydrated = true;
         }
         finally
         {
@@ -137,7 +141,7 @@ public sealed class SavedProjectsStore
                 _ids = new HashSet<SourceProjectId>(result.Value);
             }
 
-            Changed?.Invoke();
+            RaiseChanged();
         }
     }
 
@@ -164,7 +168,7 @@ public sealed class SavedProjectsStore
             }
         }
 
-        Changed?.Invoke();
+        RaiseChanged();
         return PlainBool.True;
     }
 
@@ -198,10 +202,41 @@ public sealed class SavedProjectsStore
                 }
             }
 
-            return PlainBool.False;
+            return PlainBool.From(!isSaved.Value);
         }
 
-        Changed?.Invoke();
+        RaiseChanged();
         return isSaved;
+    }
+
+    private void RaiseChanged()
+    {
+        try
+        {
+            _marshal(() =>
+            {
+                var handler = Changed;
+                if (handler is null)
+                {
+                    return;
+                }
+
+                foreach (var subscriber in handler.GetInvocationList())
+                {
+                    try
+                    {
+                        ((Action)subscriber)();
+                    }
+                    catch (Exception ex)
+                    {
+                        InteractionLogger.Fault(PlainString.From("SavedProjectsStore.Changed"), ex);
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("SavedProjectsStore.Changed.Marshal"), ex);
+        }
     }
 }

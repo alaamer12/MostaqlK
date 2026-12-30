@@ -47,10 +47,10 @@ public sealed class UpworkBronzeSchemaModule : ISchemaModule
             engagement_type_code TEXT,
             contractor_tier      INTEGER,
             positions_to_hire    INTEGER,
-            is_contract_to_hire  INTEGER,
-            was_renewed          INTEGER,
-            hiring_now           INTEGER,
-            hide_budget          INTEGER,
+            is_contract_to_hire  INTEGER CHECK (is_contract_to_hire IS NULL OR is_contract_to_hire IN (0, 1)),
+            was_renewed          INTEGER CHECK (was_renewed IS NULL OR was_renewed IN (0, 1)),
+            hiring_now           INTEGER CHECK (hiring_now IS NULL OR hiring_now IN (0, 1)),
+            hide_budget          INTEGER CHECK (hide_budget IS NULL OR hide_budget IN (0, 1)),
             duration_label       TEXT,
             workload             TEXT,
             category_name        TEXT,
@@ -78,7 +78,8 @@ public sealed class UpworkBronzeSchemaModule : ISchemaModule
             unanswered_invites   INTEGER,
             invitations_sent     INTEGER,
             buyer_key            TEXT,
-            enrichment_status    TEXT NOT NULL DEFAULT 'Pending',
+            enrichment_status    TEXT NOT NULL DEFAULT 'Pending'
+                CHECK (enrichment_status IN ('Pending', 'Enriched', 'Failed')),
             discovered_at_utc    TEXT NOT NULL,
             enriched_at_utc      TEXT,
             payload_hash         TEXT
@@ -89,10 +90,11 @@ public sealed class UpworkBronzeSchemaModule : ISchemaModule
 
         CREATE TABLE IF NOT EXISTS upwork_job_skills (
             site_project_id INTEGER NOT NULL,
-            ordinal         INTEGER NOT NULL,
+            ordinal         INTEGER NOT NULL CHECK (ordinal >= 0),
             name            TEXT NOT NULL,
             url             TEXT,
-            PRIMARY KEY (site_project_id, ordinal)
+            PRIMARY KEY (site_project_id, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES upwork_jobs(site_project_id) ON DELETE CASCADE
         );
 
         -- Source-declared attribute facts (display + drift evidence). Bronze
@@ -103,12 +105,13 @@ public sealed class UpworkBronzeSchemaModule : ISchemaModule
             site_project_id  INTEGER NOT NULL,
             attribute_key    TEXT NOT NULL,
             section          TEXT NOT NULL,
-            ordinal          INTEGER NOT NULL DEFAULT 0,
+            ordinal          INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
             raw_value        TEXT,
             normalized_value TEXT,
             value_kind       TEXT NOT NULL,
             unit             TEXT,
-            PRIMARY KEY (site_project_id, attribute_key, ordinal)
+            PRIMARY KEY (site_project_id, attribute_key, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES upwork_jobs(site_project_id) ON DELETE CASCADE
         );
 
         -- Buyer attribute facts captured at detail time, keyed by the buyer
@@ -117,7 +120,7 @@ public sealed class UpworkBronzeSchemaModule : ISchemaModule
             owner_key        TEXT NOT NULL,
             attribute_key    TEXT NOT NULL,
             section          TEXT NOT NULL,
-            ordinal          INTEGER NOT NULL DEFAULT 0,
+            ordinal          INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
             raw_value        TEXT,
             normalized_value TEXT,
             value_kind       TEXT NOT NULL,

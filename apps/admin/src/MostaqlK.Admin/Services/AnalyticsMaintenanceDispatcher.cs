@@ -22,6 +22,7 @@ public sealed class AnalyticsMaintenanceDispatcher(
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "unsupported operations, audit failures, and enqueue failures return explicit DomainError via Result")]
     public async Task<Result<OperationReference>> RunNowAsync(
         MaintenanceOperation operation,
         CancellationToken cancellationToken = default)
@@ -52,7 +53,7 @@ public sealed class AnalyticsMaintenanceDispatcher(
             {
                 await audit.RecordAsync("analytics.maintenance", normalized, "attempt", cancellationToken: cancellationToken);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 var error = IngestionErrors.AuditFailed(exception);
                 await store.MarkRunEnqueueFailedAsync(run.LogicalRunKey, error.Code.AsPlain().Value is { } codeStr ? FailureCode.From(PlainString.From(codeStr)) : FailureCode.From(error.Code.AsPlain()), CancellationToken.None);
@@ -80,7 +81,7 @@ public sealed class AnalyticsMaintenanceDispatcher(
                     hangfireJobId = jobId,
                 }, cancellationToken: cancellationToken);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 return Result<OperationReference>.Err(IngestionErrors.AuditFailed(exception));
             }

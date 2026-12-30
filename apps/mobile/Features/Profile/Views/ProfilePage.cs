@@ -209,10 +209,13 @@ public sealed class ProfilePage : ContentPage
             _globalStatus.PropertyChanged += OnGlobalStatusChanged;
         }
 
+        CookieStore.AnyCookiesChanged -= OnAnyCookiesChanged;
+        CookieStore.AnyCookiesChanged += OnAnyCookiesChanged;
+
         // Authority signals reload the profile live (reactive plan R4.4): a finished background
         // ProfileCrawlRunner pass lands SiteFacts/CrawledAt without pull-to-refresh, cookie
         // invalidation refreshes the session card, and platform enablement flips re-evaluate
-        // the disabled state. Loads coalesce to one in-flight pass.
+        // the platforms list and disabled state. Loads coalesce to one in-flight pass.
         if (_authorityBus is not null)
         {
             _authoritySubscriptions.Add(_authorityBus.Subscribe<ProfileSnapshotRecorded>(envelope =>
@@ -235,7 +238,19 @@ public sealed class ProfilePage : ContentPage
                 {
                     QueueSignalLoad();
                 }
+                else
+                {
+                    MainThread.BeginInvokeOnMainThread(RenderPlatforms);
+                }
             }));
+        }
+    }
+
+    private void OnAnyCookiesChanged(SourceId source)
+    {
+        if (source == _globalStatus?.ActiveSource)
+        {
+            QueueSignalLoad();
         }
     }
 
@@ -272,6 +287,8 @@ public sealed class ProfilePage : ContentPage
         {
             _globalStatus.PropertyChanged -= OnGlobalStatusChanged;
         }
+
+        CookieStore.AnyCookiesChanged -= OnAnyCookiesChanged;
 
         foreach (var subscription in _authoritySubscriptions)
         {

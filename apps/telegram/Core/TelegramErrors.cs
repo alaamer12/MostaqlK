@@ -4,7 +4,7 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>
-/// Single-origin Telegram bot error codes (TG-001..TG-011, contract §6.2). Every expected
+/// Single-origin Telegram bot error codes (TG-001..TG-012, contract §6.2). Every expected
 /// failure returns a <see cref="DomainError"/> through these factories — never thrown,
 /// never stringly-typed. Throw contract reserved for startup config and schema faults.
 /// </summary>
@@ -25,31 +25,32 @@ public static class TelegramErrors
     public const string CodeQueryRejected = "TG-012";
 
     /// <summary>True when <paramref name="error"/> is the TG-003 blocked-bot outcome.</summary>
-    public static bool IsBlocked(DomainError? error) =>
-        string.Equals(error?.Code.Value, CodeBlocked, StringComparison.Ordinal);
+    public static PlainBool IsBlocked(DomainError? error) =>
+        PlainBool.From(string.Equals(error?.Code.Value, CodeBlocked, StringComparison.Ordinal));
 
-    private static DomainError Make(string code, string message, string fix) =>
+    private static DomainError Make(string code, string message, string fix, Exception? cause = null) =>
         new(
             NonEmptyString.From(PlainString.From(code)),
             NonEmptyString.From(PlainString.From(message)),
             NonEmptyString.From(PlainString.From(message)),
-            NonEmptyString.From(PlainString.From(fix)));
+            NonEmptyString.From(PlainString.From(fix)),
+            Cause: cause);
 
     /// <summary>TG-001 — invalid or oversized callback_data payload.</summary>
     public static DomainError InvalidCallback() =>
         Make(CodeInvalidCallback, "The callback payload is invalid or oversized.", "Ask the user to retry the action.");
 
     /// <summary>TG-002 — Telegram returned 429; honor Retry-After.</summary>
-    public static DomainError TelegramRateLimited() =>
-        Make(CodeRateLimited, "Telegram rate limit hit.", "Retry after the server-provided delay.");
+    public static DomainError TelegramRateLimited(Exception? cause = null) =>
+        Make(CodeRateLimited, "Telegram rate limit hit.", "Retry after the server-provided delay.", cause);
 
     /// <summary>TG-003 — Telegram returned 403: the user blocked the bot.</summary>
-    public static DomainError TelegramBlocked() =>
-        Make(CodeBlocked, "The user blocked the bot.", "Mark the subscriber blocked; stop deliveries.");
+    public static DomainError TelegramBlocked(Exception? cause = null) =>
+        Make(CodeBlocked, "The user blocked the bot.", "Mark the subscriber blocked; stop deliveries.", cause);
 
     /// <summary>TG-004 — Platform API transient failure (timeout, 5xx, network).</summary>
-    public static DomainError PlatformApiTransient() =>
-        Make(CodePlatformTransient, "The Platform API is temporarily unavailable.", "Retry with backoff; keep the feed cursor.");
+    public static DomainError PlatformApiTransient(Exception? cause = null) =>
+        Make(CodePlatformTransient, "The Platform API is temporarily unavailable.", "Retry with backoff; keep the feed cursor.", cause);
 
     /// <summary>TG-005 — Platform API 404: platform.api_v1 flag is OFF.</summary>
     public static DomainError PlatformApiDisabled() =>
@@ -68,8 +69,8 @@ public static class TelegramErrors
         Make(CodeSignupsPaused, "New sign-ups are currently paused.", "Retry later or contact the operator.");
 
     /// <summary>TG-009 — SQLite busy or write failure on telegram.sv1.db.</summary>
-    public static DomainError StoreBusy() =>
-        Make(CodeStoreBusy, "The local store is busy.", "Retry after the busy timeout; check WAL health.");
+    public static DomainError StoreBusy(Exception? cause = null) =>
+        Make(CodeStoreBusy, "The local store is busy.", "Retry after the busy timeout; check WAL health.", cause);
 
     /// <summary>Startup failure: bot token missing (throw contract, not a DomainError).</summary>
     public static InvalidOperationException MissingBotToken() =>
@@ -80,8 +81,8 @@ public static class TelegramErrors
         Make(CodeUnknownInput, "The input was not recognized.", "Show the help text.");
 
     /// <summary>TG-011 — Telegram Bot API transport failure (timeout, network, non-API exception).</summary>
-    public static DomainError TransportTransient() =>
-        Make(CodeTransportTransient, "The Telegram Bot API is temporarily unavailable.", "Retry with backoff.");
+    public static DomainError TransportTransient(Exception? cause = null) =>
+        Make(CodeTransportTransient, "The Telegram Bot API is temporarily unavailable.", "Retry with backoff.", cause);
 
     /// <summary>TG-012 — Platform API 422: the source's own listing rejected the saved query.</summary>
     public static DomainError QueryRejected() =>

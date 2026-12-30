@@ -1,27 +1,33 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using MostaqlK.Core;
 using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Types.Brands;
 
 namespace MostaqlK.Admin.Api.Platform;
 
 /// <summary>
 /// <c>GET /api/v1/sources</c> — OCP discovery feed: every registered
-/// <see cref="ISourceDescriptor"/> projected to the contract shape (id, display name, currency,
-/// full <c>/fc</c> capability manifest, and ar/en lexicon). A new source module appears here
-/// with zero edits — the consumer onboarding surface stays source-agnostic.
+/// <see cref="ISourceDescriptor"/> projected through <see cref="CapabilityEvaluator.EvaluateEffective"/>
+/// and <see cref="LexiconResolver"/> honoring <c>Accept-Language</c> quality weights
+/// and preserving both <c>plural</c> forms and unsupported <c>reason</c> metadata.
 /// </summary>
-public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore feed, PlatformEnablement enablement) : IPlatformApiModule
+public sealed class SourcesApiModule(
+    SourceRegistry sources,
+    PlatformFeedStore feed,
+    PlatformEnablement enablement) : IPlatformApiModule
 {
-    /// <summary>Allowlisted descriptor fields for <c>fieldMask</c> on the sources collection.</summary>
     private static readonly IReadOnlySet<string> SourceFields = new HashSet<string>(StringComparer.Ordinal)
     {
         "sourceId", "displayName", "displayNameEn", "currencyIso", "currencyPlacement",
-        "capabilities", "lexicon", "canonicalUrlPattern",
+        "capabilities", "capabilityReasons", "lexicon", "canonicalUrlPattern",
     };
 
     /// <inheritdoc />
@@ -30,7 +36,7 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
         group.MapGet(V1ApiRoutes.Sources, ListSourcesAsync).WithName("ListSources");
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "store failure is logged and mapped to a sanitized problem")]
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "store failure is logged and mapped to a sanitized problem")]
     private async Task<IResult> ListSourcesAsync(HttpContext http, CancellationToken cancellationToken)
     {
         if (!PlatformApiModuleSupport.HasScope(http, ApiConsumerScopes.SourcesRead))
@@ -39,14 +45,12 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
             return Results.Empty;
         }
 
-        // Only sources that actually have enriched feed rows are consumer-visible — a
-        // registered-but-empty source would advertise capabilities with no data behind them.
         IReadOnlyList<string> feedSourceIds;
         try
         {
             feedSourceIds = await feed.ListFeedSourceIdsAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var logger = http.RequestServices.GetService<ILogger<SourcesApiModule>>();
             logger?.LogError(exception, "Platform API store failure on {Path}", http.Request.Path.Value);
@@ -60,18 +64,23 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
             return Results.Empty;
         }
 
+        var flagEvaluator = http.RequestServices.GetService<IFeatureFlagEvaluator>();
+        var requestedLanguage = ResolveAcceptLanguage(http.Request.Headers.AcceptLanguage.ToString());
+
         var feedSet = new HashSet<string>(feedSourceIds, StringComparer.Ordinal);
         var array = new JsonArray();
         foreach (var descriptor in sources.All)
         {
-            // A disabled platform is network silence — consumers must not discover it here.
             if (!feedSet.Contains(descriptor.Id.ToString())
                 || !enablement.IsEnabled(descriptor.Id).Value)
             {
                 continue;
             }
 
-            if (PlatformApiModuleSupport.Masked(DescriptorJson(descriptor), string.Empty, mask) is JsonObject projected)
+            if (PlatformApiModuleSupport.Masked(
+                DescriptorJson(descriptor, sources.All, flagEvaluator, requestedLanguage),
+                string.Empty,
+                mask) is JsonObject projected)
             {
                 array.Add(projected);
             }
@@ -80,36 +89,57 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
         return PlatformApiModuleSupport.Json(new JsonObject { ["sources"] = array });
     }
 
-    private static JsonObject DescriptorJson(ISourceDescriptor descriptor)
+    private static JsonObject DescriptorJson(
+        ISourceDescriptor descriptor,
+        IReadOnlyList<ISourceDescriptor> allSources,
+        IFeatureFlagEvaluator? flagEvaluator,
+        LanguageTag requestedLanguage)
     {
-        // /fc ancestor walk: undeclared micro-capabilities inherit their nearest declared
-        // ancestor (restrictive Unsupported ceiling included) instead of flat-missing.
         var capabilities = new JsonObject();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var declaration in descriptor.CapabilityManifest.Declarations
-                     .OrderBy(d => d.Id.ToString(), StringComparer.Ordinal))
-        {
-            seen.Add(declaration.Id.ToString());
-            capabilities[declaration.Id.ToString()] = AvailabilityWire(declaration.Availability);
-        }
+        var capabilityReasons = new JsonObject();
+        var orderedIds = new SortedSet<CapabilityId>(
+            descriptor.CapabilityManifest.Declarations.Select(d => d.Id)
+                .Concat(CapabilityCatalog.BaselineDefinitions.Select(static d => d.Id)),
+            Comparer<CapabilityId>.Create((a, b) => string.CompareOrdinal(a.ToString(), b.ToString())));
 
-        foreach (var baselineId in CapabilityCatalog.BaselineDefinitions.Select(static d => d.Id))
+        foreach (var capId in orderedIds)
         {
-            var id = baselineId.ToString();
-            if (!seen.Contains(id))
+            var eval = CapabilityEvaluator.EvaluateEffective([descriptor], capId, allSources, flagEvaluator);
+            var idWire = capId.ToString();
+            capabilities[idWire] = eval.CoverageMode switch
             {
-                capabilities[id] = AvailabilityWire(
-                    descriptor.CapabilityManifest.Resolve(baselineId).EffectiveAvailability);
+                CapabilityCoverageMode.Unavailable => "Unavailable",
+                CapabilityCoverageMode.Partial => "Partial",
+                _ => descriptor.CapabilityManifest.Resolve(capId).EffectiveAvailability switch
+                {
+                    CapabilityAvailability.Unsupported => "Unavailable",
+                    CapabilityAvailability.AuthenticatedOnly or CapabilityAvailability.Partial => "Partial",
+                    _ => "Full",
+                },
+            };
+
+            if (eval.UnsupportedSources.Count > 0)
+            {
+                capabilityReasons[idWire] = eval.UnsupportedSources[0].Reason.Value;
+            }
+            else if (eval.CoverageMode == CapabilityCoverageMode.Unavailable)
+            {
+                var resolution = descriptor.CapabilityManifest.Resolve(capId);
+                if (resolution.Declaration?.Reason is { } declReason)
+                {
+                    capabilityReasons[idWire] = declReason.Value;
+                }
             }
         }
 
         var lexicon = new JsonObject
         {
-            ["ar"] = LexiconJson(descriptor.Lexicon, ar: true),
-            ["en"] = LexiconJson(descriptor.Lexicon, ar: false),
+            ["ar"] = LexiconJson(descriptor, LanguageTag.Arabic),
+            ["en"] = LexiconJson(descriptor, LanguageTag.English),
+            ["resolved"] = LexiconJson(descriptor, requestedLanguage),
         };
 
-        return new JsonObject
+        var obj = new JsonObject
         {
             ["sourceId"] = descriptor.Id.ToString(),
             ["displayName"] = descriptor.DisplayNameAr.Value,
@@ -120,28 +150,74 @@ public sealed class SourcesApiModule(SourceRegistry sources, PlatformFeedStore f
             ["lexicon"] = lexicon,
             ["canonicalUrlPattern"] = descriptor.CanonicalProjectUrlPattern.AsPlain().Value,
         };
+
+        if (capabilityReasons.Count > 0)
+        {
+            obj["capabilityReasons"] = capabilityReasons;
+        }
+
+        return obj;
     }
 
-    private static string AvailabilityWire(CapabilityAvailability availability) => availability switch
-    {
-        CapabilityAvailability.Unsupported => "Unavailable",
-        CapabilityAvailability.AuthenticatedOnly or CapabilityAvailability.Partial => "Partial",
-        _ => "Full",
-    };
-
-    private static JsonObject LexiconJson(SourceLexicon lexicon, bool ar)
+    private static JsonObject LexiconJson(ISourceDescriptor descriptor, LanguageTag language)
     {
         var map = new JsonObject();
-        foreach (var (term, form) in lexicon.Terms.OrderBy(kv => kv.Key.ToString(), StringComparer.Ordinal))
+        foreach (var term in descriptor.Lexicon.Terms.Keys.OrderBy(t => t.ToString(), StringComparer.Ordinal))
         {
+            var resolved = LexiconResolver.Resolve(term, [descriptor], language);
             map[term.ToString()] = new JsonObject
             {
-                ["singular"] = (ar ? form.SingularAr : form.SingularEn).Value,
-                ["plural"] = (ar ? form.PluralAr : form.PluralEn).Value,
+                ["singular"] = resolved.Form.Singular.Value,
+                ["plural"] = resolved.Form.Plural.Value,
             };
         }
 
         return map;
+    }
+
+    /// <summary>Parses RFC 9110 Accept-Language respecting q-weights; defaults to Arabic.</summary>
+    private static LanguageTag ResolveAcceptLanguage(string? header)
+    {
+        if (string.IsNullOrWhiteSpace(header))
+        {
+            return LanguageTag.Arabic;
+        }
+
+        LanguageTag bestTag = LanguageTag.Arabic;
+        double bestWeight = -1.0;
+
+        foreach (var part in header.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var segments = part.Split(';', StringSplitOptions.TrimEntries);
+            var tagPart = segments[0];
+            double weight = 1.0;
+            for (var i = 1; i < segments.Length; i++)
+            {
+                if (segments[i].StartsWith("q=", StringComparison.OrdinalIgnoreCase)
+                    && double.TryParse(segments[i][2..], NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedQ))
+                {
+                    weight = Math.Clamp(parsedQ, 0.0, 1.0);
+                }
+            }
+
+            if (weight <= 0 || weight <= bestWeight)
+            {
+                continue;
+            }
+
+            if (tagPart.StartsWith("en", StringComparison.OrdinalIgnoreCase))
+            {
+                bestTag = LanguageTag.English;
+                bestWeight = weight;
+            }
+            else if (tagPart.StartsWith("ar", StringComparison.OrdinalIgnoreCase))
+            {
+                bestTag = LanguageTag.Arabic;
+                bestWeight = weight;
+            }
+        }
+
+        return bestTag;
     }
 
     private static PlatformApiProblem StoreUnavailableProblem() => PlatformApiErrors.StoreUnavailable();

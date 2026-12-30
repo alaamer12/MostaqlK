@@ -1,6 +1,9 @@
 using MostaqlK.Core;
+using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.Sources;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Ports;
 
@@ -18,6 +21,27 @@ public interface ITelegramTransport
         string htmlText,
         IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? keyboard,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sends a text message (HTML parse mode) with mixed callback and inline URL buttons.
+    /// Default implementation delegates callback cells to <see cref="SendMessageAsync"/> so
+    /// minimal fakes continue compiling without edits.
+    /// </summary>
+    public Task<TelegramTransportResult<TelegramMessageId>> SendMessageWithButtonsAsync(
+        TelegramChatId chatId,
+        string htmlText,
+        IReadOnlyList<IReadOnlyList<InlineButtonCell>>? keyboard,
+        CancellationToken cancellationToken)
+    {
+        var fallback = keyboard?
+            .Select(row => (IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>)row
+                .Where(c => c.CallbackData is not null)
+                .Select(c => (c.Label.Value, c.CallbackData!.Value))
+                .ToArray())
+            .Where(row => row.Count > 0)
+            .ToArray();
+        return SendMessageAsync(chatId, htmlText, fallback is { Length: > 0 } ? fallback : null, cancellationToken);
+    }
 
     /// <summary>Edits an existing message's text/keyboard in place (onboarding UX).</summary>
     public Task<TelegramTransportResult<bool>> EditMessageAsync(
@@ -59,20 +83,33 @@ public sealed record TelegramUpdate(
     TelegramMessageId? MessageId);
 
 /// <summary>
-/// Transport outcome: value + optional typed error + retry hint. Mirrors the
-/// <see cref="Result{T}"/> contract but carries <see cref="RetryAfterSeconds"/> —
-/// Telegram's 429 hint cannot be expressed on <see cref="DomainError"/>.
+/// Transport outcome composed over single-origin <see cref="Result{T}"/>, carrying
+/// Telegram's optional <see cref="RetryAfterSeconds"/> hint for 429 pacing.
 /// </summary>
 public sealed record TelegramTransportResult<T>(
-    bool Success,
-    T? Value,
-    DomainError? Error,
-    int? RetryAfterSeconds = null);
+    Result<T> Outcome,
+    int? RetryAfterSeconds = null)
+{
+    public TelegramTransportResult(bool success, T? value, DomainError? error, int? retryAfterSeconds = null)
+        : this(
+            success ? Result<T>.Ok(value!) : Result<T>.Err(error ?? TelegramErrors.TransportTransient()),
+            retryAfterSeconds)
+    {
+    }
 
-/// <summary>Platform API v1 read client (consumer key auth).</summary>
+    public bool Success => Outcome.IsOk.Value;
+    public T? Value => Outcome.IsOk.Value ? Outcome.Value : default;
+    public DomainError? Error => Outcome.IsError.Value ? Outcome.Error : null;
+
+    public static TelegramTransportResult<T> Ok(T value) => new(Result<T>.Ok(value));
+    public static TelegramTransportResult<T> Fail(DomainError error, int? retryAfterSeconds = null) =>
+        new(Result<T>.Err(error), retryAfterSeconds);
+}
+
+/// <summary>Platform API v1 read/write client (consumer key auth).</summary>
 public interface IPlatformApiClient
 {
-    /// <summary>Fetches one page of enriched projects; null page = API disabled (TG-005).</summary>
+    /// <summary>Fetches one page of enriched projects; NotFound = API disabled (TG-005).</summary>
     public Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
         string? pageToken,
         string? filter,
@@ -83,8 +120,7 @@ public interface IPlatformApiClient
 
     /// <summary>
     /// Fetches one page of a saved query's attributed project feed
-    /// (<c>GET /api/v1/queries/{queryId}/projects</c>) — the projects that query's listing
-    /// surfaced and that reached the enriched feed. Same item shape as the global feed.
+    /// (<c>GET /api/v1/queries/{queryId}/projects</c>).
     /// </summary>
     public Task<PlatformApiResult<ProjectPage>> FetchQueryProjectsPageAsync(
         string queryId,
@@ -97,12 +133,7 @@ public interface IPlatformApiClient
     /// </summary>
     public Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Registers a saved-search query (<c>POST /api/v1/queries</c>): the admin canonicalizes,
-    /// dedups, and live-validates it once. Sends <paramref name="idempotencyKey"/> so retries
-    /// never double-register; subscriber counting is a separate
-    /// <see cref="AdjustQuerySubscribersAsync"/> call so re-saves never double-count.
-    /// </summary>
+    /// <summary>Registers a saved-search query (<c>POST /api/v1/queries</c>).</summary>
     public Task<PlatformApiResult<SavedQueryRegistration>> RegisterQueryAsync(
         string text,
         string? sourceId,
@@ -114,26 +145,65 @@ public interface IPlatformApiClient
         string queryId,
         int delta,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records an upgrade intent (<c>POST /api/v1/access/upgrade-intents</c>) triggered by
+    /// a <see cref="BotCallbackKind.Upgrade"/> inline button.
+    /// </summary>
+    public Task<PlatformApiResult<bool>> RecordUpgradeIntentAsync(
+        TelegramChatId chatId,
+        UpgradeActionKey actionKey,
+        string idempotencyKey,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(PlatformApiResult<bool>.Fail(TelegramErrors.PlatformApiDisabled(), notFound: true));
 }
 
-/// <summary>API result: payload or a typed TG error; NotFound marks TG-005 (flag OFF).</summary>
-public sealed record PlatformApiResult<T>(bool Success, T? Value, DomainError? Error, bool NotFound = false);
+/// <summary>
+/// Platform API outcome composed over single-origin <see cref="Result{T}"/>.
+/// <see cref="NotFound"/> marks TG-005 (flag OFF / missing resource);
+/// <see cref="NotModified"/> marks HTTP 304 ETag cache hits.
+/// </summary>
+public sealed record PlatformApiResult<T>(
+    Result<T> Outcome,
+    bool NotFound = false,
+    bool NotModified = false)
+{
+    public PlatformApiResult(bool success, T? value, DomainError? error, bool notFound = false, bool notModified = false)
+        : this(
+            success ? Result<T>.Ok(value!) : Result<T>.Err(error ?? TelegramErrors.PlatformApiTransient()),
+            notFound,
+            notModified)
+    {
+    }
+
+    public bool Success => Outcome.IsOk.Value;
+    public T? Value => Outcome.IsOk.Value ? Outcome.Value : default;
+    public DomainError? Error => Outcome.IsError.Value ? Outcome.Error : null;
+
+    public static PlatformApiResult<T> Ok(T value) => new(Result<T>.Ok(value));
+    public static PlatformApiResult<T> Fail(DomainError error, bool notFound = false) =>
+        new(Result<T>.Err(error), notFound);
+    public static PlatformApiResult<T> CacheHit(T value) =>
+        new(Result<T>.Ok(value), NotFound: false, NotModified: true);
+}
 
 /// <summary>One page of the projects feed.</summary>
 public sealed record ProjectPage(IReadOnlyList<CachedProject> Projects, string NextPageToken);
 
-/// <summary>Source descriptor projection (mirrors GET /sources).</summary>
+/// <summary>Source descriptor projection (mirrors GET /sources) using shared Brands.</summary>
 public sealed record SourceDescriptorDto(
     SourceId SourceId,
-    string DisplayName,
-    string CurrencyIso,
-    string CurrencyPlacement,
-    /// <summary>/fc capability map emitted by the admin (capability id → Full|Partial|Unavailable); null when absent.</summary>
-    IReadOnlyDictionary<string, string>? Capabilities = null);
+    NonEmptyString DisplayName,
+    CurrencyIso CurrencyIso,
+    CurrencyPlacement CurrencyPlacement,
+    /// <summary>/fc capability map emitted by the admin (capability id → availability); null when absent.</summary>
+    IReadOnlyDictionary<CapabilityId, CapabilityAvailability>? Capabilities = null,
+    PlainString? DisplayNameEn = null,
+    CanonicalProjectUrlPattern? CanonicalUrlPattern = null);
 
 public sealed record SourceList(IReadOnlyList<SourceDescriptorDto> Sources);
 
-/// <summary>Category projection (mirrors GET /categories).</summary>
+/// <summary>Category projection (mirrors GET /categories or /skills).</summary>
 public sealed record CategoryDto(string Slug, string LabelAr, string LabelEn);
 
 public sealed record CategoryList(IReadOnlyList<CategoryDto> Categories);
@@ -170,11 +240,7 @@ public interface IDeliveryLedgerRepository
     /// <summary>Enqueues pending deliveries for every active subscriber matching the project.</summary>
     public Task<int> EnqueueMatchesAsync(CachedProject project, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Enqueues pending deliveries for every active subscriber HOLDING
-    /// <paramref name="queryId"/> — saved-search alerts bypass source/category prefs because
-    /// the query IS the filter. Ledger PK dedupes against pref-matched rows for the same project.
-    /// </summary>
+    /// <summary>Enqueues pending deliveries for every active subscriber HOLDING <paramref name="queryId"/>.</summary>
     public Task<int> EnqueueQueryMatchesAsync(CachedProject project, string queryId, CancellationToken cancellationToken);
 
     /// <summary>Claims due rows up to <paramref name="limit"/>, marking them in-flight.</summary>
@@ -185,11 +251,7 @@ public interface IDeliveryLedgerRepository
     public Task MarkPermanentAsync(TelegramChatId chatId, SourceId sourceId, string siteProjectId, int attemptCount, string? errorCode, CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// /fc seam: resolves per-source field support for alert rendering. Implemented in
-/// Application over <c>CapabilityEvaluator</c> + the registered source descriptors —
-/// the ledger never stores support levels (they are derived, not state).
-/// </summary>
+/// <summary>/fc seam: resolves per-source field support and display names for alert rendering.</summary>
 public interface IFieldSupportResolver
 {
     /// <summary>Support level for every <see cref="TelegramProjectField"/> on <paramref name="sourceId"/>.</summary>
@@ -197,6 +259,9 @@ public interface IFieldSupportResolver
 
     /// <summary>Refreshes the remote /fc capability snapshot when stale; called once per delivery cycle.</summary>
     public Task RefreshAsync(CancellationToken cancellationToken);
+
+    /// <summary>Returns the cached localized display name for <paramref name="sourceId"/>, or null if unknown.</summary>
+    public PlainString? SourceDisplayName(SourceId sourceId, LanguageTag languageTag) => null;
 }
 
 /// <summary>A claimed ledger row joined to its cached project + subscriber language.</summary>
@@ -213,38 +278,21 @@ public interface IFeedCursorRepository
 {
     public Task<string?> GetTokenAsync(string feedName, CancellationToken cancellationToken);
     public Task SaveTokenAsync(string feedName, string token, CancellationToken cancellationToken);
+
+    /// <summary>Clears the stored cursor (e.g. after expired-token 400). Default saves empty string.</summary>
+    public Task ResetTokenAsync(string feedName, CancellationToken cancellationToken) =>
+        SaveTokenAsync(feedName, string.Empty, cancellationToken);
 }
 
-/// <summary>
-/// Saved-search persistence seam (telegram_subscriber_queries): which admin-side query ids
-/// each subscriber follows. Query alerts bypass source/category prefs — the query IS the
-/// filter — so this table is the only link between a chat and its saved searches.
-/// </summary>
+/// <summary>Saved-search persistence seam (telegram_subscriber_queries).</summary>
 public interface ISubscriberQueryRepository
 {
-    /// <summary>Saved queries for one chat, oldest first.</summary>
     public Task<IReadOnlyList<SavedQueryRef>> ListAsync(TelegramChatId chatId, CancellationToken cancellationToken);
-
-    /// <summary>Distinct query ids across ALL subscribers — the P2 per-query feed sync iterates these.</summary>
     public Task<IReadOnlyList<string>> ListDistinctQueryIdsAsync(CancellationToken cancellationToken);
-
-    /// <summary>Active subscribers holding <paramref name="queryId"/> — the query-alert match set.</summary>
     public Task<IReadOnlyList<SubscriberSnapshot>> ListSubscribersAsync(string queryId, CancellationToken cancellationToken);
-
-    /// <summary>Attaches a query to a subscriber; returns false when the link already existed.</summary>
     public Task<bool> AddAsync(TelegramChatId chatId, SavedQueryRef query, CancellationToken cancellationToken);
-
-    /// <summary>Detaches a query; returns false when the row did not exist.</summary>
     public Task<bool> RemoveAsync(TelegramChatId chatId, string queryId, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Detaches <paramref name="queryId"/> from EVERY subscriber — used when the admin
-    /// reports the query feed as gone (404) so dead links stop being polled forever.
-    /// Returns the number of links removed.
-    /// </summary>
     public Task<int> RemoveAllForQueryAsync(string queryId, CancellationToken cancellationToken);
-
-    /// <summary>How many queries the subscriber already holds (cap enforcement).</summary>
     public Task<int> CountAsync(TelegramChatId chatId, CancellationToken cancellationToken);
 }
 

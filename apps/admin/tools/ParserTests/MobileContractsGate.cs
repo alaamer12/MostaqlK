@@ -56,6 +56,7 @@ internal static partial class MobileContractsGate
             ("Features/Profile/Views/ProfilePage.cs", "Subscribe<ProfileSnapshotRecorded>", "subscription.Dispose()"),
             ("Features/Search/Views/SearchPage.cs", "ProjectEnriched +=", "ProjectEnriched -="),
             ("UI/Sheets/SourceSwitcherSheet.cs", "SnapshotUpdated +=", "SnapshotUpdated -="),
+            ("UI/Sheets/PipelineRadarSheet.cs", "Workers.CollectionChanged +=", "Workers.CollectionChanged -="),
         ];
 
         int scanned = 0;
@@ -82,13 +83,23 @@ internal static partial class MobileContractsGate
             }
         }
 
-        check("rx12: scanned >= 9 reactive mobile surfaces",
-            scanned >= 9,
+        check("rx12: scanned >= 10 reactive mobile surfaces",
+            scanned >= 10,
             $"scanned={scanned}");
 
         check("rx12: every mobile data surface pairs reactive subscriptions with detach/dispose",
             violations.Count == 0,
             string.Join(" | ", violations));
+
+        string radarSheet = RepoPaths.MobilePath(root, "UI", "Sheets", "PipelineRadarSheet.cs");
+        string radarText = File.Exists(radarSheet) ? File.ReadAllText(radarSheet) : string.Empty;
+        check("rx12: PipelineRadarSheet detaches row/radar/viewModel event handlers on close",
+            File.Exists(radarSheet)
+            && radarText.Contains("r.PropertyChanged -= handler", StringComparison.Ordinal)
+            && radarText.Contains("radar.SelectionChanged -= onRadarSelectionChanged", StringComparison.Ordinal)
+            && radarText.Contains("radar.FocusedWorkerChanged -= onRadarFocusedWorkerChanged", StringComparison.Ordinal)
+            && radarText.Contains("viewModel.PropertyChanged -= OnViewModelPropertyChanged", StringComparison.Ordinal),
+            radarSheet);
 
         // The sheet's unsubscribe is returned as an Action consumed by MobileSheetService's
         // onClosed (fired from CleanupSession on Closed) — prove that wiring exists.

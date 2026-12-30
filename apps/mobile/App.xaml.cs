@@ -252,7 +252,8 @@ public partial class App : Application
         }
 
         var orchestrator = _services.GetService<SourcePipelineOrchestrator>();
-        return orchestrator?.All.Any(static pipeline => pipeline.Poll.PlatformEnabled.Value) == true;
+        return orchestrator?.All.Any(static pipeline =>
+            pipeline.Poll is { IsPaused.Value: false, PlatformEnabled.Value: true }) == true;
     }
 
     /// <summary>

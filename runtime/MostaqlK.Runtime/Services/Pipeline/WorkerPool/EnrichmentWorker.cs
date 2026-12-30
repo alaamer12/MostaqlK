@@ -96,6 +96,7 @@ public sealed class EnrichmentWorker
             await foreach (var item in _discoveryQueue.ReadAllAsync(dequeueToken).ConfigureAwait(false))
             {
                 var projectId = item.Project;
+                NonNegativeLong assignmentToken = NonNegativeLong.Zero;
                 try
                 {
                     // Phase 6 split the queue element into (project, kind) so bidder-batch resolution
@@ -117,6 +118,7 @@ public sealed class EnrichmentWorker
                     // Radar: the queued project token travels to this worker's segment, then the
                     // segment activates - the user can see *which* worker picked the project up.
                     _status.NotifyProjectAssignedToWorker(_workerId, projectId);
+                    assignmentToken = _status.CurrentWorkerAssignmentToken(_workerId);
                     _status.UpdateWorkerState(_workerId, WorkerState.Processing);
                     _status.UpdateQueueCount(_discoveryQueue.Count);
                     var outcome = await ProcessAsync(projectId, processingToken).ConfigureAwait(false);
@@ -141,6 +143,7 @@ public sealed class EnrichmentWorker
                         }
                     }
                     _status.UpdateWorkerState(_workerId, outcome.Success ? WorkerState.Completed : WorkerState.Error);
+                    _status.NotifyProjectEnrichmentFinished(projectId, PlainBool.From(outcome.Success));
                 }
                 catch (OperationCanceledException)
                 {
@@ -151,6 +154,7 @@ public sealed class EnrichmentWorker
                 {
                     // A single project's failure must not cost the app a worker or its backlog row.
                     _status.UpdateWorkerState(_workerId, WorkerState.Error);
+                    _status.NotifyProjectEnrichmentFinished(projectId, PlainBool.False);
                     var error = EnrichErrors.Unexpected(projectId, ex);
                     InteractionLogger.Failure(PlainString.From("EnrichmentWorker.Unexpected"), error, new { WorkerId = _workerId, ProjectId = projectId });
                     EngineCrashReporter.Report(PlainString.From("EnrichmentWorker.Unexpected"), ex, new { WorkerId = _workerId, ProjectId = projectId });
@@ -162,15 +166,20 @@ public sealed class EnrichmentWorker
                 }
                 finally
                 {
-                    // Give a moment for the Completed/Error state to be visible before returning to Idle
+                    // Give a moment for the Completed/Error state to be visible before returning to Idle,
+                    // guarded by assignment token so a new job on this worker is never cleared.
+                    var capturedToken = assignmentToken;
                     _ = Task.Delay(2000, processingToken).ContinueWith(_ =>
                     {
                         try
                         {
-                            _status.UpdateWorkerState(_workerId, WorkerState.Idle);
+                            _status.ResetWorkerToIdleIfTokenMatches(_workerId, capturedToken);
                         }
-                        catch { /* best-effort: worker state reset may race disposal */ }
-                    }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                        catch (Exception ex)
+                        {
+                            InteractionLogger.Fault(PlainString.From("EnrichmentWorker.IdleReset"), ex);
+                        }
+                    }, CancellationToken.None, TaskContinuationOptions.NotOnCanceled, TaskScheduler.Default);
 
                     _status.UpdateQueueCount(_discoveryQueue.Count);
                     // Hard rule per In-Flight Tracker spec: always released, success or failure,
@@ -386,6 +395,11 @@ public sealed class EnrichmentWorker
     /// </summary>
     private static bool IsTerminalTransportError(DomainError error)
     {
+        if (error.Code.Value is "TR-004" or "TR-005" or "TR-008")
+        {
+            return true;
+        }
+
         var assessment = HttpFailurePolicy.ClassifyTransport(error);
         return assessment.Signal.IsTerminal().Value
             || (assessment.Signal == TransportSignalKind.ClientError4xx

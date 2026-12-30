@@ -47,7 +47,7 @@ public static class TransportErrors
         Code: Text("TR-005"),
         InternalMessage: Text($"Request to '{url}' blocked by TLS/WAF fingerprinting."),
         ExternalMessage: Text($"حظر موقع {siteName} طلب الاتصال الآلي."),
-        FixMessage: Text("سيتم إعادة المحاولة عبر محرك متصفح."));
+        FixMessage: Text("تعذر تجاوز حماية الموقع عبر مستوى النقل الحالي؛ فعّل التصعيد إلى محرك المتصفح أو حاول لاحقاً."));
 
     /// <summary><c>TR-006</c> — <c>ICffiHttpEngine</c> adapter failure (<c>Result.Err</c>).</summary>
     public static DomainError CffiEngineFailure(Exception cause, NonEmptyString siteName) => new(
@@ -57,16 +57,23 @@ public static class TransportErrors
         Cause: cause);
 
     /// <summary><c>TR-007</c> — SSRF/redirect/HTTPS-downgrade security violation; never retried (<c>Result.Err</c>).</summary>
-    public static DomainError SecurityViolation(HttpUrl url, NonEmptyString detail) => new(
+    public static DomainError SecurityViolation(NonEmptyString rawTarget, NonEmptyString detail) => new(
         Code: Text("TR-007"),
-        InternalMessage: Text($"Security violation for '{url}': {detail}."),
+        InternalMessage: Text($"Security violation for '{rawTarget}': {detail}."),
         ExternalMessage: Text("تم رفض طلب غير آمن."),
         FixMessage: Text("راجع إعدادات مصدر البيانات."));
 
     /// <summary><c>TR-008</c> — response body exceeded the 8 MiB cap (<c>Result.Err</c>).</summary>
-    public static DomainError ResponseTooLarge(HttpUrl url, PositiveInt bytesRead) => new(
+    public static DomainError ResponseTooLarge(HttpUrl url, ByteSize bytesRead) => new(
         Code: Text("TR-008"),
-        InternalMessage: Text($"Response from '{url}' exceeded the 8 MiB cap ({bytesRead.Value} bytes read)."),
+        InternalMessage: Text($"Response from '{url}' exceeded the 8 MiB cap ({bytesRead.Primitive.Value} bytes read)."),
         ExternalMessage: Text("حجم الاستجابة أكبر من الحد المسموح."),
         FixMessage: Text("حاول مرة أخرى لاحقاً أو راجع إعدادات المصدر."));
+
+    /// <summary><c>TR-009</c> — transport ladder budget guard denied the attempt (<c>Result.Err</c>).</summary>
+    public static DomainError BudgetExhausted(LadderRuleId ruleId) => new(
+        Code: Text("TR-009"),
+        InternalMessage: Text($"Transport budget guard '{ruleId}' denied the attempt."),
+        ExternalMessage: Text("انتهت ميزانية طلبات النقل للوقت الحالي."),
+        FixMessage: Text("انتظر قليلاً ثم أعد المحاولة."));
 }

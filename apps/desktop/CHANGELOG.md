@@ -28,8 +28,6 @@ and this project adheres to
 
 ### Added (dev126)
 
-### Added (dev126)
-
 - Access vessel wiring (ADR-0021): `AccessPipelineComposition` +
   `IAccessVerdictFacade` are registered so feature checks return typed
   `AccessVerdict`s; source-pipeline RPM/fetch clamps now resolve through

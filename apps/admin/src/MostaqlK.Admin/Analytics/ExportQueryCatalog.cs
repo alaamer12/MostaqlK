@@ -13,9 +13,10 @@ public static class ExportQueryCatalog
     public static Result<ExportQueryDefinition> Build(AnalyticsScope scope)
     {
         var predicate = scope.ProjectPredicate(PS("p"));
+        const string fixedBudgetFilter = "p.budget_shape IN ('exact', 'range') AND p.budget_mid IS NOT NULL";
         var scoreExpression = """
             (CASE WHEN p.description_word_count >= 100 THEN 20 ELSE 0 END) +
-            (CASE WHEN p.budget_mid IS NOT NULL THEN 20 ELSE 0 END) +
+            (CASE WHEN p.budget_shape IN ('exact', 'range', 'hourly_range') AND p.budget_mid IS NOT NULL THEN 20 ELSE 0 END) +
             (CASE WHEN p.delivery_days IS NOT NULL THEN 15 ELSE 0 END) +
             (CASE WHEN p.skill_count >= 2 THEN 20 ELSE 0 END) +
             (CASE WHEN lower(p.enrichment_status) = 'enriched' THEN 15 ELSE 0 END) +
@@ -25,14 +26,15 @@ public static class ExportQueryCatalog
         {
             "overview" => Ok($"""
                 SELECT p.source_id,
+                       COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS budget_currency_iso,
                        CAST(COUNT(*) AS BIGINT) AS projects,
-                       CAST(COUNT(*) FILTER (WHERE p.budget_mid IS NOT NULL) AS BIGINT) AS budget_known,
+                       CAST(COUNT(*) FILTER (WHERE {fixedBudgetFilter}) AS BIGINT) AS budget_known,
                        CAST(COUNT(*) FILTER (WHERE lower(p.enrichment_status) = 'enriched') AS BIGINT) AS enriched,
-                       CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
+                       CAST(MEDIAN(p.budget_mid) FILTER (WHERE {fixedBudgetFilter}) AS DOUBLE) AS median_budget,
                        CAST(MEDIAN(p.proposal_count) AS DOUBLE) AS median_proposals
                 FROM projection_projects p WHERE {predicate}
-                GROUP BY p.source_id ORDER BY p.source_id
-                """, "source_id", "projects", "budget_known", "enriched", "median_budget", "median_proposals"),
+                GROUP BY p.source_id, budget_currency_iso ORDER BY p.source_id, budget_currency_iso
+                """, "source_id", "budget_currency_iso", "projects", "budget_known", "enriched", "median_budget", "median_proposals"),
             "lifecycle" => Ok($"""
                 SELECT o.source_id, o.project_key, o.observed_at, o.discovered_at, o.project_status,
                        o.proposal_count, o.budget_min, o.budget_max, o.budget_mid,
@@ -57,28 +59,30 @@ public static class ExportQueryCatalog
                 "delivery_days", "project_status", "proposal_count"),
             "skills" => Ok($"""
                 SELECT p.source_id, sk.skill_name,
+                       COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS budget_currency_iso,
                        CAST(COUNT(DISTINCT p.project_key) AS BIGINT) AS projects,
-                       CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
+                       CAST(MEDIAN(p.budget_mid) FILTER (WHERE {fixedBudgetFilter}) AS DOUBLE) AS median_budget,
                        CAST(MEDIAN(p.proposal_count) AS DOUBLE) AS median_proposals
                 FROM projection_projects p JOIN projection_project_skills sk ON sk.project_key = p.project_key
                 WHERE {predicate}
-                GROUP BY p.source_id, sk.skill_name
+                GROUP BY p.source_id, sk.skill_name, budget_currency_iso
                 HAVING COUNT(DISTINCT p.project_key) >= $minimum
-                ORDER BY projects DESC, p.source_id, sk.skill_name
-                """, "source_id", "skill_name", "projects", "median_budget", "median_proposals"),
+                ORDER BY projects DESC, p.source_id, sk.skill_name, budget_currency_iso
+                """, "source_id", "skill_name", "budget_currency_iso", "projects", "median_budget", "median_proposals"),
             "clients" => Ok($"""
                 SELECT p.source_id, p.owner_key,
+                       COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS budget_currency_iso,
                        CAST(COUNT(DISTINCT p.project_key) AS BIGINT) AS projects,
-                       CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
+                       CAST(MEDIAN(p.budget_mid) FILTER (WHERE {fixedBudgetFilter}) AS DOUBLE) AS median_budget,
                        CAST(MAX(o.hiring_rate_percent) AS DOUBLE) AS hiring_rate_percent,
                        CAST(MAX(o.completed_projects_count) AS BIGINT) AS completed_projects
                 FROM projection_projects p
                 LEFT JOIN projection_owners o ON o.source_id = p.source_id AND o.owner_key = p.owner_key
                 WHERE {predicate} AND p.owner_key IS NOT NULL
-                GROUP BY p.source_id, p.owner_key
+                GROUP BY p.source_id, p.owner_key, budget_currency_iso
                 HAVING COUNT(DISTINCT p.project_key) >= $minimum
-                ORDER BY projects DESC, p.source_id, p.owner_key
-                """, "source_id", "owner_key", "projects", "median_budget", "hiring_rate_percent", "completed_projects"),
+                ORDER BY projects DESC, p.source_id, p.owner_key, budget_currency_iso
+                """, "source_id", "owner_key", "budget_currency_iso", "projects", "median_budget", "hiring_rate_percent", "completed_projects"),
             "freelancers" => Ok($"""
                 SELECT b.source_id,
                        b.performer_key,

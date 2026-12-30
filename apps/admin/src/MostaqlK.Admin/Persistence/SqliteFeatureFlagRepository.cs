@@ -30,7 +30,84 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
+    /// <summary>
+    /// Idempotently seeds every definition in <paramref name="catalog"/> into
+    /// <c>ff_definitions</c> using <c>INSERT OR IGNORE</c> so operator-mutated
+    /// <c>status</c>, <c>safe_default</c>, <c>row_version</c>, and metadata are
+    /// never clobbered on restart. Parent rows are ordered before children so
+    /// self-referencing foreign keys succeed on a fresh database.
+    /// </summary>
+    public async Task SeedCatalogAsync(FlagCatalog catalog, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        FlagRuleEngine.ValidateCatalog(catalog);
+
+        var now = CanonicalTimestamp.NowUtcIso(_clock);
+        var ordered = OrderDefinitionsParentsFirst(catalog);
+
+        await using var connection = connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var definition in ordered)
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT OR IGNORE INTO ff_definitions
+                    (flag_key, type, mode, status, parent_key, owner, safe_default,
+                     review_by_utc, cleanup_ticket, description, row_version, updated_at_utc)
+                VALUES
+                    ($key, $type, $mode, $status, $parent, $owner, $safe_default,
+                     $review_by, $cleanup, $description, 1, $now);
+                """;
+            command.Parameters.AddWithValue("$key", definition.Key.ToString());
+            command.Parameters.AddWithValue("$type", definition.Type.ToStorageName().Value);
+            command.Parameters.AddWithValue("$mode", definition.Mode.ToWire().Value);
+            command.Parameters.AddWithValue("$status", definition.Status.ToWire().Value);
+            command.Parameters.AddWithValue("$parent", definition.Parent is { } parent ? parent.ToString() : DBNull.Value);
+            command.Parameters.AddWithValue("$owner", definition.Owner.Value);
+            command.Parameters.AddWithValue("$safe_default", definition.SafeDefault.Value ? 1 : 0);
+            command.Parameters.AddWithValue("$review_by", definition.ReviewBy?.Value ?? "2027-06-01");
+            command.Parameters.AddWithValue("$cleanup", definition.CleanupTicket?.Value ?? (object)DBNull.Value);
+            command.Parameters.AddWithValue("$description", definition.Description?.Value ?? $"Feature flag '{definition.Key}'.");
+            command.Parameters.AddWithValue("$now", now);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static List<FeatureFlagDefinition> OrderDefinitionsParentsFirst(FlagCatalog catalog)
+    {
+        var ordered = new List<FeatureFlagDefinition>(catalog.Definitions.Count);
+        var visited = new HashSet<FeatureFlagKey>();
+
+        void Visit(FeatureFlagDefinition definition)
+        {
+            if (!visited.Add(definition.Key))
+            {
+                return;
+            }
+
+            if (definition.Parent is { } parent && catalog.TryGetDefinition(parent, out var parentDef))
+            {
+                Visit(parentDef);
+            }
+
+            ordered.Add(definition);
+        }
+
+        foreach (var definition in catalog.Definitions.Values.OrderBy(d => d.Key.ToString(), StringComparer.Ordinal))
+        {
+            Visit(definition);
+        }
+
+        return ordered;
+    }
+
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "store failure mapped to RemoteFetchFailed")]
     public async ValueTask<Result<FlagSnapshot>> GetSnapshotAsync(
         FlagEvaluationContext context,
         CancellationToken cancellationToken = default)
@@ -48,7 +125,7 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
                 PositiveInt.From(PlainInt.From(SnapshotTtlSeconds)));
             return Result<FlagSnapshot>.Ok(snapshot);
         }
-        catch (Exception exception) when (exception is SqliteException or IOException or InvalidOperationException)
+        catch (Exception exception) when (exception is not OperationCanceledException && exception is SqliteException or IOException or InvalidOperationException)
         {
             return Result<FlagSnapshot>.Err(FeatureFlagErrors.RemoteFetchFailed(PlainString.From(exception.Message)));
         }
@@ -57,26 +134,35 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
     /// <summary>
     /// Consumer-delivery snapshot for <c>GET /api/v1/flags/evaluate</c>: the same
     /// evaluation as <see cref="GetSnapshotAsync"/> but with the zero-delivery-leak
-    /// filter applied — <c>draft</c>/<c>off</c>/<c>retired</c> release and experiment
-    /// flags are omitted entirely so unreleased rollouts never reach consumers.
-    /// Ops and permission flags always deliver (they are kill switches, not secrets).
+    /// filter applied — <c>draft</c> and <c>retired</c> flags (of any type) plus
+    /// <c>off</c> release and experiment flags are omitted from BOTH the payload
+    /// and the ETag hash so unreleased rollouts never reach consumers.
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "store failure mapped to RemoteFetchFailed")]
     public async ValueTask<Result<FlagSnapshot>> GetConsumerSnapshotAsync(
         FlagEvaluationContext context,
         CancellationToken cancellationToken = default)
     {
-        var result = await GetSnapshotAsync(context, cancellationToken).ConfigureAwait(false);
-        if (!result.IsOk.Value)
+        try
         {
-            return result;
+            await using var connection = connectionFactory.CreateConnection();
+            var store = await LoadStoreAsync(connection, cancellationToken).ConfigureAwait(false);
+            var flags = EvaluateAll(store, context);
+            var deliverable = flags
+                .Where(pair => IsDeliverable(store.Definitions, pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            var etag = ComputeEtag(store, deliverable);
+            var filtered = new FlagSnapshot(
+                deliverable,
+                PlainString.From($"\"{etag}\""),
+                UtcTimestamp.Now(_clock),
+                PositiveInt.From(PlainInt.From(SnapshotTtlSeconds)));
+            return Result<FlagSnapshot>.Ok(filtered);
         }
-
-        var store = await LoadAdminStoreAsync(cancellationToken).ConfigureAwait(false);
-        var deliverable = result.Value.Flags
-            .Where(pair => IsDeliverable(store.Definitions, pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
-        var filtered = new FlagSnapshot(deliverable, result.Value.ETag, result.Value.FetchedAtUtc, result.Value.TtlSeconds);
-        return Result<FlagSnapshot>.Ok(filtered);
+        catch (Exception exception) when (exception is not OperationCanceledException && exception is SqliteException or IOException or InvalidOperationException)
+        {
+            return Result<FlagSnapshot>.Err(FeatureFlagErrors.RemoteFetchFailed(PlainString.From(exception.Message)));
+        }
     }
 
     /// <summary>Whether a flag's name+state may appear in consumer payloads.</summary>
@@ -87,6 +173,11 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
         if (!definitions.TryGetValue(key, out var definition))
         {
             return false; // unregistered keys never deliver
+        }
+
+        if (definition.Status is FlagStatus.Draft or FlagStatus.Retired)
+        {
+            return false;
         }
 
         return definition.Type is FlagType.Ops or FlagType.Permission
@@ -146,13 +237,19 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
         return store;
     }
 
-    /// <summary>ETag for the admin resource: hash over definition row versions + override ids.</summary>
+    /// <summary>ETag for the admin resource: hash over definition row versions, status, metadata, rules, and override ids.</summary>
     public static string AdminEtag(AdminFlagStore store)
     {
         var builder = new StringBuilder();
-        foreach (var definition in store.Definitions.Values.OrderBy(d => d.Key.ToString(), StringComparer.Ordinal))
+        foreach (var row in store.DefinitionRows.OrderBy(d => d.FlagKey.ToString(), StringComparer.Ordinal))
         {
-            builder.Append(definition.Key).Append('=').Append(definition.SafeDefault.Value).Append(';');
+            builder.Append(row.FlagKey)
+                .Append("=v").Append(row.RowVersion)
+                .Append(':').Append(row.Status)
+                .Append(':').Append(row.SafeDefault)
+                .Append(':').Append(row.CleanupTicket ?? string.Empty)
+                .Append(':').Append(row.ParentKey?.ToString() ?? string.Empty)
+                .Append(';');
         }
 
         foreach (var rule in store.Rules.Values.SelectMany(r => r).OrderBy(r => r.RuleId.ToString(), StringComparer.Ordinal))
@@ -174,6 +271,8 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
     /// and CAS-updated inside the same transaction, so a concurrent writer always
     /// loses cleanly (<see cref="FlagPatchResult.PreconditionFailed"/>). Returns
     /// <see cref="FlagPatchResult.NotFound"/> when the key is absent.
+    /// Nullable fields (<c>cleanup_ticket</c>, <c>parent_key</c>) use explicit
+    /// presence flags so callers can clear them to SQL <c>NULL</c>.
     /// </summary>
     public async Task<FlagPatchResult> UpdateDefinitionAsync(
         FeatureFlagKey flagKey,
@@ -183,7 +282,10 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
         string? cleanupTicket,
         string? description,
         string actorId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool hasCleanupTicket = false,
+        bool hasParentKey = false,
+        string? parentKey = null)
     {
         var now = CanonicalTimestamp.NowUtcIso(_clock);
         await using var connection = connectionFactory.CreateConnection();
@@ -212,7 +314,8 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
                 SET status           = COALESCE($status, status),
                     safe_default    = COALESCE($safe_default, safe_default),
                     review_by_utc   = COALESCE($review_by, review_by_utc),
-                    cleanup_ticket  = COALESCE($cleanup, cleanup_ticket),
+                    cleanup_ticket  = CASE WHEN $set_cleanup = 1 THEN $cleanup ELSE cleanup_ticket END,
+                    parent_key      = CASE WHEN $set_parent = 1 THEN $parent ELSE parent_key END,
                     description     = COALESCE($description, description),
                     row_version     = row_version + 1,
                     updated_at_utc  = $now
@@ -221,7 +324,10 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
             update.Parameters.AddWithValue("$status", (object?)status ?? DBNull.Value);
             update.Parameters.AddWithValue("$safe_default", safeDefault.HasValue ? safeDefault.Value ? 1 : 0 : DBNull.Value);
             update.Parameters.AddWithValue("$review_by", (object?)reviewByUtc ?? DBNull.Value);
+            update.Parameters.AddWithValue("$set_cleanup", hasCleanupTicket ? 1 : 0);
             update.Parameters.AddWithValue("$cleanup", (object?)cleanupTicket ?? DBNull.Value);
+            update.Parameters.AddWithValue("$set_parent", hasParentKey ? 1 : 0);
+            update.Parameters.AddWithValue("$parent", (object?)parentKey ?? DBNull.Value);
             update.Parameters.AddWithValue("$description", (object?)description ?? DBNull.Value);
             update.Parameters.AddWithValue("$now", now);
             update.Parameters.AddWithValue("$key", flagKey.ToString());
@@ -533,7 +639,7 @@ public sealed class SqliteFeatureFlagRepository(SqliteConnectionFactory connecti
         {
             value = PlainBool.From(over.Enabled);
         }
-        else if (definition.Status is FlagStatus.Off or FlagStatus.Retired)
+        else if (definition.Status is FlagStatus.Draft or FlagStatus.Off or FlagStatus.Retired)
         {
             value = PlainBool.False;
         }

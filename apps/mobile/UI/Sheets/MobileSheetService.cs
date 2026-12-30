@@ -96,6 +96,9 @@ public sealed class MobileSheetService : IMobileSheetService
     public Task ShowProjectFiltersAsync(
         ProjectFilterResult current,
         Func<ProjectFilterResult, Task> onApplied,
+        ISourceDescriptor? descriptor = null,
+        string storedQuery = "",
+        Action<IReadOnlyDictionary<FilterFacetKey, IReadOnlyList<FilterFacetValue>>>? onFacetsApplied = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(current);
@@ -107,23 +110,22 @@ public sealed class MobileSheetService : IMobileSheetService
             maxHeightFraction: 0.80,
             build: (host, dismiss) =>
             {
-                // The sheet renders the ACTIVE feed's descriptor vocabulary and hands the raw
-                // facet map back through the same ApplyFilterSelection mutation path the desktop
-                // FilterModal uses (module owns query grammar; UI never concatenates a query).
-                var feed = _services.GetService<ProjectFeedViewModel>();
+                // The caller owns the active feed VM and passes its descriptor vocabulary + facet
+                // apply callback directly — never resolve a transient ProjectFeedViewModel here
+                // (it subscribes to singleton events and would leak forever).
                 ProjectFiltersSheet.Populate(
                     host,
                     current,
-                    feed?.FilterDescriptor,
-                    feed?.FilterStoredQuery ?? string.Empty,
+                    descriptor,
+                    storedQuery,
                     _haptics,
                     async (result, facetSelection) =>
                     {
-                        if (feed is not null)
+                        if (onFacetsApplied is not null)
                         {
                             // boundary: the sheet still carries raw wire strings; the typed
                             // facet brands are minted here at the UI edge (desktop parity).
-                            feed.ApplyFilterSelection(facetSelection.ToDictionary(
+                            onFacetsApplied(facetSelection.ToDictionary(
                                 kvp => FilterFacetKey.From(PlainString.From(kvp.Key)),
                                 kvp => (IReadOnlyList<FilterFacetValue>)kvp.Value
                                     .Select(v => FilterFacetValue.From(PlainString.From(v)))

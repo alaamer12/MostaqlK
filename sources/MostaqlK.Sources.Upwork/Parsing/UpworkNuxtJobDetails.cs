@@ -2,6 +2,7 @@ using System.Globalization;
 using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
+using MostaqlK.Core.Primitives;
 using MostaqlK.Models;
 using MostaqlK.Sources.Upwork.Persistence;
 using MostaqlK.Types.Brands;
@@ -193,7 +194,7 @@ internal static class UpworkNuxtJobDetails
             PublishTimeText = PlainString.From(publishText),
             ProposalCount = ProposalCount.From(PlainInt.From(Math.Max(0, proposalCount))),
             ProposalCountText = PlainString.From(proposalText),
-            Skills = ExtractSkills(doc),
+            Skills = MergeSkills(ExtractSkillsFromPayload(job), ExtractSkills(doc)),
             Owner = owner,
             Attachments = [],
             Bidders = [],
@@ -242,11 +243,21 @@ internal static class UpworkNuxtJobDetails
 
     private static string FormatMoney(double value, string currency, string suffix)
     {
-        var formatted = value % 1 == 0
+        var formatted = FormatDecimal(value);
+        var symbol = string.Equals(currency, "USD", StringComparison.OrdinalIgnoreCase) ? "$" : string.Empty;
+        var amount = symbol.Length > 0
+            ? (string.Equals(suffix, string.Empty, StringComparison.Ordinal) ? $"{symbol}{formatted} {currency}" : $"{symbol}{formatted}")
+            : $"{formatted} {currency}";
+        return string.IsNullOrEmpty(suffix) ? amount : $"{amount}{suffix}";
+    }
+
+    private static string FormatDecimal(double value) =>
+        value % 1 == 0
             ? value.ToString("0", CultureInfo.InvariantCulture)
             : value.ToString("0.00", CultureInfo.InvariantCulture);
-        return $"${formatted} {currency}{suffix}".TrimEnd();
-    }
+
+    private static string? FormatDecimalOrNull(double? value) =>
+        value is { } d ? FormatDecimal(d) : null;
 
     private static string? ReadDisplayedEngagementType(HtmlDocument doc)
     {
@@ -322,8 +333,7 @@ internal static class UpworkNuxtJobDetails
     private static (NonNegativeInt Number, string Text) ParsePublishTime(string? iso)
     {
         if (string.IsNullOrWhiteSpace(iso)
-            || !DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var timestamp))
+            || !CanonicalTimestamp.TryParseUtc(iso, out var timestamp))
         {
             return (NonNegativeInt.Zero, string.Empty);
         }
@@ -374,6 +384,36 @@ internal static class UpworkNuxtJobDetails
         return skills;
     }
 
+    private static List<ProjectSkill> MergeSkills(
+        IEnumerable<string> payloadSkillNames,
+        List<ProjectSkill> domSkills)
+    {
+        var merged = new List<ProjectSkill>(domSkills.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var skill in domSkills)
+        {
+            if (seen.Add(skill.Name.Primitive.Value))
+            {
+                merged.Add(skill);
+            }
+        }
+
+        foreach (var rawName in payloadSkillNames)
+        {
+            var trimmed = rawName.Trim();
+            if (trimmed.Length > 0 && trimmed.Length <= 80 && seen.Add(trimmed))
+            {
+                merged.Add(new ProjectSkill
+                {
+                    Name = SkillName.From(PlainString.From(trimmed)),
+                });
+            }
+        }
+
+        return merged;
+    }
+
     private static IEnumerable<string> ExtractSkillsFromPayload(IReadOnlyDictionary<string, object?> job)
     {
         var tools = UpworkNuxtData.List(UpworkNuxtData.At(job, "tools"));
@@ -402,15 +442,22 @@ internal static class UpworkNuxtJobDetails
         string fingerprint)
     {
         var attributes = new List<ScrapedAttributeValue>();
-        var ordinal = 0;
+        var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
         const AttributeSectionKind section = AttributeSectionKind.Client;
+
+        int NextOrdinal(string key)
+        {
+            var next = ordinals.TryGetValue(key, out var current) ? current : 0;
+            ordinals[key] = next + 1;
+            return next;
+        }
 
         void Add(string key, string? raw, AttributeValueKind kind = AttributeValueKind.Text,
             string? normalized = null, string? unit = null)
         {
             var attribute = kind == AttributeValueKind.Text
-                ? ScrapedAttributeValueFactory.Text(key, section, raw, normalized, unit, ordinal++)
-                : ScrapedAttributeValueFactory.Numeric(key, section, kind, raw, normalized, unit, ordinal++);
+                ? ScrapedAttributeValueFactory.Text(key, section, raw, normalized, unit, NextOrdinal(key))
+                : ScrapedAttributeValueFactory.Numeric(key, section, kind, raw, normalized, unit, NextOrdinal(key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);
@@ -419,7 +466,7 @@ internal static class UpworkNuxtJobDetails
 
         void AddBool(string key, bool? value)
         {
-            var attribute = ScrapedAttributeValueFactory.Boolean(key, section, value, ordinal: ordinal++);
+            var attribute = ScrapedAttributeValueFactory.Boolean(key, section, value, ordinal: NextOrdinal(key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);
@@ -437,15 +484,15 @@ internal static class UpworkNuxtJobDetails
         Add("company_size", NumStr(UpworkNuxtData.At(companyProfile, "size")));
         var totalCharges = UpworkNuxtData.Map(UpworkNuxtData.At(stats, "totalCharges"));
         Add("total_spent", NumStr(UpworkNuxtData.At(totalCharges, "amount")),
-            AttributeValueKind.Money, UpworkNuxtData.Num(UpworkNuxtData.At(totalCharges, "amount"))?.ToString("0.00", CultureInfo.InvariantCulture),
+            AttributeValueKind.Money, FormatDecimalOrNull(UpworkNuxtData.Num(UpworkNuxtData.At(totalCharges, "amount"))),
             "USD");
         AddCount("total_assignments", UpworkNuxtData.At(stats, "totalAssignments"));
         AddCount("active_assignments", UpworkNuxtData.At(stats, "activeAssignmentsCount"));
         AddCount("feedback_count", UpworkNuxtData.At(stats, "feedbackCount"));
-        Add("rating_score", UpworkNuxtData.Num(UpworkNuxtData.At(stats, "score"))?.ToString("0.00", CultureInfo.InvariantCulture),
+        Add("rating_score", FormatDecimalOrNull(UpworkNuxtData.Num(UpworkNuxtData.At(stats, "score"))),
             AttributeValueKind.Decimal);
         AddCount("total_jobs_with_hires", UpworkNuxtData.At(stats, "totalJobsWithHires"));
-        Add("avg_hourly_rate", UpworkNuxtData.Num(UpworkNuxtData.At(buyer, "avgHourlyJobsRate"))?.ToString("0.00", CultureInfo.InvariantCulture),
+        Add("avg_hourly_rate", FormatDecimalOrNull(UpworkNuxtData.Num(UpworkNuxtData.At(buyer, "avgHourlyJobsRate"))),
             AttributeValueKind.Money);
         AddCount("jobs_posted_count", UpworkNuxtData.At(jobs, "postedCount"));
         AddCount("jobs_open_count", UpworkNuxtData.At(jobs, "openCount"));
@@ -453,7 +500,7 @@ internal static class UpworkNuxtJobDetails
         // Bronze owner-facts key (ADR-0023): the buyer fingerprint that keys
         // owner_attributes rows so re-projection never depends on Silver.
         var ownerKey = ScrapedAttributeValueFactory.Text(
-            "owner_key", section, fingerprint, fingerprint, ordinal: ordinal++);
+            "owner_key", section, fingerprint, fingerprint, ordinal: NextOrdinal("owner_key"));
         if (ownerKey is not null)
         {
             attributes.Add(ownerKey);
@@ -521,14 +568,22 @@ internal static class UpworkNuxtJobDetails
         const AttributeSectionKind budget = AttributeSectionKind.Budget;
         const AttributeSectionKind client = AttributeSectionKind.Client;
         const AttributeSectionKind requirements = AttributeSectionKind.Requirements;
-        var ordinal = 0;
+        var ordinals = new Dictionary<(AttributeSectionKind, string), int>();
+
+        int NextOrdinal(AttributeSectionKind section, string key)
+        {
+            var slot = (section, key);
+            var next = ordinals.TryGetValue(slot, out var current) ? current : 0;
+            ordinals[slot] = next + 1;
+            return next;
+        }
 
         void T(string key, AttributeSectionKind section, string? raw,
             AttributeValueKind kind = AttributeValueKind.Text, string? normalized = null)
         {
             var attribute = kind == AttributeValueKind.Text
-                ? ScrapedAttributeValueFactory.Text(key, section, raw, normalized, ordinal: ordinal++)
-                : ScrapedAttributeValueFactory.Numeric(key, section, kind, raw, normalized, ordinal: ordinal++);
+                ? ScrapedAttributeValueFactory.Text(key, section, raw, normalized, ordinal: NextOrdinal(section, key))
+                : ScrapedAttributeValueFactory.Numeric(key, section, kind, raw, normalized, ordinal: NextOrdinal(section, key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);
@@ -538,7 +593,7 @@ internal static class UpworkNuxtJobDetails
         void N(string key, AttributeSectionKind section, string? raw, AttributeValueKind kind,
             string? normalized = null, string? unit = null)
         {
-            var attribute = ScrapedAttributeValueFactory.Numeric(key, section, kind, raw, normalized, unit, ordinal++);
+            var attribute = ScrapedAttributeValueFactory.Numeric(key, section, kind, raw, normalized, unit, NextOrdinal(section, key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);
@@ -547,7 +602,7 @@ internal static class UpworkNuxtJobDetails
 
         void B(string key, AttributeSectionKind section, bool? value)
         {
-            var attribute = ScrapedAttributeValueFactory.Boolean(key, section, value, ordinal: ordinal++);
+            var attribute = ScrapedAttributeValueFactory.Boolean(key, section, value, ordinal: NextOrdinal(section, key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);
@@ -555,18 +610,20 @@ internal static class UpworkNuxtJobDetails
         }
 
         // Budget facts.
+        var budgetCurrency = UpworkNuxtData.Str(UpworkNuxtData.At(budgetInfo, "currencyCode")) ?? "USD";
         N("budget_amount", budget, NumStr(UpworkNuxtData.At(budgetInfo, "amount")), AttributeValueKind.Money,
-            UpworkNuxtData.Num(UpworkNuxtData.At(budgetInfo, "amount"))?.ToString("0.00", CultureInfo.InvariantCulture),
-            UpworkNuxtData.Str(UpworkNuxtData.At(budgetInfo, "currencyCode")) ?? "USD");
+            FormatDecimalOrNull(UpworkNuxtData.Num(UpworkNuxtData.At(budgetInfo, "amount"))),
+            budgetCurrency);
         T("budget_currency", budget, UpworkNuxtData.Str(UpworkNuxtData.At(budgetInfo, "currencyCode")));
         N("hourly_budget_min", budget, NumStr(UpworkNuxtData.At(extendedBudget, "hourlyBudgetMin")), AttributeValueKind.Money,
-            UpworkNuxtData.Num(UpworkNuxtData.At(extendedBudget, "hourlyBudgetMin"))?.ToString("0.00", CultureInfo.InvariantCulture), "USD");
+            FormatDecimalOrNull(UpworkNuxtData.Num(UpworkNuxtData.At(extendedBudget, "hourlyBudgetMin"))), budgetCurrency);
         N("hourly_budget_max", budget, NumStr(UpworkNuxtData.At(extendedBudget, "hourlyBudgetMax")), AttributeValueKind.Money,
-            UpworkNuxtData.Num(UpworkNuxtData.At(extendedBudget, "hourlyBudgetMax"))?.ToString("0.00", CultureInfo.InvariantCulture), "USD");
+            FormatDecimalOrNull(UpworkNuxtData.Num(UpworkNuxtData.At(extendedBudget, "hourlyBudgetMax"))), budgetCurrency);
         T("hourly_budget_type", budget, UpworkNuxtData.Str(UpworkNuxtData.At(extendedBudget, "hourlyBudgetType")));
         B("hide_budget", budget, NullableBool(UpworkNuxtData.At(job, "hideBudget")));
         N("weekly_retainer_budget", budget, NumStr(UpworkNuxtData.At(job, "weeklyRetainerBudget")), AttributeValueKind.Money,
-            UpworkNuxtData.Num(UpworkNuxtData.At(job, "weeklyRetainerBudget"))?.ToString("0.00", CultureInfo.InvariantCulture));
+            FormatDecimalOrNull(UpworkNuxtData.Num(UpworkNuxtData.At(job, "weeklyRetainerBudget"))));
+        N("connects_cost", budget, NumStr(UpworkNuxtData.At(job, "connectPrice") ?? UpworkNuxtData.At(job, "connectsCost")), AttributeValueKind.Count);
 
         // Engagement / job facts.
         T("engagement_type_code", detail, NumStr(UpworkNuxtData.At(job, "type")));
@@ -602,7 +659,6 @@ internal static class UpworkNuxtJobDetails
         // Segmentation + qualification requirements.
         if (segmentation is not null)
         {
-            var segOrdinal = 0;
             foreach (var entry in segmentation)
             {
                 if (UpworkNuxtData.Map(entry) is not { } seg)
@@ -616,13 +672,22 @@ internal static class UpworkNuxtJobDetails
                 var combined = string.Join(" · ", new[] { label, name, type }.Where(s => !string.IsNullOrWhiteSpace(s)));
                 if (!string.IsNullOrWhiteSpace(combined))
                 {
-                    var attribute = ScrapedAttributeValueFactory.Text(
-                        "segmentation", requirements, combined, combined, ordinal: ordinal++);
-                    if (attribute is not null)
-                    {
-                        attribute = attribute with { Ordinal = NonNegativeInt.From(PlainInt.From(segOrdinal++)) };
-                        attributes.Add(attribute);
-                    }
+                    T("segmentation", requirements, combined, AttributeValueKind.Text, combined);
+                }
+            }
+        }
+
+        // Screening questions when present in the payload.
+        if (UpworkNuxtData.List(UpworkNuxtData.At(job, "questions")) is { } questions)
+        {
+            foreach (var entry in questions)
+            {
+                var questionText = UpworkNuxtData.Map(entry) is { } qMap
+                    ? UpworkNuxtData.Str(UpworkNuxtData.At(qMap, "question"))
+                    : UpworkNuxtData.Str(entry);
+                if (!string.IsNullOrWhiteSpace(questionText))
+                {
+                    T("screening_question", requirements, questionText, AttributeValueKind.Text, questionText);
                 }
             }
         }
@@ -649,17 +714,5 @@ internal static class UpworkNuxtJobDetails
         _ => null,
     };
 
-    private static long StableHash(string value)
-    {
-        unchecked
-        {
-            var hash = 17;
-            foreach (var c in value)
-            {
-                hash = hash * 31 + c;
-            }
-
-            return hash & 0x7FFFFFFF;
-        }
-    }
+    private static long StableHash(string value) => UpworkOwnerHash.Compute(value);
 }

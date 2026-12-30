@@ -51,17 +51,22 @@ builder.Services.AddSingleton<ITelegramFeatureFacade, TelegramFeatureFacade>();
 
 // ---- persistence: telegram.sv1.db via the shared schema-module runner ----
 builder.Services.AddSingleton(_ => TelegramDatabase.CreateFactory(options.DataRoot));
-builder.Services.AddSingleton<ISubscriberRepository, SqliteSubscriberRepository>();
+builder.Services.AddSingleton<ISubscriberRepository>(sp =>
+    new SqliteSubscriberRepository(
+        sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>(),
+        sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<ISubscriberQueryRepository>(sp =>
     new SqliteSubscriberQueryRepository(
         sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>(),
-        sp.GetRequiredService<ISubscriberRepository>()));
-builder.Services.AddSingleton<ICachedProjectRepository>(sp =>
-    new SqliteBotStores(sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>()));
-builder.Services.AddSingleton<IDeliveryLedgerRepository>(sp =>
-    new SqliteBotStores(sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>()));
-builder.Services.AddSingleton<IFeedCursorRepository>(sp =>
-    new SqliteBotStores(sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>()));
+        sp.GetRequiredService<ISubscriberRepository>(),
+        sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<SqliteBotStores>(sp =>
+    new SqliteBotStores(
+        sp.GetRequiredService<MostaqlK.Infrastructure.Database.SqliteConnectionFactory>(),
+        sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<ICachedProjectRepository>(sp => sp.GetRequiredService<SqliteBotStores>());
+builder.Services.AddSingleton<IDeliveryLedgerRepository>(sp => sp.GetRequiredService<SqliteBotStores>());
+builder.Services.AddSingleton<IFeedCursorRepository>(sp => sp.GetRequiredService<SqliteBotStores>());
 
 // ---- Platform API v1 client ----
 builder.Services.AddHttpClient<IPlatformApiClient, PlatformApiHttpClient>((sp, client) =>

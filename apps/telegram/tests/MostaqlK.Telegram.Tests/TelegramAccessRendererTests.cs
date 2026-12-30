@@ -1,6 +1,7 @@
 using MostaqlK.Core.Access;
 using MostaqlK.Telegram.Access;
 using MostaqlK.Telegram.Core;
+using MostaqlK.Telegram.Localization;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -61,12 +62,12 @@ public sealed class TelegramAccessRendererTests
         var render = TelegramAccessRenderer.Render(RequiresUpgrade(), Copy(Arabic), Arabic);
 
         Assert.NotNull(render);
-        Assert.False(string.IsNullOrWhiteSpace(render.Text));
+        Assert.False(string.IsNullOrWhiteSpace(render.Text.Value));
         var button = Assert.Single(render.Keyboard!);
         var (_, callback) = Assert.Single(button);
         var decoded = TelegramCallbackCodec.Parse(callback);
         Assert.Equal(BotCallbackKind.Upgrade, decoded.Kind);
-        Assert.Equal("upgrade_pro", decoded.Argument);
+        Assert.Equal("upgrade_pro", decoded.Argument.Value);
     }
 
     [Fact]
@@ -75,7 +76,7 @@ public sealed class TelegramAccessRendererTests
         var render = TelegramAccessRenderer.Render(QuotaExceeded(), Copy(English), English);
 
         Assert.NotNull(render);
-        Assert.Contains("10", render.Text);
+        Assert.Contains("10", render.Text.Value);
         var (_, callback) = Assert.Single(Assert.Single(render.Keyboard!));
         Assert.Equal(BotCallbackKind.Upgrade, TelegramCallbackCodec.Parse(callback).Kind);
     }
@@ -108,12 +109,12 @@ public sealed class TelegramAccessRendererTests
                 NonEmptyString.From(PlainString.From("no source supports this")),
                 [source], Trail),
             copy, English,
-            sourceName: id => "Mostaql");
+            sourceName: _ => NonEmptyString.From(PlainString.From("Mostaql")));
 
         Assert.NotNull(withSuggestions);
         var row = Assert.Single(withSuggestions.Keyboard!);
         var (label, callback) = Assert.Single(row);
-        Assert.Equal("Mostaql", label);
+        Assert.Equal("Mostaql", label.Value);
         var decoded = TelegramCallbackCodec.Parse(callback);
         Assert.Equal(BotCallbackKind.SourceToggle, decoded.Kind);
 
@@ -134,7 +135,7 @@ public sealed class TelegramAccessRendererTests
             var copy = Copy(tag);
             var render = TelegramAccessRenderer.Render(RequiresUpgrade(), copy, tag);
             Assert.NotNull(render);
-            Assert.False(string.IsNullOrWhiteSpace(render.Text));
+            Assert.False(string.IsNullOrWhiteSpace(render.Text.Value));
         }
     }
 

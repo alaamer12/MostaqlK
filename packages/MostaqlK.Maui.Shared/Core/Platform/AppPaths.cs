@@ -133,7 +133,8 @@ public static partial class AppPaths
     // fallback degrades to null there instead of failing to compile.
     private static string? MauiAppInfoVersion()
     {
-        var appInfoType = Type.GetType("Microsoft.Maui.Essentials.AppInfo, Microsoft.Maui.Essentials");
+        var appInfoType = Type.GetType("Microsoft.Maui.ApplicationModel.AppInfo, Microsoft.Maui.ApplicationModel")
+            ?? Type.GetType("Microsoft.Maui.Essentials.AppInfo, Microsoft.Maui.Essentials");
         var current = appInfoType
             ?.GetProperty("Current", BindingFlags.Public | BindingFlags.Static)
             ?.GetValue(null);

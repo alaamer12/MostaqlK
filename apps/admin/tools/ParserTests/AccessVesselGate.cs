@@ -15,10 +15,10 @@ internal static partial class AccessVesselGate
     [GeneratedRegex(@"<PackageReference\s+Include\s*=\s*""Dunet""", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex DunetReferencePattern();
 
-    [GeneratedRegex(@"""(mostaql|nafezly|free|pro|enterprise|business|starter|ops\.[a-z]|rel\.[a-z])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 1000)]
+    [GeneratedRegex(@"""(?:mostaql|nafezly|upwork|elharefa|free|pro|enterprise|business|starter|ops\.[a-z]|rel\.[a-z])(?:""|[^a-zA-Z0-9_])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 1000)]
     private static partial Regex DomainLiteralPattern();
 
-    [GeneratedRegex(@"""(DateTime\.Now|DateTimeOffset\.Now|DateTime\.UtcNow|new\s+HttpClient|File\.|Directory\.|Random\.)", RegexOptions.CultureInvariant, 1000)]
+    [GeneratedRegex(@"(DateTime\.Now|DateTimeOffset\.Now|DateTime\.UtcNow|new\s+HttpClient|File\.|Directory\.|Random\.)", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex IoOrClockPattern();
 
     [GeneratedRegex(@"(==|!=)\s*""(free|pro|enterprise|business|starter)""", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 1000)]
@@ -63,8 +63,10 @@ internal static partial class AccessVesselGate
             offenders.Count == 0 ? null : string.Join(", ", offenders));
 
         var foundationCsproj = RepoPaths.FoundationPath(root, "MostaqlK.Foundation.csproj");
-        check("access-vessel: MostaqlK.Foundation references Dunet",
-            File.Exists(foundationCsproj) && DunetReferencePattern().IsMatch(File.ReadAllText(foundationCsproj)),
+        var foundationCsprojText = File.Exists(foundationCsproj) ? File.ReadAllText(foundationCsproj) : string.Empty;
+        check("access-vessel: MostaqlK.Foundation references Dunet without PrivateAssets",
+            DunetReferencePattern().IsMatch(foundationCsprojText)
+                && !Regex.IsMatch(foundationCsprojText, @"<PackageReference\s+Include\s*=\s*""Dunet""[^>]*PrivateAssets", RegexOptions.CultureInvariant | RegexOptions.Singleline),
             foundationCsproj);
     }
 
@@ -230,7 +232,7 @@ internal static partial class AccessVesselGate
     private static void VerifyBoundDrivenClamps(Action<string, bool, string?> check, string root)
     {
         var forbiddenClamp = new Regex(
-            @"Math\.Clamp\([^)]*,\s*1\s*,\s*(28|30|24|10|8|16)\s*\)",
+            @"Math\.Clamp\([^)]*,\s*1\s*,\s*(120|28|30|24|10|8|16|6)\s*\)",
             RegexOptions.CultureInvariant,
             TimeSpan.FromSeconds(1));
 
@@ -239,6 +241,9 @@ internal static partial class AccessVesselGate
         {
             "apps/admin/src/MostaqlK.Admin/Ingestion/SourceRuntime.cs",
             "apps/admin/src/MostaqlK.Admin/Components/AdminRuntimeSettings.cs",
+            "packages/MostaqlK.Maui.Shared/Features/Settings/ViewModels/SettingsViewModel.cs",
+            "apps/mobile/Features/More/Views/MorePage.cs",
+            "packages/MostaqlK.Maui.Shared/Services/SourceRequestGateBootstrap.cs",
         })
         {
             var path = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));

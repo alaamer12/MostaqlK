@@ -28,8 +28,12 @@ public static class TelegramDatabase
 }
 
 /// <summary>SQLite implementation of <see cref="ISubscriberRepository"/> over telegram.sv1.db.</summary>
-public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) : ISubscriberRepository
+public sealed class SqliteSubscriberRepository(
+    SqliteConnectionFactory factory,
+    TimeProvider? timeProvider = null) : ISubscriberRepository
 {
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+
     public async Task<SubscriberSnapshot?> GetAsync(TelegramChatId chatId, CancellationToken cancellationToken)
     {
         var chatKey = chatId.Primitive.Value;
@@ -48,9 +52,14 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
 
         var sources = await ReadSourceSetAsync(connection, chatKey, cancellationToken);
         var categories = await ReadCategorySetAsync(connection, chatKey, cancellationToken);
+        var displayName = NonEmptyString.TryFrom(PlainString.From(reader.GetString(0)), out var dn)
+            ? dn
+            : NonEmptyString.From(PlainString.From("user"));
+        var rowVersion = PositiveLong.From(PlainLong.From(Math.Max(1L, reader.GetInt64(4))));
+
         return new SubscriberSnapshot(
             chatId,
-            reader.GetString(0),
+            displayName,
             LanguageTagFromStorage(reader.GetString(1)),
             SubscriberStateCodec.ParseState(reader.GetString(2)),
             SubscriberStateCodec.ParseStep(reader.GetString(3)),
@@ -58,7 +67,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             categories,
             SubscriberStateCodec.ParsePendingInput(
                 await reader.IsDBNullAsync(5, cancellationToken) ? null : reader.GetString(5)),
-            reader.GetInt64(4));
+            rowVersion);
     }
 
     public async Task SaveAsync(SubscriberSnapshot subscriber, CancellationToken cancellationToken)
@@ -80,14 +89,14 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
                     row_version = row_version + 1, updated_at_utc = $now;
                 """;
             upsert.Parameters.AddWithValue("$chatId", chatKey);
-            upsert.Parameters.AddWithValue("$name", StorageText.Sanitize(subscriber.DisplayName));
+            upsert.Parameters.AddWithValue("$name", StorageText.Sanitize(subscriber.DisplayName.Value) ?? "user");
             upsert.Parameters.AddWithValue("$lang", subscriber.LanguageTag.ToString());
             upsert.Parameters.AddWithValue("$state", SubscriberStateCodec.ToStorage(subscriber.State));
             upsert.Parameters.AddWithValue("$step", SubscriberStateCodec.ToStorage(subscriber.OnboardingStep));
             upsert.Parameters.AddWithValue("$pending",
                 (object?)SubscriberStateCodec.ToStorage(subscriber.PendingInput) ?? DBNull.Value);
-            upsert.Parameters.AddWithValue("$version", subscriber.RowVersion);
-            upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
+            upsert.Parameters.AddWithValue("$version", subscriber.RowVersion.Value);
+            upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso(_time));
             await upsert.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -98,7 +107,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         await ReplaceSetAsync(connection, transaction,
             "DELETE FROM telegram_subscriber_categories WHERE chat_id = $chatId;",
             "INSERT INTO telegram_subscriber_categories (chat_id, category_slug) VALUES ($chatId, $value);",
-            chatKey, subscriber.Categories.ToArray(), cancellationToken);
+            chatKey, subscriber.Categories.Select(c => c.Value).ToArray(), cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -139,15 +148,13 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             WHERE chat_id = $chatId AND state <> 'blocked';
             """;
         command.Parameters.AddWithValue("$chatId", chatId.Primitive.Value);
-        command.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
+        command.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso(_time));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>Stored language_tag → brand; corrupt rows degrade to the product default.</summary>
     internal static LanguageTag LanguageTagFromStorage(string value) =>
-        TelegramLanguages.ParseSupported(value) ?? TelegramLanguages.NewSubscriberDefault;
+        TelegramLanguages.ParseSupported(PlainString.From(value)) ?? TelegramLanguages.NewSubscriberDefault;
 
-    /// <summary>Shared by <see cref="SqliteBotStores"/> — single-origin source_id set parsing.</summary>
     internal static async Task<HashSet<SourceId>> ReadSourceSetAsync(
         SqliteConnection connection, long chatId, CancellationToken cancellationToken)
     {
@@ -167,25 +174,26 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
         return set;
     }
 
-    private static async Task<HashSet<string>> ReadCategorySetAsync(
+    private static async Task<HashSet<NonEmptyString>> ReadCategorySetAsync(
         SqliteConnection connection, long chatId, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.CommandText =
             "SELECT category_slug FROM telegram_subscriber_categories WHERE chat_id = $chatId;";
         command.Parameters.AddWithValue("$chatId", chatId);
-        var set = new HashSet<string>(StringComparer.Ordinal);
+        var set = new HashSet<NonEmptyString>();
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            set.Add(reader.GetString(0));
+            if (NonEmptyString.TryFrom(PlainString.From(reader.GetString(0)), out var category))
+            {
+                set.Add(category);
+            }
         }
 
         return set;
     }
 
-    // deleteSql/insertSql are literal constants supplied by the call sites —
-    // identifiers can't be parameterized, so they never arrive as parameters here.
     private static async Task ReplaceSetAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -209,7 +217,7 @@ public sealed class SqliteSubscriberRepository(SqliteConnectionFactory factory) 
             insert.Transaction = transaction;
             insert.CommandText = insertSql;
             insert.Parameters.AddWithValue("$chatId", chatId);
-            insert.Parameters.AddWithValue("$value", StorageText.Sanitize(value));
+            insert.Parameters.AddWithValue("$value", StorageText.Sanitize(value) ?? value);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
     }

@@ -27,6 +27,7 @@ public sealed class UpworkBronzeStore : ISourceBronzeStore
     public SourceId Source => UpworkSource.Instance.Id;
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze summary upsert failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> UpsertSummaryAsync(
         ProjectSummary summary,
         DbWriteContext context,
@@ -78,6 +79,7 @@ public sealed class UpworkBronzeStore : ISourceBronzeStore
     }
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze details upsert failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> UpsertDetailsAsync(
         ProjectDetails details,
         DbWriteContext context,
@@ -303,7 +305,7 @@ public sealed class UpworkBronzeStore : ISourceBronzeStore
             ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive)
             : CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@enriched_at_utc", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
-        command.Parameters.AddWithValue("@payload_hash", details.BronzeSyncedAtUtc is null ? DBNull.Value : PayloadHash(details, siteId));
+        command.Parameters.AddWithValue("@payload_hash", PayloadHash(details, siteId));
     }
 
     private static async Task ReplaceChildrenAsync(
@@ -414,8 +416,9 @@ public sealed class UpworkBronzeStore : ISourceBronzeStore
 
     private static string PayloadHash(ProjectDetails details, long siteId)
     {
+        var skills = string.Join(",", details.Skills.Select(s => s.Name.Primitive.Value));
         var raw = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{siteId}|{details.Title.Primitive.Value}|{details.Url.Primitive.Value}|{details.BronzeSyncedAtUtc}");
+            $"{siteId}|{details.Title.Primitive.Value}|{details.Url.Primitive.Value}|{details.Description.Value}|{details.Budget?.Primitive.Value}|{details.ProjectType?.Primitive.Value}|{details.ProjectStatus?.Primitive.Value}|{details.DeliveryDays?.Primitive.Value}|{details.RenewalPeriod?.Primitive.Value}|{details.ProposalCount.Primitive.Value}|{Attr(details, "budget_amount")}|{Attr(details, "hourly_budget_min")}|{Attr(details, "hourly_budget_max")}|{Attr(details, "budget_currency")}|{skills}");
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
     }
@@ -531,7 +534,7 @@ public sealed class UpworkBronzeStore : ISourceBronzeStore
         };
         if (row.buyer_key is { } key && key.Length > 0)
         {
-            owner.OwnerId = OwnerId.From(PlainLong.From(StableHash(key)));
+            owner.OwnerId = OwnerId.From(PlainLong.From(UpworkOwnerHash.Compute(key)));
             var rows = await connection.QueryAsync<AttributeRow>(new CommandDefinition(
                 "SELECT attribute_key, section, ordinal, raw_value, normalized_value, value_kind, unit FROM upwork_owner_attributes WHERE owner_key = @key ORDER BY attribute_key, ordinal;",
                 new { key }, cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -539,21 +542,6 @@ public sealed class UpworkBronzeStore : ISourceBronzeStore
         }
 
         return owner;
-    }
-
-    private static long StableHash(string value)
-    {
-        var hash = 0xcbf29ce484222325UL;
-        foreach (var b in System.Text.Encoding.UTF8.GetBytes(value))
-        {
-            hash ^= b;
-            hash *= 0x100000001b3UL;
-        }
-
-        // FNV-1a can yield 0 or negative when widened; OwnerId requires a
-        // positive long, so fold into the positive range deterministically.
-        var signed = unchecked((long)hash);
-        return signed <= 0 ? -(signed == long.MinValue ? 1 : signed) : signed;
     }
 
     // ── Dapper row shapes ──────────────────────────────────────────────────

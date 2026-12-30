@@ -39,16 +39,19 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
+using MostaqlK.Runtime.Features.Access;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
-using MostaqlK.Sources.Elharefa.Persistence;
-using MostaqlK.Sources.Mostaql.Persistence;
-using MostaqlK.Sources.Nafezly.Persistence;
 using MostaqlK.Services.Diagnostics;
 using MostaqlK.Services.Pipeline;
-using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Elharefa;
+using MostaqlK.Sources.Elharefa.Persistence;
+using MostaqlK.Sources.Mostaql;
+using MostaqlK.Sources.Mostaql.Persistence;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Sources.Nafezly.Persistence;
+using MostaqlK.Sources.Upwork;
+using MostaqlK.Sources.Upwork.Persistence;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MudBlazor.Services;
@@ -170,12 +173,15 @@ public sealed class Program
         builder.Services.AddSingleton<ISchemaModule, ElharefaBronzeSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, MostaqlBronzeSchemaModule>();
         builder.Services.AddSingleton<ISchemaModule, NafezlyBronzeSchemaModule>();
+        builder.Services.AddSingleton<ISchemaModule, UpworkBronzeSchemaModule>();
         builder.Services.AddSingleton<ElharefaBronzeStore>();
         builder.Services.AddSingleton<MostaqlBronzeStore>();
         builder.Services.AddSingleton<NafezlyBronzeStore>();
+        builder.Services.AddSingleton<UpworkBronzeStore>();
         builder.Services.AddSingleton<ElharefaProjector>();
         builder.Services.AddSingleton<MostaqlProjector>();
         builder.Services.AddSingleton<NafezlyProjector>();
+        builder.Services.AddSingleton<UpworkProjector>();
         builder.Services.AddSingleton(sp => new SqliteConnectionFactory(
             FilePathBrand.From(PlainString.From(options.LiveDatabasePath)),
             ensureSchema: false,
@@ -217,6 +223,9 @@ public sealed class Program
                 new BronzeSilverCoordinator.SourceMedallionBinding(
                     sp.GetRequiredService<NafezlyBronzeStore>(),
                     sp.GetRequiredService<NafezlyProjector>()),
+                new BronzeSilverCoordinator.SourceMedallionBinding(
+                    sp.GetRequiredService<UpworkBronzeStore>(),
+                    sp.GetRequiredService<UpworkProjector>()),
             ]));
         // IAssetRepository/AssetRepository were retired with the velvet merge — no consumer
         // resolves them; attachments flow through AssetDownloadService instead.
@@ -268,11 +277,16 @@ public sealed class Program
             sp.GetRequiredService<SourceTransportPipeline>()));
         builder.Services.AddMostaqlSource();
         builder.Services.AddNafezlySource();
+        // Mounted behind rel.sources.upwork.enabled + IHostCapabilityProbe (D2).
+        builder.Services.AddUpworkSource();
         builder.Services.AddElharefaSource();
-        // Browser fallback seam: overrides the module's no-op default. The impl
-        // self-gates on ops.sources.elharefa_fallback.enabled (default off) and
-        // only ever runs after a primary API failure — never on the happy path.
-        builder.Services.AddSingleton<IElharefaBrowserFallback, PlaywrightElharefaBrowserFallback>();
+        // Browser fallback seam (D3): runs strictly inside SourceTransportPipeline as a
+        // TransportTier.Custom contribution so Ladder-A SSRF/rate/size guards always apply.
+        builder.Services.AddSingleton<PlaywrightElharefaBrowserFallback>(sp => new PlaywrightElharefaBrowserFallback(
+            sp.GetRequiredService<IFeatureFlagEvaluator>(),
+            sp.GetRequiredService<IHttpClientPolicyFactory>()));
+        builder.Services.AddSingleton<IElharefaBrowserFallback>(sp => sp.GetRequiredService<PlaywrightElharefaBrowserFallback>());
+        builder.Services.AddSingleton<ISourceTransportContribution>(sp => sp.GetRequiredService<PlaywrightElharefaBrowserFallback>());
 
         // Gate-0 frozen seams: platform descriptors, page/chart modules, and domain dashboard
         // readers. New pages, exclusive charts, or platform-aware features register by adding a
@@ -354,7 +368,7 @@ public sealed class Program
             .AddDefaultTokenProviders();
         builder.Services.ConfigureApplicationCookie(configure =>
         {
-            configure.Cookie.Name = "MostaqlK.Admin";
+            configure.Cookie.Name = $"MostaqlK.Admin{ChannelIdentity.Suffix}";
             configure.Cookie.HttpOnly = true;
             configure.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
                 ? CookieSecurePolicy.SameAsRequest
@@ -426,6 +440,9 @@ public sealed class Program
         builder.Services.AddSingleton<IEntitlementSnapshotSource>(sp => sp.GetRequiredService<SqliteEntitlementRepository>());
         builder.Services.AddSingleton<IQuotaSnapshotSource>(sp => sp.GetRequiredService<SqliteEntitlementRepository>());
         builder.Services.AddSingleton<IEntitlementPolicy>(sp => sp.GetRequiredService<SqliteEntitlementRepository>());
+        builder.Services.AddSingleton<IHostCapabilityProbe>(sp => new TransportHostCapabilityProbe(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<SourceRegistry>()));
         builder.Services.AddSingleton<IPlatformApiModule, AccessApiModule>();
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.UnmappedMemberHandling =
@@ -473,6 +490,7 @@ public sealed class Program
             // Schema first, awaited. The analytics outbox self-installs on its first read, and a
             // background installer racing that read is a first-boot SQLITE_BUSY crash on a fresh volume.
             await AdminDatabaseMigrator.InstallAsync(app.Services.GetRequiredService<SqliteConnectionFactory>());
+            await app.Services.GetRequiredService<SqliteFeatureFlagRepository>().SeedCatalogAsync(AdminFlags.Catalog);
             app.Services.GetRequiredService<SourceReadiness>().Initialize(async () =>
             {
                 _ = app.Services.GetRequiredService<AdminIngestionStore>();

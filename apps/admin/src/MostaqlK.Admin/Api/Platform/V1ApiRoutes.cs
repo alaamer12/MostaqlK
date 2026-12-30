@@ -1,3 +1,5 @@
+using MostaqlK.Types.Brands;
+
 namespace MostaqlK.Admin.Api.Platform;
 
 /// <summary>
@@ -48,8 +50,8 @@ public static class V1ApiRoutes
     public const string AdminUpgradeIntents = "/access/upgrade-intents";
 
     /// <summary>Builds the canonical <c>/api/v1/projects/{id}</c> path with an escaped segment.</summary>
-    public static string ProjectDetail(string projectId) =>
-        $"{Prefix}{Projects}/{Uri.EscapeDataString(projectId)}";
+    public static string ProjectDetail(ApiProjectId projectId) =>
+        $"{Prefix}{Projects}/{Uri.EscapeDataString(projectId.ToString())}";
 
     /// <summary>Query keys (contract §7) — camelCase, single spelling.</summary>
     public static class Query

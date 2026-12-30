@@ -26,6 +26,7 @@ public sealed class NafezlyBronzeStore : ISourceBronzeStore
     public SourceId Source => NafezlySource.Instance.Id;
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze summary upsert failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> UpsertSummaryAsync(
         ProjectSummary summary,
         DbWriteContext context,
@@ -77,6 +78,7 @@ public sealed class NafezlyBronzeStore : ISourceBronzeStore
     }
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze details upsert failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> UpsertDetailsAsync(
         ProjectDetails details,
         DbWriteContext context,
@@ -206,7 +208,7 @@ public sealed class NafezlyBronzeStore : ISourceBronzeStore
             ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive)
             : CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@enriched_at_utc", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
-        command.Parameters.AddWithValue("@payload_hash", details.BronzeSyncedAtUtc is null ? DBNull.Value : PayloadHash(details, siteId));
+        command.Parameters.AddWithValue("@payload_hash", PayloadHash(details, siteId));
     }
 
     private static async Task ReplaceChildrenAsync(
@@ -297,8 +299,10 @@ public sealed class NafezlyBronzeStore : ISourceBronzeStore
 
     private static string PayloadHash(ProjectDetails details, long siteId)
     {
+        var skills = string.Join(",", details.Skills.Select(s => s.Name.Primitive.Value));
+        var attachments = string.Join(",", details.Attachments.Select(a => a.FileName.Value));
         var raw = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{siteId}|{details.Title.Primitive.Value}|{details.Url.Primitive.Value}|{details.BronzeSyncedAtUtc}");
+            $"{siteId}|{details.Title.Primitive.Value}|{details.Url.Primitive.Value}|{details.Description.Value}|{details.Budget?.Primitive.Value}|{details.ProjectType?.Primitive.Value}|{details.ProjectStatus?.Primitive.Value}|{details.DeliveryDays?.Primitive.Value}|{details.RenewalPeriod?.Primitive.Value}|{details.ProposalCount.Primitive.Value}|{skills}|{attachments}");
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
     }

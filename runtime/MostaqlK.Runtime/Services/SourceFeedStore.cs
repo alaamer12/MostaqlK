@@ -275,6 +275,7 @@ public sealed class SourceFeedStore
     }
 
     /// <summary>FEED BUG HUNT (dev74): one checkpoint line, no-op when the host wired no sink.</summary>
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "SourceFeedStore.Diag")]
     private void Diag(string checkpoint, string variant, object? data)
     {
         try
@@ -526,7 +527,20 @@ public sealed class SourceFeedStore
         CancellationTokenSource chain;
         lock (_prefetchGate)
         {
-            _prefetchCts?.Cancel();
+            if (_prefetchCts is { } previous)
+            {
+                try
+                {
+#pragma warning disable S6966, VSTHRD103 // Prefetch chain starts synchronously under the gate.
+                    previous.Cancel();
+#pragma warning restore S6966, VSTHRD103
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Previous chain already disposed itself in finally.
+                }
+            }
+
             chain = _prefetchCts = new CancellationTokenSource();
         }
 
@@ -667,6 +681,7 @@ public sealed class SourceFeedStore
             }
 
             CancellationTokenSource passCts;
+            CancellationToken callerToken;
             lock (state.Gate)
             {
                 if (!state.BatchRequested.Value)
@@ -678,16 +693,21 @@ public sealed class SourceFeedStore
                 query = state.RequestedQuery;
                 userInitiated = state.UserRequested.Value;
                 generation = state.IncrementGeneration().Value;
+                callerToken = state.CallerToken;
 
                 // Supersession of anything still running under the previous token, then install
                 // this pass's token: the next user request cancels THIS one.
-                state.RunCts?.Cancel();
+                var previousCts = state.RunCts;
+                previousCts?.Cancel();
+                previousCts?.Dispose();
                 passCts = state.RunCts = new CancellationTokenSource();
-                passToken = CancellationTokenSource.CreateLinkedTokenSource(passCts.Token, state.CallerToken).Token;
 
                 state.BatchRequested = PlainBool.False;
                 state.UserRequested = PlainBool.False;
             }
+
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(passCts.Token, callerToken);
+            passToken = linkedCts.Token;
 
             try
             {
@@ -700,6 +720,18 @@ public sealed class SourceFeedStore
             catch (Exception ex)
             {
                 _faultSink?.Invoke(PlainString.From("SourceFeedStore.BatchLoop"), ex);
+            }
+            finally
+            {
+                lock (state.Gate)
+                {
+                    if (ReferenceEquals(state.RunCts, passCts))
+                    {
+                        state.RunCts = null;
+                    }
+                }
+
+                passCts.Dispose();
             }
         }
     }
@@ -1017,9 +1049,15 @@ public sealed class SourceFeedStore
 
         _marshal(() =>
         {
+            var currentHandler = SnapshotUpdated;
+            if (currentHandler is null)
+            {
+                return;
+            }
+
             // Each subscriber is isolated: one handler touching a disposed page/handler scope must
             // neither starve the subscribers after it nor fault the publish itself.
-            foreach (var subscriber in handler.GetInvocationList())
+            foreach (var subscriber in currentHandler.GetInvocationList())
             {
                 try
                 {

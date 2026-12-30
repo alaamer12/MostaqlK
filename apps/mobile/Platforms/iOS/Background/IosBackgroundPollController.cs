@@ -64,7 +64,7 @@ public sealed class IosBackgroundPollController : IMobileBackgroundPollControlle
     {
         try
         {
-            var flagEnabled = _mobileFeatures is null || _mobileFeatures.CanUseBackgroundPolling.Value;
+            var flagEnabled = _mobileFeatures is { CanUseBackgroundPolling.Value: true };
             if (!flagEnabled || IsUserStopped.Value)
             {
                 BGTaskScheduler.Shared.Cancel(BgAppRefresh.TaskIdentifier.Value);
@@ -74,7 +74,7 @@ public sealed class IosBackgroundPollController : IMobileBackgroundPollControlle
             BgAppRefresh.Schedule();
             return Result<PlainBool>.Ok(PlainBool.True);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             InteractionLogger.Fault(PlainString.From("IosBackgroundPollController.EnsureSynced"), ex);
             return Result<PlainBool>.Err(BackgroundErrors.SyncFailed(PlainString.From("ios-ensure-synced"), ex));
@@ -91,7 +91,7 @@ public sealed class IosBackgroundPollController : IMobileBackgroundPollControlle
             BGTaskScheduler.Shared.Cancel(BgAppRefresh.TaskIdentifier.Value);
             return Result<PlainBool>.Ok(PlainBool.True);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             InteractionLogger.Fault(PlainString.From("IosBackgroundPollController.Stop"), ex);
             return Result<PlainBool>.Err(BackgroundErrors.SyncFailed(PlainString.From("ios-stop"), ex));

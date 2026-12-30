@@ -168,17 +168,27 @@ internal static class ElharefaJson
     /// enrichment contract treats it as honest absence rather than a fake "0 - 0".</summary>
     public static string? BudgetText(ElharefaJob job)
     {
-        if ((job.BudgetFrom is null || job.BudgetFrom == 0)
-            && (job.BudgetTo is null || job.BudgetTo == 0))
+        decimal? from = job.BudgetFrom is > 0 ? job.BudgetFrom : null;
+        decimal? to = job.BudgetTo is > 0 ? job.BudgetTo : null;
+        if (from is null && to is null)
         {
             return null;
         }
 
-        var from = job.BudgetFrom?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "0";
-        var to = job.BudgetTo?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        var range = to is null ? from : $"{from} - {to}";
+        string range = (from, to) switch
+        {
+            ({ } lo, { } hi) when lo != hi => $"{FormatAmount(lo)} - {FormatAmount(hi)}",
+            ({ } lo, _) => FormatAmount(lo),
+            (_, { } hi) => FormatAmount(hi),
+            _ => string.Empty,
+        };
         return Codes.CurrencyLabel(job.Currency) is { } currency ? $"{range} {currency}" : range;
     }
+
+    private static string FormatAmount(decimal value) =>
+        value % 1 == 0
+            ? value.ToString("0", System.Globalization.CultureInfo.InvariantCulture)
+            : value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Budget brand for domain mapping; null when <see cref="BudgetText(ElharefaJob)"/> yields no budget.</summary>
     public static MostaqlK.Types.Brands.BudgetText? BudgetValue(ElharefaJob job) =>
@@ -217,7 +227,15 @@ internal static class ElharefaJson
     public static List<ScrapedAttributeValue> BuildAttributes(ElharefaJob job, string slug, int ordinalSeed = 0)
     {
         var attributes = new List<ScrapedAttributeValue>();
-        var ordinal = ordinalSeed;
+        var ordinals = new Dictionary<(AttributeSectionKind, string), int>();
+
+        int NextOrdinal(AttributeSectionKind section, string key)
+        {
+            var slot = (section, key);
+            var next = ordinals.TryGetValue(slot, out var current) ? current : ordinalSeed;
+            ordinals[slot] = next + 1;
+            return next;
+        }
 
         void Add(string key, AttributeSectionKind section, AttributeValueKind kind, object? value, string? unit = null)
         {
@@ -233,7 +251,7 @@ internal static class ElharefaJson
             }
 
             var attribute = ScrapedAttributeValueFactory.Numeric(
-                key, section, kind, raw, raw, unit, ordinal++);
+                key, section, kind, raw, raw, unit, NextOrdinal(section, key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);
@@ -248,7 +266,7 @@ internal static class ElharefaJson
             }
 
             var attribute = ScrapedAttributeValueFactory.Text(
-                key, section, value, value, ordinal: ordinal++);
+                key, section, value, value, ordinal: NextOrdinal(section, key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);
@@ -287,6 +305,15 @@ internal static class ElharefaJson
     public static List<ScrapedAttributeValue> BuildOwnerAttributes(ElharefaJob job)
     {
         var attributes = new List<ScrapedAttributeValue>();
+        var ordinals = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        int NextOrdinal(string key)
+        {
+            var next = ordinals.TryGetValue(key, out var current) ? current : 0;
+            ordinals[key] = next + 1;
+            return next;
+        }
+
         void Add(string key, AttributeValueKind kind, object? value, string? unit = null)
         {
             if (value is null)
@@ -296,7 +323,7 @@ internal static class ElharefaJson
 
             var raw = System.Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
             var attribute = ScrapedAttributeValueFactory.Numeric(
-                key, AttributeSectionKind.Client, kind, raw, raw, unit, attributes.Count);
+                key, AttributeSectionKind.Client, kind, raw, raw, unit, NextOrdinal(key));
             if (attribute is not null)
             {
                 attributes.Add(attribute);

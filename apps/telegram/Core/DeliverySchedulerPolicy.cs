@@ -1,10 +1,13 @@
+using MostaqlK.Core.Shorthands;
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>
 /// Pure delivery pacing policy (Ring 1): global 30 msg/s ceiling, 1 msg/s per chat,
 /// Retry-After honored as integer seconds, bounded retry budget with capped exponential
-/// backoff + deterministic jitter. The scheduler consumes <see cref="NextDelay"/> outputs;
-/// hosts own the actual clock.
+/// backoff + deterministic jitter via <see cref="Jitter.Apply"/>. The scheduler consumes
+/// outputs; hosts own the actual clock.
 /// </summary>
 public static class DeliverySchedulerPolicy
 {
@@ -31,44 +34,54 @@ public static class DeliverySchedulerPolicy
     /// </summary>
     public const int MaxHonoredRetryAfterSeconds = 3600;
 
+    private static readonly NonNegativeDouble JitterFraction = NonNegativeDouble.From(PlainDouble.From(0.125));
+
     /// <summary>
     /// Computes the next retry instant for a failed send. Honors an explicit
     /// <paramref name="retryAfterSeconds"/> (Telegram 429) clamped to
     /// <see cref="MaxHonoredRetryAfterSeconds"/>, else exponential backoff
-    /// 2^attempt seconds capped at 15 minutes, plus deterministic jitter in
-    /// [0, 25%] of the delay so thundering herds decorrelate.
+    /// 2^attempt seconds capped at 15 minutes, plus deterministic upward jitter
+    /// in [0, 25%] computed via shared <see cref="Jitter.Apply"/> so thundering herds decorrelate.
     /// </summary>
-    public static DateTimeOffset NextRetryAt(
-        DateTimeOffset now,
-        int attemptCount,
-        int? retryAfterSeconds = null)
+    public static UtcInstant NextRetryAt(
+        UtcInstant now,
+        NonNegativeInt attemptCount,
+        PositiveInt? retryAfterSeconds = null)
     {
-        var hinted = retryAfterSeconds is > 0
-            ? (double)Math.Min(retryAfterSeconds.Value, MaxHonoredRetryAfterSeconds)
+        var hinted = retryAfterSeconds is { } retry
+            ? (double)Math.Min(retry.Value, MaxHonoredRetryAfterSeconds)
             : (double?)null;
-        var backoff = Math.Min(Math.Pow(2, Math.Clamp(attemptCount, 0, 10)), 900);
+        var backoff = Math.Min(Math.Pow(2, Math.Clamp(attemptCount.Value, 0, 10)), 900);
         var baseSeconds = hinted ?? backoff;
-        var jitter = (long)(baseSeconds * 0.25 * DeterministicJitter(now, attemptCount));
-        return now.AddSeconds(baseSeconds + jitter);
+
+        // Seeded RNG keeps Ring-1 jitter deterministic for a given (instant, attempt)
+        // while still reusing the single-origin Jitter.Apply helper.
+        // Map symmetric [1 - 0.125, 1 + 0.125) around base * 1.125 → [base, base * 1.25).
+        var seed = DeterministicSeed(now, attemptCount.Value);
+        var rng = new Random(seed);
+        var center = FiniteDouble.From(PlainDouble.From(baseSeconds * 1.125));
+        var jittered = Jitter.Apply(center, JitterFraction, rng).Value;
+        var delaySeconds = Math.Max(baseSeconds, jittered);
+        return UtcInstant.From(now.Value.AddSeconds(delaySeconds));
     }
 
     /// <summary>Per-chat earliest allowed send instant given the last send time.</summary>
-    public static DateTimeOffset EarliestPerChatSend(DateTimeOffset lastSentAtUtc) =>
-        lastSentAtUtc + PerChatInterval;
+    public static UtcInstant EarliestPerChatSend(UtcInstant lastSentAtUtc) =>
+        UtcInstant.From(lastSentAtUtc.Value + PerChatInterval);
 
     /// <summary>
     /// Whether a ledger row is due for dispatch. Pending rows carry the claim
     /// lease in <c>next_retry_at_utc</c>, so a future timestamp means "in flight"
     /// — not due until it expires.
     /// </summary>
-    public static bool IsDue(DeliveryStatus status, DateTimeOffset? nextRetryAtUtc, DateTimeOffset now) =>
-        (status == DeliveryStatus.Pending || status == DeliveryStatus.FailedRetryable)
-        && (nextRetryAtUtc is null || nextRetryAtUtc <= now);
+    public static PlainBool IsDue(DeliveryStatus status, UtcInstant? nextRetryAtUtc, UtcInstant now) =>
+        PlainBool.From(
+            (status == DeliveryStatus.Pending || status == DeliveryStatus.FailedRetryable)
+            && (nextRetryAtUtc is null || nextRetryAtUtc.Value.Value <= now.Value));
 
-    /// <summary>Deterministic [0,1) jitter from (instant, attempt) — no Random, test-stable.</summary>
-    private static double DeterministicJitter(DateTimeOffset now, int attemptCount)
+    private static int DeterministicSeed(UtcInstant now, int attemptCount)
     {
-        var ticks = now.UtcTicks ^ unchecked((long)((ulong)attemptCount * 0x9E3779B97F4A7C15UL));
-        return (ticks & 0xFFFFFF) / (double)0x1000000;
+        var mixed = now.Value.UtcTicks ^ unchecked((long)((ulong)attemptCount * 0x9E3779B97F4A7C15UL));
+        return unchecked((int)(mixed ^ (mixed >> 32)));
     }
 }

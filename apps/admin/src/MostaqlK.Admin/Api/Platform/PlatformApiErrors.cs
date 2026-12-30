@@ -1,3 +1,5 @@
+using MostaqlK.Core;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Api.Platform;
@@ -114,11 +116,30 @@ public static class PlatformApiErrors
         new(400, "API-004", "Invalid string", $"Field '{field}' must be UTF-8 NFC normalized.", null,
         [new PlatformApiErrorInfo(field, null, null, "non_nfc", null)]);
 
+    /// <summary>Duplicate single-valued query parameter rejection (HTTP Parameter Pollution guard).</summary>
+    public static PlatformApiProblem DuplicateQueryParameter(string field) =>
+        new(400, "API-004", "Duplicate query parameter",
+            $"Query parameter '{field}' must appear at most once.", null,
+            [new PlatformApiErrorInfo(field, null, null, "duplicate_parameter", null)]);
+
+    /// <summary>Audit-write failure mapped cleanly to RFC 9457 without inline DomainError literals.</summary>
+    public static PlatformApiProblem AnalyticsAuditFailed() =>
+        new(500, "analytics.audit_failed", "Analytics request failed",
+            "The export was not started because its required audit record could not be written.", null);
+
     /// <summary>Generic bad request for query-shape violations.</summary>
     public static PlatformApiProblem BadRequest(string code, string title, string? detail, IReadOnlyList<PlatformApiErrorInfo>? errors = null) =>
         new(400, code, title, detail, null, errors);
 
-    /// <summary>Rotate-key failure: consumer missing or revoked (single-origin exception factory).</summary>
+    /// <summary>Rotate-key failure as a typed DomainError (preferred over throwing exceptions).</summary>
+    public static DomainError ConsumerRotationFailedError(ApiConsumerId consumerId) =>
+        new(
+            Code("API-008"),
+            NonEmptyString.From(PlainString.From($"Cannot rotate key: consumer '{consumerId}' is missing or revoked.")),
+            NonEmptyString.From(PlainString.From("The consumer account could not be rotated.")),
+            NonEmptyString.From(PlainString.From("Verify the consumer id exists and is active.")));
+
+    /// <summary>Rotate-key failure: consumer missing or revoked (kept for ApiConsumerStore outside W5 scope).</summary>
     public static InvalidOperationException ConsumerRotationFailed(string consumerId) =>
         new($"Cannot rotate key: consumer '{consumerId}' is missing or revoked.");
 

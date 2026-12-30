@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Telegram.Application;
@@ -52,7 +53,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             });
         _commands = new BotCommandService(subscribers, subscriberQueries, _api, _transport, new TelegramFeatureFacade(_flags));
         _sync = new FeedSyncService(_api, stores, stores, stores, subscriberQueries, new TelegramFeatureFacade(_flags), options);
-        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, new TelegramFeatureFacade(_flags));
+        _worker = new DeliveryWorkerService(stores, _transport, new FakeFieldSupport(), options, new TelegramFeatureFacade(_flags), subscribers: subscribers);
         return ValueTask.CompletedTask;
     }
 
@@ -76,20 +77,20 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     private static TelegramChatId Chat(long id) => TelegramChatId.From(PlainLong.From(id));
     private static TelegramMessageId MsgId(int id) => TelegramMessageId.From(PlainInt.From(id));
     private static TelegramCallbackData Cb(string wire) => TelegramCallbackData.From(PlainString.From(wire));
+    private static NonEmptyString Ne(string value) => NonEmptyString.From(PlainString.From(value));
+    private static PlainString Ps(string value) => PlainString.From(value);
 
     [Fact]
     public async Task FullFlow_Onboard_Sync_Deliver()
     {
         var chatId = Chat(555);
 
-        // /start → source picker
         await _commands.HandleUpdateAsync(
             new TelegramUpdate(1, chatId, "Alice", "/start", null, "/start", null, MsgId(100)),
             CancellationToken.None);
         Assert.Single(_transport.Sent);
         Assert.NotNull(_transport.Sent[0].Keyboard);
 
-        // Toggle mostaql source, advance to categories, skip categories, confirm.
         await _commands.HandleUpdateAsync(
             new TelegramUpdate(2, chatId, "Alice", null, Cb("tg:src:mostaql"), null, null, MsgId(101)),
             CancellationToken.None);
@@ -107,20 +108,31 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         Assert.Equal(SubscriberState.Active, sub!.State);
         Assert.Contains(SourceId.Mostaql, sub.Sources);
 
-        // Feed sync: one page, one project, empty next token.
         _api.Projects.Add(Project());
         var seen = await _sync.SyncOnceAsync(CancellationToken.None);
-        Assert.Equal(1, seen);
+        Assert.Equal(1, seen.Value);
 
-        // Delivery: the active subscriber gets the alert.
         var sent = await _worker.DispatchDueAsync(CancellationToken.None);
-        Assert.Equal(1, sent);
+        Assert.Equal(1, sent.Value);
         var alert = _transport.Sent[^1];
         Assert.Contains("Build an app", alert.Text);
         Assert.Contains("https://mostaql.com/project/42-build-an-app", alert.Text);
+        Assert.NotNull(alert.UrlButtons);
 
-        // Second dispatch: nothing left.
-        Assert.Equal(0, await _worker.DispatchDueAsync(CancellationToken.None));
+        Assert.Equal(0, (await _worker.DispatchDueAsync(CancellationToken.None)).Value);
+    }
+
+    [Fact]
+    public async Task UpgradeCallback_RecordsUpgradeIntent()
+    {
+        var chatId = Chat(601);
+        await _commands.HandleUpdateAsync(
+            new TelegramUpdate(1, chatId, "U", null,
+                TelegramCallbackCodec.Upgrade(UpgradeActionKey.From(Ps("upgrade_pro"))), null, null, MsgId(150)),
+            CancellationToken.None);
+
+        Assert.Equal(1, _api.UpgradeIntentCalls);
+        Assert.NotEmpty(_transport.Sent);
     }
 
     [Fact]
@@ -130,20 +142,19 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         var subscribers = new SqliteSubscriberRepository(_factory);
         var stores = new SqliteBotStores(_factory);
         await subscribers.SaveAsync(
-            new SubscriberSnapshot(chatId, "Bob", LanguageTag.English, SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
-                PendingInputKind.None, 1),
+            new SubscriberSnapshot(chatId, Ne("Bob"), LanguageTag.English, SubscriberState.Active,
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<NonEmptyString>(),
+                PendingInputKind.None, PositiveLong.From(PlainLong.From(1))),
             CancellationToken.None);
         await stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         await stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
 
-        _transport.NextResult = new TelegramTransportResult<TelegramMessageId>(
-            false, default, TelegramErrors.TelegramRateLimited(), RetryAfterSeconds: 30);
+        _transport.NextResult = TelegramTransportResult<TelegramMessageId>.Fail(
+            TelegramErrors.TelegramRateLimited(), retryAfterSeconds: 30);
 
         var sent = await _worker.DispatchDueAsync(CancellationToken.None);
-        Assert.Equal(0, sent);
+        Assert.Equal(0, sent.Value);
 
-        // Row is retryable — immediate re-claim must skip it (next_retry in the future).
         var claimed = await stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Empty(claimed);
     }
@@ -153,21 +164,18 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     {
         var chatId = Chat(888);
 
-        // /help answers from the copy pack — zero Platform API catalog calls.
         await _commands.HandleUpdateAsync(
             new TelegramUpdate(1, chatId, "Cy", "/help", null, "/help", null, MsgId(200)),
             CancellationToken.None);
         Assert.Equal(0, _api.SourceFetches);
         Assert.Equal(0, _api.CategoryFetches);
 
-        // Plain text is ignored entirely — still zero calls.
         await _commands.HandleUpdateAsync(
             new TelegramUpdate(2, chatId, "Cy", null, null, "hello there", null, MsgId(201)),
             CancellationToken.None);
         Assert.Equal(0, _api.SourceFetches);
         Assert.Equal(0, _api.CategoryFetches);
 
-        // /start enters onboarding — the picker needs the catalog exactly once.
         await _commands.HandleUpdateAsync(
             new TelegramUpdate(3, chatId, "Cy", "/start", null, "/start", null, MsgId(202)),
             CancellationToken.None);
@@ -186,7 +194,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         Assert.Contains(_transport.CommandMenus, m => string.Equals(m.LanguageCode, "ar", StringComparison.Ordinal));
         Assert.Contains(_transport.CommandMenus, m => string.Equals(m.LanguageCode, "en", StringComparison.Ordinal));
 
-        var expectedNames = TelegramBotCommands.Catalog.Select(i => i.WireName).ToArray();
+        var expectedNames = TelegramBotCommands.Catalog.Select(i => i.WireName.Value).ToArray();
         foreach (var (_, commands) in _transport.CommandMenus)
         {
             Assert.Equal(TelegramBotCommands.Catalog.Count, commands.Count);
@@ -223,12 +231,10 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     public async Task Filter_ValidatingThenActive_PollsUntilSaved()
     {
         var chatId = Chat(9003);
-        // First response is the async contract's 202 shape (empty queryId, status
-        // "validating"); the poll's second attempt returns the materialized active row.
         _api.RegisterSequence = new Queue<PlatformApiResult<SavedQueryRegistration>>(
         [
-            new PlatformApiResult<SavedQueryRegistration>(true,
-                new SavedQueryRegistration(string.Empty, "mostaql", "category=design", "validating", 0, 0, false, false), null),
+            PlatformApiResult<SavedQueryRegistration>.Ok(
+                new SavedQueryRegistration(string.Empty, "mostaql", "category=design", "validating", 0, 0, false, false)),
         ]);
 
         await _commands.HandleUpdateAsync(
@@ -238,8 +244,6 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             new TelegramUpdate(2, chatId, "Salem", null, null, "category=design&sort=latest", null, MsgId(321)),
             CancellationToken.None);
 
-        // The validation re-poll runs on a background tracker off the update loop
-        // (4s interval, real clock) — wait for the outcome message + link to land.
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
         while (DateTime.UtcNow < deadline)
         {
@@ -265,7 +269,6 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
     public async Task Filter_InvalidRegistration_ReportsError_AndStoresNothing()
     {
         var chatId = Chat(9002);
-        // Success=false with a null error exercises the default → QueryInvalid copy branch.
         _api.RegisterResult = new PlatformApiResult<SavedQueryRegistration>(false, null, null);
 
         await _commands.HandleUpdateAsync(
@@ -291,7 +294,6 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             new TelegramUpdate(2, chatId, "Omar", null, Cb("tg:cancelq"), null, null, MsgId(321)),
             CancellationToken.None);
 
-        // Pending cleared: the next plain text is ordinary chat — never reaches the API.
         await _commands.HandleUpdateAsync(
             new TelegramUpdate(3, chatId, "Omar", null, null, "category=design", null, MsgId(322)),
             CancellationToken.None);
@@ -344,12 +346,10 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         var chatId = Chat(9100);
         var subscribers = new SqliteSubscriberRepository(_factory);
 
-        // Active subscriber with EMPTY source/category prefs — only the saved-query link
-        // connects them to alerts; the query IS the filter on this channel.
         await subscribers.SaveAsync(
-            new SubscriberSnapshot(chatId, "QueryUser", LanguageTag.English, SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
-                PendingInputKind.None, 1),
+            new SubscriberSnapshot(chatId, Ne("QueryUser"), LanguageTag.English, SubscriberState.Active,
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<NonEmptyString>(),
+                PendingInputKind.None, PositiveLong.From(PlainLong.From(1))),
             CancellationToken.None);
         Assert.True(await _subscriberQueries.AddAsync(chatId,
             new SavedQueryRef("q1", SourceId.Mostaql, "category=design"), CancellationToken.None));
@@ -357,11 +357,11 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         _api.QueryProjects["q1"] = [Project()];
 
         var seen = await _sync.SyncOnceAsync(CancellationToken.None);
-        Assert.Equal(1, seen);
+        Assert.Equal(1, seen.Value);
         Assert.Equal(1, _api.QueryFeedFetches);
 
         var sent = await _worker.DispatchDueAsync(CancellationToken.None);
-        Assert.Equal(1, sent);
+        Assert.Equal(1, sent.Value);
         Assert.Contains("Build an app", _transport.Sent[^1].Text);
     }
 
@@ -376,9 +376,9 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             new TelegramOptions { DeliveryBatchSize = 50 });
 
         await subscribers.SaveAsync(
-            new SubscriberSnapshot(chatId, "OffUser", LanguageTag.English, SubscriberState.Active,
-                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<string>(StringComparer.Ordinal),
-                PendingInputKind.None, 1),
+            new SubscriberSnapshot(chatId, Ne("OffUser"), LanguageTag.English, SubscriberState.Active,
+                OnboardingStep.Complete, new HashSet<SourceId>(), new HashSet<NonEmptyString>(),
+                PendingInputKind.None, PositiveLong.From(PlainLong.From(1))),
             CancellationToken.None);
         await _subscriberQueries.AddAsync(chatId,
             new SavedQueryRef("q1", SourceId.Mostaql, "category=design"), CancellationToken.None);
@@ -391,17 +391,26 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
 
     private async Task<SubscriberSnapshot> GetSubscriberSnapshotAsync(TelegramChatId chatId)
     {
-        // The command service persists through ISubscriberRepository — read it back
-        // through a fresh repository on the same factory to observe pending_input.
         var repo = new SqliteSubscriberRepository(_factory);
         return (await repo.GetAsync(chatId, CancellationToken.None))!;
     }
 
     private static CachedProject Project() =>
-        new(SourceId.Mostaql, "42", "Build an app", "We need a mobile app.",
-            "design", "$500", "100", "900", "USD", 5, "7 days", "4.8",
-            CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42-build-an-app")),
-            "2026-12-20T00:00:00Z", ["design"]);
+        new(SourceId.Mostaql,
+            SiteProjectId.From(PlainLong.From(42)),
+            ProjectTitle.From(Ps("Build an app")),
+            Ps("We need a mobile app."),
+            Ps("design"),
+            Ps("$500"),
+            Ps("100"),
+            Ps("900"),
+            CurrencyIso.Usd,
+            ProposalCount.From(PlainInt.From(5)),
+            Ps("7 days"),
+            Ps("4.8"),
+            CanonicalProjectUrl.From(Ps("https://mostaql.com/project/42-build-an-app")),
+            UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero))),
+            [SkillName.From(Ps("design"))]);
 
     private sealed class FakeFieldSupport : IFieldSupportResolver
     {
@@ -413,9 +422,9 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
 
     private sealed class FakeTransport : ITelegramTransport
     {
-        public List<(TelegramChatId ChatId, string Text, object? Keyboard)> Sent { get; } = [];
+        public List<(TelegramChatId ChatId, string Text, object? Keyboard, object? UrlButtons)> Sent { get; } = [];
         public TelegramTransportResult<TelegramMessageId> NextResult { get; set; } =
-            new(true, TelegramMessageId.From(PlainInt.From(1)), null);
+            TelegramTransportResult<TelegramMessageId>.Ok(TelegramMessageId.From(PlainInt.From(1)));
 
         public Task<TelegramTransportResult<TelegramMessageId>> SendMessageAsync(
             TelegramChatId chatId, string htmlText,
@@ -424,7 +433,20 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         {
             if (NextResult.Success)
             {
-                Sent.Add((chatId, htmlText, keyboard));
+                Sent.Add((chatId, htmlText, keyboard, null));
+            }
+
+            return Task.FromResult(NextResult);
+        }
+
+        public Task<TelegramTransportResult<TelegramMessageId>> SendMessageWithButtonsAsync(
+            TelegramChatId chatId, string htmlText,
+            IReadOnlyList<IReadOnlyList<InlineButtonCell>>? keyboard,
+            CancellationToken cancellationToken)
+        {
+            if (NextResult.Success)
+            {
+                Sent.Add((chatId, htmlText, keyboard, keyboard));
             }
 
             return Task.FromResult(NextResult);
@@ -434,7 +456,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             TelegramChatId chatId, TelegramMessageId messageId, string htmlText,
             IReadOnlyList<IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>>? keyboard,
             CancellationToken cancellationToken) =>
-            Task.FromResult(new TelegramTransportResult<bool>(true, true, null));
+            Task.FromResult(TelegramTransportResult<bool>.Ok(true));
 
         public Task AnswerCallbackAsync(string callbackQueryId, CancellationToken cancellationToken) =>
             Task.CompletedTask;
@@ -445,7 +467,7 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
             IReadOnlyList<BotCommandSpec> commands, string? languageCode, CancellationToken cancellationToken)
         {
             CommandMenus.Add((languageCode, commands));
-            return Task.FromResult(new TelegramTransportResult<bool>(true, true, null));
+            return Task.FromResult(TelegramTransportResult<bool>.Ok(true));
         }
 
         public Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(
@@ -460,40 +482,39 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
         public int SourceFetches { get; private set; }
         public int CategoryFetches { get; private set; }
         public int QueryFeedFetches { get; private set; }
+        public int UpgradeIntentCalls { get; private set; }
 
         public Task<PlatformApiResult<ProjectPage>> FetchProjectsPageAsync(
             string? pageToken, string? filter, CancellationToken cancellationToken) =>
-            Task.FromResult(new PlatformApiResult<ProjectPage>(
-                true, new ProjectPage(Projects, string.Empty), null));
+            Task.FromResult(PlatformApiResult<ProjectPage>.Ok(new ProjectPage(Projects, string.Empty)));
 
         public Task<PlatformApiResult<ProjectPage>> FetchQueryProjectsPageAsync(
             string queryId, string? pageToken, CancellationToken cancellationToken)
         {
             QueryFeedFetches++;
             var projects = QueryProjects.TryGetValue(queryId, out var list) ? list : [];
-            return Task.FromResult(new PlatformApiResult<ProjectPage>(
-                true, new ProjectPage(projects, string.Empty), null));
+            return Task.FromResult(PlatformApiResult<ProjectPage>.Ok(new ProjectPage(projects, string.Empty)));
         }
 
         public Task<PlatformApiResult<SourceList>> FetchSourcesAsync(CancellationToken cancellationToken)
         {
             SourceFetches++;
-            return Task.FromResult(new PlatformApiResult<SourceList>(
-                true, new SourceList([new SourceDescriptorDto(SourceId.Mostaql, "Mostaql", "USD", "suffix")]), null));
+            return Task.FromResult(PlatformApiResult<SourceList>.Ok(new SourceList([
+                new SourceDescriptorDto(SourceId.Mostaql, Ne("Mostaql"), CurrencyIso.Usd, CurrencyPlacement.Suffix),
+            ])));
         }
 
         public Task<PlatformApiResult<CategoryList>> FetchCategoriesAsync(CancellationToken cancellationToken)
         {
             CategoryFetches++;
-            return Task.FromResult(new PlatformApiResult<CategoryList>(
-                true, new CategoryList([new CategoryDto("design", "تصميم", "Design")]), null));
+            return Task.FromResult(PlatformApiResult<CategoryList>.Ok(new CategoryList([
+                new CategoryDto("design", "تصميم", "Design"),
+            ])));
         }
 
         public PlatformApiResult<SavedQueryRegistration>? RegisterResult { get; set; }
         public int RegisterCalls { get; private set; }
         public int AdjustCalls { get; private set; }
-
-        /// <summary>Optional one-shot results consumed in order before <see cref="RegisterResult"/>.</summary>
         public Queue<PlatformApiResult<SavedQueryRegistration>>? RegisterSequence { get; set; }
 
         public Task<PlatformApiResult<SavedQueryRegistration>> RegisterQueryAsync(
@@ -505,15 +526,22 @@ public sealed class ApplicationFlowTests : IAsyncLifetime
                 return Task.FromResult(sequence.Dequeue());
             }
 
-            return Task.FromResult(RegisterResult ?? new PlatformApiResult<SavedQueryRegistration>(
-                true, new SavedQueryRegistration("q1", "mostaql", "category=design", "active", 3, 1, true, false), null));
+            return Task.FromResult(RegisterResult ?? PlatformApiResult<SavedQueryRegistration>.Ok(
+                new SavedQueryRegistration("q1", "mostaql", "category=design", "active", 3, 1, true, false)));
         }
 
         public Task<PlatformApiResult<int>> AdjustQuerySubscribersAsync(
             string queryId, int delta, CancellationToken cancellationToken)
         {
             AdjustCalls++;
-            return Task.FromResult(new PlatformApiResult<int>(true, 1, null));
+            return Task.FromResult(PlatformApiResult<int>.Ok(1));
+        }
+
+        public Task<PlatformApiResult<bool>> RecordUpgradeIntentAsync(
+            TelegramChatId chatId, UpgradeActionKey actionKey, string idempotencyKey, CancellationToken cancellationToken)
+        {
+            UpgradeIntentCalls++;
+            return Task.FromResult(PlatformApiResult<bool>.Ok(true));
         }
     }
 }

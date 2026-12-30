@@ -39,7 +39,8 @@ public sealed class NafezlyBronzeSchemaModule : ISchemaModule
             publish_time_number  INTEGER,
             publish_time_text    TEXT,
             client_name          TEXT,
-            enrichment_status    TEXT NOT NULL DEFAULT 'Pending',
+            enrichment_status    TEXT NOT NULL DEFAULT 'Pending'
+                CHECK (enrichment_status IN ('Pending', 'Enriched', 'Failed')),
             discovered_at_utc    TEXT NOT NULL,
             enriched_at_utc      TEXT,
             payload_hash         TEXT
@@ -48,23 +49,58 @@ public sealed class NafezlyBronzeSchemaModule : ISchemaModule
         CREATE INDEX IF NOT EXISTS ix_nafezly_jobs_enriched
             ON nafezly_jobs(enriched_at_utc);
 
+        -- Source-owned canonical URL shape guard (migrated from Core 0012; ADR-0023).
+        CREATE TRIGGER IF NOT EXISTS trg_nafezly_jobs_url_shape_ins
+        BEFORE INSERT ON nafezly_jobs
+        WHEN NEW.url IS NOT NULL AND NEW.url LIKE 'https://nafezly.com/%'
+        BEGIN
+            SELECT CASE
+                WHEN instr(NEW.url, '/project/') <> 20 THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                WHEN instr(NEW.url, '-') <= 29 THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                WHEN substr(NEW.url, 29, instr(NEW.url, '-') - 29) GLOB '*[^0-9]*'
+                  OR length(substr(NEW.url, 29, instr(NEW.url, '-') - 29)) = 0
+                    THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                WHEN substr(NEW.url, instr(NEW.url, '-') + 1, 1) IN ('', '/', '?', '#')
+                    THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                ELSE 1
+            END;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_nafezly_jobs_url_shape_upd
+        BEFORE UPDATE ON nafezly_jobs
+        WHEN NEW.url IS NOT NULL AND OLD.url IS NOT NEW.url AND NEW.url LIKE 'https://nafezly.com/%'
+        BEGIN
+            SELECT CASE
+                WHEN instr(NEW.url, '/project/') <> 20 THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                WHEN instr(NEW.url, '-') <= 29 THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                WHEN substr(NEW.url, 29, instr(NEW.url, '-') - 29) GLOB '*[^0-9]*'
+                  OR length(substr(NEW.url, 29, instr(NEW.url, '-') - 29)) = 0
+                    THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                WHEN substr(NEW.url, instr(NEW.url, '-') + 1, 1) IN ('', '/', '?', '#')
+                    THEN RAISE(ABORT, 'nafezly_jobs: url violates canonical /project/{id}-{slug} shape')
+                ELSE 1
+            END;
+        END;
+
         CREATE TABLE IF NOT EXISTS nafezly_project_skills (
             site_project_id INTEGER NOT NULL,
-            ordinal         INTEGER NOT NULL,
+            ordinal         INTEGER NOT NULL CHECK (ordinal >= 0),
             name            TEXT NOT NULL,
             url             TEXT,
-            PRIMARY KEY (site_project_id, ordinal)
+            PRIMARY KEY (site_project_id, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES nafezly_jobs(site_project_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS nafezly_project_attachments (
             site_project_id INTEGER NOT NULL,
-            ordinal         INTEGER NOT NULL,
+            ordinal         INTEGER NOT NULL CHECK (ordinal >= 0),
             file_name       TEXT NOT NULL,
             url             TEXT,
             raw_url         TEXT,
-            requires_auth   INTEGER NOT NULL DEFAULT 0,
+            requires_auth   INTEGER NOT NULL DEFAULT 0 CHECK (requires_auth IN (0, 1)),
             size_text       TEXT,
-            PRIMARY KEY (site_project_id, ordinal)
+            PRIMARY KEY (site_project_id, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES nafezly_jobs(site_project_id) ON DELETE CASCADE
         );
 
         -- Source-declared attribute facts (display + drift evidence). Bronze
@@ -75,19 +111,20 @@ public sealed class NafezlyBronzeSchemaModule : ISchemaModule
             site_project_id  INTEGER NOT NULL,
             attribute_key    TEXT NOT NULL,
             section          TEXT NOT NULL,
-            ordinal          INTEGER NOT NULL DEFAULT 0,
+            ordinal          INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
             raw_value        TEXT,
             normalized_value TEXT,
             value_kind       TEXT NOT NULL,
             unit             TEXT,
-            PRIMARY KEY (site_project_id, attribute_key, ordinal)
+            PRIMARY KEY (site_project_id, attribute_key, ordinal),
+            FOREIGN KEY (site_project_id) REFERENCES nafezly_jobs(site_project_id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS nafezly_owner_attributes (
             owner_key        TEXT NOT NULL,
             attribute_key    TEXT NOT NULL,
             section          TEXT NOT NULL,
-            ordinal          INTEGER NOT NULL DEFAULT 0,
+            ordinal          INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
             raw_value        TEXT,
             normalized_value TEXT,
             value_kind       TEXT NOT NULL,

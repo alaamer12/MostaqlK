@@ -50,4 +50,25 @@ public sealed class SourceWafTokenBridge : IWafTokenProvider
 
         return $"{cookieName.Primitive.Value}={minted.ExposeTokenForBoundary().Value}";
     }
+
+    /// <inheritdoc />
+    public void Invalidate(ISourceDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        if (_providers.TryGetValue(descriptor.Id, out var provider)
+            && provider is IWafTokenInvalidatable invalidatable)
+        {
+            invalidatable.Invalidate();
+        }
+    }
+}
+
+/// <summary>
+/// Optional capability implemented by caching <see cref="Core.Sources.IWafTokenProvider"/>
+/// adapters so the transport bridge can evict a rejected warm token before re-minting.
+/// </summary>
+public interface IWafTokenInvalidatable
+{
+    /// <summary>Evicts the currently cached token so the next mint fetches a fresh value.</summary>
+    public void Invalidate();
 }

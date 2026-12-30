@@ -16,9 +16,14 @@ public sealed class AndroidNotificationPermissionService : INotificationPermissi
     {
         get
         {
-            if (!OperatingSystem.IsAndroidVersionAtLeast(33) || Platform.AppContext is not { } context)
+            if (!OperatingSystem.IsAndroidVersionAtLeast(33))
             {
                 return PlainBool.True;
+            }
+
+            if (Platform.AppContext is not { } context)
+            {
+                return PlainBool.False;
             }
 
             return PlainBool.From(
@@ -33,8 +38,9 @@ public sealed class AndroidNotificationPermissionService : INotificationPermissi
             return PlainBool.True;
         }
 
-        var status = await Microsoft.Maui.ApplicationModel.Permissions
-            .RequestAsync<Microsoft.Maui.ApplicationModel.Permissions.PostNotifications>()
+        var status = await Microsoft.Maui.ApplicationModel.MainThread.InvokeOnMainThreadAsync(() =>
+            Microsoft.Maui.ApplicationModel.Permissions
+                .RequestAsync<Microsoft.Maui.ApplicationModel.Permissions.PostNotifications>())
             .ConfigureAwait(false);
         return PlainBool.From(status == Microsoft.Maui.ApplicationModel.PermissionStatus.Granted);
     }

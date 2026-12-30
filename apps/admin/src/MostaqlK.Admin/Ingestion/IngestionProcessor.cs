@@ -47,6 +47,7 @@ public sealed class IngestionProcessor(
         return NonNegativeInt.From(PlainInt.From(processed));
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "per-item failures are classified, recorded in telemetry/runtime status, and transitioned to retryable or failed lease state")]
     public async Task<NonNegativeInt> ProcessOneAsync(CancellationToken cancellationToken)
     {
         if (!signal.IsAcceptingWork.Value || !settings.GetGlobal(SettingsKeys.IsPollingActive, true))
@@ -190,9 +191,9 @@ public sealed class IngestionProcessor(
                 var latencyMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(startedTicks).TotalMilliseconds;
                 if (result.IsError.Value)
                 {
-                    var outcome = HttpFailurePolicy.Classify(result.Error);
-                    var rateLimited = outcome.RateLimited;
-                    var missing = outcome.Missing;
+                    var assessment = HttpFailurePolicy.ClassifyTransport(result.Error);
+                    var rateLimited = PlainBool.From(assessment.Signal == TransportSignalKind.RateLimited429);
+                    var missing = PlainBool.From(assessment.Signal == TransportSignalKind.Missing);
                     await TryRecordTelemetryAsync(
                         source,
                         NonEmptyString.From(PlainString.From("enrichment_http")),
@@ -360,6 +361,7 @@ public sealed class IngestionProcessor(
         return NonNegativeInt.Zero;
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "cancellation exits the lease heartbeat loop cleanly when the lease token is revoked or worker stops")]
     private async Task RenewLeaseHeartbeatAsync(
         WorkLease lease,
         CancellationTokenSource heartbeatCts)
@@ -391,6 +393,7 @@ public sealed class IngestionProcessor(
         return sources[(int)((uint)cursor % (uint)sources.Count)];
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "checkpoint failures are logged as Warning; lease expiry recovers the row")]
     private async Task TryFailAsync(
         WorkLease lease,
         DomainError error,
@@ -414,6 +417,7 @@ public sealed class IngestionProcessor(
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "release failures are logged as Warning; lease expiry recovers the row")]
     private async Task TryReleaseAsync(
         WorkLease lease,
         DomainError error,
@@ -435,6 +439,7 @@ public sealed class IngestionProcessor(
         }
     }
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "telemetry writes are best-effort and logged at Debug without failing ingestion commits")]
     private async Task TryRecordTelemetryAsync(
         SourceId source,
         NonEmptyString eventType,

@@ -1,5 +1,7 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using MostaqlK.Core;
 using MostaqlK.Core.Business;
 using MostaqlK.Core.Sources;
@@ -69,6 +71,15 @@ public sealed class SourceTransportPipeline
 {
     private const int MaxRedirectHops = 3;
     private const int MaxAttemptsPerRung = 4;
+    private static readonly TimeSpan RetryBaseDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan RetryDelayCap = TimeSpan.FromSeconds(10);
+    private const double RetryJitterFraction = 0.20;
+    private const int RetryBudgetWindowSize = 100;
+    private const int RetryBudgetMaxRetries = 10;
+
+    private static readonly Meter TransportMeter = new($"{MostaqlK.Core.Platform.ChannelIdentity.BaseAppName}.Transport");
+    private static readonly Counter<long> EscalationCounter =
+        TransportMeter.CreateCounter<long>("transport_escalation_total");
 
     private readonly TransportPluginRegistry _registry;
     private readonly ICffiHttpEngine _cffiEngine;
@@ -76,6 +87,9 @@ public sealed class SourceTransportPipeline
     private readonly IHttpClientPolicyFactory _requestPolicies;
     private readonly IWafTokenProvider? _wafTokenProvider;
     private readonly TimeProvider _clock;
+    private readonly Queue<bool> _recentOutcomes = new();
+    private readonly object _retryBudgetLock = new();
+    private int _recentRetries;
 
     public SourceTransportPipeline(
         TransportPluginRegistry registry,
@@ -123,21 +137,26 @@ public sealed class SourceTransportPipeline
         {
             return new TransportAttemptOutcome.Exhausted(
                 new TransportAuditTrail(null, LadderRuleId.From(PlainString.From("terminal.exhausted")),
-                    [], totalBudgetMs, TransportCostUnits.From(PlainInt.From(0))),
+                    [], totalBudgetMs, SpentTransportCost.Zero),
                 LadderRuleId.From(PlainString.From("terminal.exhausted")), startError);
         }
 
         var witnesses = new List<RungWitness>();
+        var dnsCache = new Dictionary<string, PlainBool>(StringComparer.OrdinalIgnoreCase);
         var spentCost = 0;
         var totalAttempts = 0;
+        var lastRedirectCount = 0;
+        long lastBodyBytes = 0;
+        var lastTlsDowngradeBlocked = false;
         DomainError? lastError = null;
         // Null until an attempt is actually classified — persisting a synthetic Clean on a
         // zero-attempt exhaustion would wipe consecutive_blocks in the state store.
         TransportSignalKind? lastSignal = null;
         TransportSendResponse? lastResponse = null;
 
-        foreach (var plugin in rungs)
+        for (var rungIndex = 0; rungIndex < rungs.Count; rungIndex++)
         {
+            var plugin = rungs[rungIndex];
             if (!plugin.IsAvailable.Value)
             {
                 witnesses.Add(Witness(plugin, LadderRuleId.From(PlainString.From("rung.unavailable")),
@@ -154,13 +173,15 @@ public sealed class SourceTransportPipeline
                 totalAttempts++;
                 rungAttempts++;
                 spentCost += plugin.CostUnits.Primitive.Value;
+                RecordAttemptOutcome(isRetry: totalAttempts > 1);
 
                 // ---- Tier 1 + Tier 2 pre-attempt guards (Signal = null → only sec/budget/start rules can match)
                 var preFacts = await BuildFactsAsync(
-                    descriptor, request, options, persisted,
+                    descriptor, request, options, persisted, dnsCache,
                     signal: null, is403Block: false, wafMintAvailable: _wafTokenProvider is not null,
                     wafMintUsed, attemptsRemaining: plugin.MaxRetries.Value - rungAttempts + 1,
-                    spentCost, totalAttempts, deadline, cancellationToken).ConfigureAwait(false);
+                    spentCost, totalAttempts, lastRedirectCount, lastBodyBytes, lastTlsDowngradeBlocked,
+                    deadline, cancellationToken).ConfigureAwait(false);
                 var pre = TransportLadderDecider.Decide(preFacts);
                 if (pre.Verdict == LadderVerdictKind.Deny)
                 {
@@ -172,18 +193,21 @@ public sealed class SourceTransportPipeline
 
                 // ---- Attempt: send with the approved-redirect loop (≤3 hops, all guards re-run per hop)
                 var send = await SendWithRedirectsAsync(
-                    descriptor, plugin, request, options, deadline, cancellationToken).ConfigureAwait(false);
+                    descriptor, plugin, request, options, dnsCache, deadline, cancellationToken).ConfigureAwait(false);
+                lastRedirectCount = send.RedirectCount;
+                lastTlsDowngradeBlocked = send.TlsDowngradeBlocked;
 
                 if (send.Response is { } response)
                 {
                     lastResponse = response;
+                    lastBodyBytes = response.Body.Length;
                     var status = response.Status.Primitive.Value;
-                    // A WAF challenge can arrive as a 2xx (HTTP 202 interstitial) or carry the
-                    // cf-mitigated challenge header on any status — neither is a win. Route both
-                    // through the same signal classification as non-2xx outcomes so the decider
-                    // can mint-and-retry or escalate instead of handing an interstitial to a parser.
-                    var isChallenge = status == 202
-                        || response.Header("cf-mitigated")?.Contains("challenge", StringComparison.OrdinalIgnoreCase) == true;
+                    // A WAF challenge can arrive as a 2xx (HTTP 202 interstitial), carry the
+                    // cf-mitigated challenge header, or serve a Cloudflare JS interstitial (e.g.
+                    // 503 "Just a moment...") — none of those are wins. Route all through signal
+                    // classification so the decider can mint-and-retry or escalate instead of
+                    // handing an interstitial to a parser.
+                    var isChallenge = IsChallengeResponse(response);
                     if (status is >= 200 and < 300 && !isChallenge)
                     {
                         lastSignal = TransportSignalKind.Clean;
@@ -192,13 +216,14 @@ public sealed class SourceTransportPipeline
                         await PersistOutcomeAsync(descriptor, plugin.Tier, TransportSignalKind.Clean, PlainBool.From(probeActive), cancellationToken).ConfigureAwait(false);
                         return new TransportAttemptOutcome.Won(
                             response, BuildAudit(winner: plugin.Tier, LadderRuleId.From(PlainString.From("win.clean")),
-                                witnesses, totalBudgetMs, TransportCostUnits.From(PlainInt.From(spentCost))));
+                                witnesses, totalBudgetMs, SpentTransportCost.From(PlainInt.From(spentCost))));
                     }
 
                     // Non-2xx (and 2xx challenge markers) is an OUTCOME, not a win: classify it into
                     // a signal and let the decider choose abort/retry/escalate exactly like a
                     // transport failure.
-                    send = (null, ClassifyStatus(descriptor, send.FinalUri ?? request.Url, response), send.FinalUri);
+                    send = (null, ClassifyStatus(descriptor, send.FinalUri ?? request.Url, response, isChallenge),
+                        send.FinalUri, send.RedirectCount, send.TlsDowngradeBlocked);
                 }
 
                 // ---- Classify the failure and let the pure decider choose retry / mint / escalate / abort
@@ -207,17 +232,24 @@ public sealed class SourceTransportPipeline
                 lastError = send.Error;
 
                 var postFacts = await BuildFactsAsync(
-                    descriptor, request, options, persisted,
+                    descriptor, request, options, persisted, dnsCache,
                     signal: assessment.Signal, is403Block: assessment.Is403Block.Value,
                     wafMintAvailable: _wafTokenProvider is not null, wafMintUsed,
                     attemptsRemaining: plugin.MaxRetries.Value - rungAttempts + 1,
-                    spentCost, totalAttempts, deadline, cancellationToken).ConfigureAwait(false);
+                    spentCost, totalAttempts, lastRedirectCount, lastBodyBytes, lastTlsDowngradeBlocked,
+                    deadline, cancellationToken).ConfigureAwait(false);
                 var post = TransportLadderDecider.Decide(postFacts);
 
                 switch (post.Action)
                 {
                     case LadderActionKind.RetrySameRung:
                         witnesses.Add(Witness(plugin, post.RuleId, RungOutcomeKind.Retried, assessment.Signal));
+                        var retryDelay = ComputeRetryDelay(lastResponse, rungAttempts - 1);
+                        var remainingBudget = deadline - _clock.GetUtcNow();
+                        if (retryDelay > TimeSpan.Zero && retryDelay < remainingBudget)
+                        {
+                            await Task.Delay(retryDelay, _clock, cancellationToken).ConfigureAwait(false);
+                        }
                         continue;
 
                     case LadderActionKind.MintAndRetryOnce when !wafMintUsed:
@@ -228,13 +260,14 @@ public sealed class SourceTransportPipeline
 
                     case LadderActionKind.EscalateNextTier:
                         witnesses.Add(Witness(plugin, post.RuleId, RungOutcomeKind.Escalated, assessment.Signal));
+                        EmitEscalationMetric(descriptor, plugin.Tier, NextTier(rungs, rungIndex), assessment.Signal);
                         escalated = true;
                         break;
 
                     default: // Abort/Exhausted and any future action terminate the rung
                         witnesses.Add(Witness(plugin, post.RuleId, RungOutcomeKind.AbortedTerminal, assessment.Signal));
                         return await Finish(descriptor, witnesses, totalBudgetMs, spentCost, post.RuleId,
-                            MapTerminalError(assessment.Signal, send.Error!, request),
+                            MapTerminalError(descriptor, assessment.Signal, send.Error!, request),
                             lastSignal, lastResponse, cancellationToken).ConfigureAwait(false);
                 }
 
@@ -249,6 +282,7 @@ public sealed class SourceTransportPipeline
                 // Retries/budget exhausted on this rung — escalate to the next rung when one exists.
                 witnesses.Add(Witness(plugin, LadderRuleId.From(PlainString.From("rung.exhausted")),
                     RungOutcomeKind.Escalated, lastSignal));
+                EmitEscalationMetric(descriptor, plugin.Tier, NextTier(rungs, rungIndex), lastSignal);
             }
         }
 
@@ -299,6 +333,7 @@ public sealed class SourceTransportPipeline
         TransportSendRequest request,
         TransportSendOptions options,
         PersistedTransportLadderState? persisted,
+        Dictionary<string, PlainBool> dnsCache,
         TransportSignalKind? signal,
         bool is403Block,
         bool wafMintAvailable,
@@ -306,24 +341,30 @@ public sealed class SourceTransportPipeline
         int attemptsRemaining,
         int spentCost,
         int totalAttempts,
+        int redirectCount,
+        long bodyBytes,
+        bool tlsDowngradeBlocked,
         DateTimeOffset deadline,
         CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow();
         var remainingMs = (long)(deadline - now).TotalMilliseconds;
-        var publicIp = await IsPublicDestinationAsync(request.Url, cancellationToken).ConfigureAwait(false);
+        var publicIp = await IsPublicDestinationCachedAsync(request.Url, dnsCache, cancellationToken).ConfigureAwait(false);
         // spentCost already includes the in-flight attempt's cost units (incremented before this
         // call), so the budget fact is a plain cap check — adding CostUnits again would deny one
         // attempt early whenever the budget fits exactly.
         var costOk = spentCost <= options.MaxCostUnits.Primitive.Value;
+        var isIdempotent = request.Method == HttpMethod.Get
+            || request.Method == HttpMethod.Head
+            || HasNonEmptyHeader(request, "Idempotency-Key");
 
         return new TransportLadderFacts(
             UriApproved: PlainBool.From(IsUriApproved(descriptor, request.Url, options)),
             CookieOnCleartext: PlainBool.From(HasCookieHeader(request) && !IsHttps(request.Url)),
-            TlsDowngradeBlocked: PlainBool.False,
+            TlsDowngradeBlocked: PlainBool.From(tlsDowngradeBlocked),
             PublicIp: publicIp,
-            RedirectCount: NonNegativeInt.Zero,
-            BodyBytes: NonNegativeLong.Zero,
+            RedirectCount: NonNegativeInt.From(PlainInt.From(Math.Max(0, redirectCount))),
+            BodyBytes: NonNegativeLong.From(PlainLong.From(Math.Max(0L, bodyBytes))),
             Cancelled: PlainBool.From(cancellationToken.IsCancellationRequested),
             DeadlineOk: PlainBool.From(remainingMs > 0),
             CostBudgetOk: PlainBool.From(costOk),
@@ -333,12 +374,12 @@ public sealed class SourceTransportPipeline
             // precedes outcome rules) instead of silently exhausting remaining rungs.
             RetryBudgetOk: signal is null
                 ? PlainBool.True
-                : PlainBool.From(totalAttempts < options.MaxTotalAttempts.Value),
+                : PlainBool.From(totalAttempts < options.MaxTotalAttempts.Value && IsRetryBudgetAvailable()),
             // The request gate paces via WaitAsync and never denies — a granted permit is the
             // only reachable state here, so the fact is honestly always true.
             RatePermitOk: PlainBool.True,
             Signal: signal,
-            MethodIdempotent: PlainBool.From(request.Method == HttpMethod.Get || request.Method == HttpMethod.Head),
+            MethodIdempotent: PlainBool.From(isIdempotent),
             AttemptsRemaining: NonNegativeInt.From(PlainInt.From(Math.Max(0, attemptsRemaining))),
             WafMintAvailable: PlainBool.From(wafMintAvailable),
             WafMintUsed: PlainBool.From(wafMintUsed),
@@ -349,11 +390,14 @@ public sealed class SourceTransportPipeline
             ProbeDue: PlainBool.From(persisted?.NextProbeAtUtc is { } next && now >= next.Value));
     }
 
-    private async Task<(TransportSendResponse? Response, DomainError? Error, Uri? FinalUri)> SendWithRedirectsAsync(
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Unexpected plugin exceptions are captured into HttpErrors.Unexpected")]
+    [ErrorOutcome(ErrorOutcome.Rethrown, Label = "Caller-initiated cancellation propagates untouched")]
+    private async Task<(TransportSendResponse? Response, DomainError? Error, Uri? FinalUri, int RedirectCount, bool TlsDowngradeBlocked)> SendWithRedirectsAsync(
         ISourceDescriptor descriptor,
         ITransportPlugin plugin,
         TransportSendRequest request,
         TransportSendOptions options,
+        Dictionary<string, PlainBool> dnsCache,
         DateTimeOffset deadline,
         CancellationToken cancellationToken)
     {
@@ -368,7 +412,7 @@ public sealed class SourceTransportPipeline
                 return (null, HttpErrors.Timeout(
                     HttpUrl.From(PlainString.From(current.Url.AbsoluteUri)),
                     new TimeoutException("Transport deadline budget exhausted before send."),
-                    descriptor.DisplayNameLatin), null);
+                    descriptor.DisplayNameLatin), null, hop, false);
             }
 
             if (remaining < current.Timeout)
@@ -384,10 +428,23 @@ public sealed class SourceTransportPipeline
 
             InteractionLogger.Request(PlainString.From(descriptor.Id.ToString()),
                 PlainString.From(current.Method.Method), PlainString.From(current.Url.ToString()));
-            var result = await plugin.SendAsync(descriptor, current, cancellationToken).ConfigureAwait(false);
+
+            Result<TransportSendResponse> result;
+            try
+            {
+                result = await plugin.SendAsync(descriptor, current, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return (null, HttpErrors.Unexpected(
+                    HttpUrl.From(PlainString.From(current.Url.AbsoluteUri)),
+                    ex,
+                    descriptor.DisplayNameAr), null, hop, false);
+            }
+
             if (result.IsError.Value)
             {
-                return (null, result.Error, null);
+                return (null, result.Error, null, hop, false);
             }
 
             var response = result.Value;
@@ -396,30 +453,31 @@ public sealed class SourceTransportPipeline
             {
                 if (hop >= MaxRedirectHops || !Uri.TryCreate(current.Url, location, out var next))
                 {
+                    var target = string.IsNullOrWhiteSpace(location) ? current.Url.AbsoluteUri : location;
                     return (null, TransportErrors.SecurityViolation(
-                        HttpUrl.From(PlainString.From(current.Url.AbsoluteUri)),
-                        NonEmptyString.From(PlainString.From("redirect cap exceeded or invalid Location"))), null);
+                        NonEmptyString.From(PlainString.From(target)),
+                        NonEmptyString.From(PlainString.From("redirect cap exceeded or invalid Location"))), null, hop + 1, false);
                 }
 
                 if (IsHttps(current.Url) && !IsHttps(next))
                 {
                     return (null, TransportErrors.SecurityViolation(
-                        HttpUrl.From(PlainString.From(next.AbsoluteUri)),
-                        NonEmptyString.From(PlainString.From("HTTPS→HTTP downgrade"))), null);
+                        NonEmptyString.From(PlainString.From(next.AbsoluteUri)),
+                        NonEmptyString.From(PlainString.From("HTTPS→HTTP downgrade"))), null, hop + 1, true);
                 }
 
                 if (!IsUriApproved(descriptor, next, options))
                 {
                     return (null, TransportErrors.SecurityViolation(
-                        HttpUrl.From(PlainString.From(next.AbsoluteUri)),
-                        NonEmptyString.From(PlainString.From("redirect target not approved"))), null);
+                        NonEmptyString.From(PlainString.From(next.AbsoluteUri)),
+                        NonEmptyString.From(PlainString.From("redirect target not approved"))), null, hop + 1, false);
                 }
 
-                if (!(await IsPublicDestinationAsync(next, cancellationToken).ConfigureAwait(false)).Value)
+                if (!(await IsPublicDestinationCachedAsync(next, dnsCache, cancellationToken).ConfigureAwait(false)).Value)
                 {
                     return (null, TransportErrors.SecurityViolation(
-                        HttpUrl.From(PlainString.From(next.AbsoluteUri)),
-                        NonEmptyString.From(PlainString.From("redirect target resolves to a non-public address"))), null);
+                        NonEmptyString.From(PlainString.From(next.AbsoluteUri)),
+                        NonEmptyString.From(PlainString.From("redirect target resolves to a non-public address"))), null, hop + 1, false);
                 }
 
                 // Cookie scoping: credentials never cross hosts on redirect, even when an
@@ -434,30 +492,59 @@ public sealed class SourceTransportPipeline
                 continue;
             }
 
-            return (response, null, current.Url);
+            return (response, null, current.Url, hop, false);
         }
 
         return (null, TransportErrors.SecurityViolation(
-            HttpUrl.From(PlainString.From(current.Url.AbsoluteUri)),
-            NonEmptyString.From(PlainString.From("redirect cap exceeded"))), null);
+            NonEmptyString.From(PlainString.From(current.Url.AbsoluteUri)),
+            NonEmptyString.From(PlainString.From("redirect cap exceeded"))), null, MaxRedirectHops + 1, false);
+    }
+
+    /// <summary>
+    /// Detects WAF/bot-challenge responses arriving with HTTP 202, <c>cf-mitigated: challenge</c>,
+    /// or Cloudflare's JS interstitial body (<c>"Just a moment..."</c> on 403/503/2xx).
+    /// </summary>
+    private static bool IsChallengeResponse(TransportSendResponse response)
+    {
+        var status = response.Status.Primitive.Value;
+        if (status == 202
+            || response.Header("cf-mitigated")?.Contains("challenge", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return true;
+        }
+
+        if (status is 503 or 403 or (>= 200 and < 300) && response.Body.Length is > 0 and <= 65_536)
+        {
+            var snippet = Encoding.UTF8.GetString(response.Body, 0, Math.Min(response.Body.Length, 4096));
+            if (snippet.Contains("Just a moment...", StringComparison.OrdinalIgnoreCase)
+                || snippet.Contains("Attention Required! | Cloudflare", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
     /// Maps a non-2xx <see cref="TransportSendResponse"/> to the <see cref="DomainError"/> whose
     /// <see cref="HttpFailurePolicy.ClassifyTransport"/> signal the decider consumes. WAF
-    /// challenge markers (<c>cf-mitigated: challenge</c>, HTTP 202 interstitials) produce the
-    /// signals that drive mint-and-retry / Cffi escalation instead of a generic client error.
+    /// challenge markers (<c>cf-mitigated: challenge</c>, HTTP 202 interstitials, Cloudflare 503
+    /// JS interstitials) produce the signals that drive mint-and-retry / Cffi escalation instead
+    /// of a generic client error.
     /// </summary>
     private static DomainError ClassifyStatus(
         ISourceDescriptor descriptor,
         Uri finalUri,
-        TransportSendResponse response)
+        TransportSendResponse response,
+        bool isChallenge)
     {
         var url = HttpUrl.From(PlainString.From(finalUri.AbsoluteUri));
         var site = descriptor.DisplayNameLatin;
         var status = response.Status;
 
-        if (response.Header("cf-mitigated")?.Contains("challenge", StringComparison.OrdinalIgnoreCase) == true)
+        if (response.Header("cf-mitigated")?.Contains("challenge", StringComparison.OrdinalIgnoreCase) == true
+            || (isChallenge && status.Primitive.Value != 202))
         {
             return TransportErrors.TlsOrWafBlocked(url, site);
         }
@@ -478,6 +565,13 @@ public sealed class SourceTransportPipeline
         if (_wafTokenProvider is null)
         {
             return request;
+        }
+
+        // If a warm cookie was already sent and still challenged, evict it before minting so the
+        // provider cannot hand back the same rejected token for the remainder of its TTL.
+        if (HasCookieHeader(request))
+        {
+            _wafTokenProvider.Invalidate(descriptor);
         }
 
         var minted = await _wafTokenProvider.MintAsync(descriptor, request.Url, cancellationToken).ConfigureAwait(false);
@@ -537,7 +631,7 @@ public sealed class SourceTransportPipeline
         CancellationToken cancellationToken)
     {
         var audit = BuildAudit(null, terminalRule, witnesses, totalBudgetMs,
-            TransportCostUnits.From(PlainInt.From(spentCost)));
+            SpentTransportCost.From(PlainInt.From(spentCost)));
         if (lastSignal is { } signal)
         {
             await PersistOutcomeAsync(descriptor, null, signal, PlainBool.False, cancellationToken).ConfigureAwait(false);
@@ -552,7 +646,7 @@ public sealed class SourceTransportPipeline
         LadderRuleId winningRule,
         List<RungWitness> witnesses,
         DeadlineBudgetMs totalBudgetMs,
-        TransportCostUnits spentCost)
+        SpentTransportCost spentCost)
         => new(winner, winningRule, witnesses, totalBudgetMs, spentCost);
 
     private static RungWitness Witness(
@@ -564,26 +658,89 @@ public sealed class SourceTransportPipeline
 
     private static DomainError GuardError(LadderDecision decision, TransportSendRequest request) =>
         decision.Action == LadderActionKind.Abort && decision.RuleId.ToString() is { } id && id.StartsWith("budget.", StringComparison.Ordinal)
-            ? new DomainError(
-                NonEmptyString.From(PlainString.From("TP-001")),
-                NonEmptyString.From(PlainString.From($"Transport budget guard '{id}' denied the attempt.")),
-                NonEmptyString.From(PlainString.From("انتهت ميزانية طلبات النقل للوقت الحالي.")))
+            ? TransportErrors.BudgetExhausted(decision.RuleId)
             : TransportErrors.SecurityViolation(
-                HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
+                NonEmptyString.From(PlainString.From(request.Url.AbsoluteUri)),
                 NonEmptyString.From(PlainString.From($"Ladder guard '{decision.RuleId}' denied the attempt.")));
 
     private static DomainError MapTerminalError(
+        ISourceDescriptor descriptor,
         TransportSignalKind signal,
         DomainError lastError,
         TransportSendRequest request) => signal switch
         {
             TransportSignalKind.SecurityViolation => TransportErrors.SecurityViolation(
-                HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
+                NonEmptyString.From(PlainString.From(request.Url.AbsoluteUri)),
                 NonEmptyString.From(PlainString.From(lastError.InternalMessage.Value))),
             TransportSignalKind.TlsOrWafBlocked => TransportErrors.TlsOrWafBlocked(
-                HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)), NonEmptyString.From(PlainString.From("site"))),
+                HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)), descriptor.DisplayNameAr),
             _ => lastError,
         };
+
+    private static EffectiveTransportTier? NextTier(IReadOnlyList<ITransportPlugin> rungs, int currentIndex) =>
+        currentIndex + 1 < rungs.Count ? rungs[currentIndex + 1].Tier : null;
+
+    private static void EmitEscalationMetric(
+        ISourceDescriptor descriptor,
+        EffectiveTransportTier fromTier,
+        EffectiveTransportTier? toTier,
+        TransportSignalKind? reason)
+    {
+        if (toTier is not { } next)
+        {
+            return;
+        }
+
+        EscalationCounter.Add(
+            1,
+            new KeyValuePair<string, object?>("source", descriptor.Id.ToString()),
+            new KeyValuePair<string, object?>("from", fromTier.ToWire().Value),
+            new KeyValuePair<string, object?>("to", next.ToWire().Value),
+            new KeyValuePair<string, object?>("reason", reason?.ToWire().Value ?? "exhausted"));
+    }
+
+    private TimeSpan ComputeRetryDelay(TransportSendResponse? response, int attempt)
+    {
+        if (response?.Status.Primitive.Value == 503
+            && RetryAfterParser.TryParseDelay(response.Header("Retry-After"), RetryDelayCap, out var hinted, _clock))
+        {
+            return hinted;
+        }
+
+        return RetryAfterParser.ComputeBackoff(
+            NonNegativeInt.From(PlainInt.From(Math.Max(0, attempt))),
+            RetryBaseDelay,
+            RetryDelayCap,
+            PlainDouble.From(RetryJitterFraction));
+    }
+
+    private void RecordAttemptOutcome(bool isRetry)
+    {
+        lock (_retryBudgetLock)
+        {
+            if (_recentOutcomes.Count >= RetryBudgetWindowSize)
+            {
+                if (_recentOutcomes.Dequeue())
+                {
+                    _recentRetries--;
+                }
+            }
+
+            _recentOutcomes.Enqueue(isRetry);
+            if (isRetry)
+            {
+                _recentRetries++;
+            }
+        }
+    }
+
+    private bool IsRetryBudgetAvailable()
+    {
+        lock (_retryBudgetLock)
+        {
+            return _recentOutcomes.Count < RetryBudgetMaxRetries || _recentRetries < RetryBudgetMaxRetries;
+        }
+    }
 
     private static bool IsUriApproved(ISourceDescriptor descriptor, Uri uri, TransportSendOptions options) =>
         HttpUrl.TryFrom(PlainString.From(uri.AbsoluteUri), out var httpUrl)
@@ -591,10 +748,30 @@ public sealed class SourceTransportPipeline
             || options.AdditionalUriApproval?.Invoke(uri) == true);
 
     private static bool HasCookieHeader(TransportSendRequest request) =>
-        request.Headers.Any(pair => string.Equals(pair.Key, "Cookie", StringComparison.OrdinalIgnoreCase));
+        HasNonEmptyHeader(request, "Cookie");
+
+    private static bool HasNonEmptyHeader(TransportSendRequest request, string headerName) =>
+        request.Headers.Any(pair =>
+            string.Equals(pair.Key, headerName, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(pair.Value));
 
     private static bool IsHttps(Uri uri) =>
         string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<PlainBool> IsPublicDestinationCachedAsync(
+        Uri uri,
+        Dictionary<string, PlainBool> cache,
+        CancellationToken cancellationToken)
+    {
+        if (cache.TryGetValue(uri.Host, out var cached))
+        {
+            return cached;
+        }
+
+        var result = await IsPublicDestinationAsync(uri, cancellationToken).ConfigureAwait(false);
+        cache[uri.Host] = result;
+        return result;
+    }
 
     private static async Task<PlainBool> IsPublicDestinationAsync(Uri uri, CancellationToken cancellationToken)
     {

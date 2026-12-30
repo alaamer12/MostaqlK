@@ -204,4 +204,77 @@ public sealed class EffectiveConfigResolverTests
         Assert.Contains(resolution.EvaluatedConstraints, c => c.Layer == BoundLimitingLayer.Source);
         Assert.Contains(resolution.EvaluatedConstraints, c => c.Layer == BoundLimitingLayer.Surface);
     }
+
+    [Fact]
+    public void Telegram_Envelope_PinsRpmAndWorkersToZero()
+    {
+        var resolution = Resolver().Resolve(Request(
+            requested: 10,
+            surface: FeatureSurface.TelegramBot,
+            source: SourceId.Mostaql));
+
+        Assert.Equal(0, resolution.Effective.Value);
+        Assert.Equal(BoundLimitingLayer.Surface, resolution.LimitingLayer);
+    }
+
+    [Fact]
+    public void DisjointInterval_HigherIsSafer_FailsClosedToMaxFloor()
+    {
+        var channelEnv = new ChannelEnvironmentConfigBoundsContributor(
+            new Dictionary<(SettingKey, ReleaseChannel, EnvironmentMode), NumericBound>
+            {
+                [(Rpm, ReleaseChannel.Stable, EnvironmentMode.Production)] =
+                    new NumericBound(PlainInt.From(20), null),
+            });
+
+        var resolution = Resolver(extra: [channelEnv]).Resolve(Request(
+            requested: 5,
+            surface: FeatureSurface.AdminWeb,
+            source: SourceId.From(PlainString.From("nafezly")),
+            direction: ConfigBoundDirection.HigherIsSafer));
+
+        Assert.Equal(20, resolution.Effective.Value);
+        var disjoint = Assert.IsType<ConfigClampOutcome.ConfigDisjointFallback>(resolution.Outcome);
+        Assert.Equal(BoundLimitingLayer.ChannelEnvironment, disjoint.MinOwner);
+        Assert.Equal(BoundLimitingLayer.Source, disjoint.MaxOwner);
+    }
+
+    [Fact]
+    public void ScopedPlanBound_AppliesOnlyToMatchingSurfaceAndSource()
+    {
+        var scopedEntitlement = new EntitlementSnapshot(
+            Subject,
+            PlanTierId.From(PlainString.From("free")),
+            new HashSet<FeatureId>(),
+            new Dictionary<SettingKey, NumericBound>(),
+            UtcTimestamp.Now(),
+            [
+                new PlanConfigBound(
+                    Rpm,
+                    new NumericBound(null, PlainInt.From(3)),
+                    Surface: FeatureSurface.MauiAndroid,
+                    Source: SourceId.Mostaql,
+                    RequiredPlan: PlanTierId.From(PlainString.From("pro")),
+                    UpgradeActionKey: UpgradeActionKey.From(PlainString.From("upgrade_pro")),
+                    Message: NonEmptyString.From(PlainString.From("Upgrade for higher mobile rate"))),
+            ]);
+
+        var android = Resolver().Resolve(Request(
+            requested: 10,
+            surface: FeatureSurface.MauiAndroid,
+            source: SourceId.Mostaql,
+            entitlement: scopedEntitlement));
+        Assert.Equal(3, android.Effective.Value);
+        var planClamp = Assert.IsType<ConfigClampOutcome.ConfigClampedByPlan>(android.Outcome);
+        Assert.Equal("pro", planClamp.RequiredPlan?.ToString());
+        Assert.Equal("Upgrade for higher mobile rate", planClamp.Message?.Value);
+
+        var desktop = Resolver().Resolve(Request(
+            requested: 10,
+            surface: FeatureSurface.MauiDesktop,
+            source: SourceId.Mostaql,
+            entitlement: scopedEntitlement));
+        Assert.Equal(10, desktop.Effective.Value);
+        Assert.IsType<ConfigClampOutcome.ConfigUnclamped>(desktop.Outcome);
+    }
 }

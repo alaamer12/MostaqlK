@@ -21,6 +21,7 @@ public sealed class BronzeSilverCoordinator
     private readonly IOwnerRepository _owners;
     private readonly IProjectBidderRepository _bidders;
     private readonly IReadOnlyDictionary<SourceId, SourceMedallionBinding> _bindings;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>Per-source Bronze store + pure projector pair.</summary>
     public sealed record SourceMedallionBinding(
@@ -32,14 +33,18 @@ public sealed class BronzeSilverCoordinator
         IProjectRepository projects,
         IOwnerRepository owners,
         IProjectBidderRepository bidders,
-        IEnumerable<SourceMedallionBinding> bindings)
+        IEnumerable<SourceMedallionBinding> bindings,
+        TimeProvider? timeProvider = null)
     {
         _connectionFactory = connectionFactory;
         _projects = projects;
         _owners = owners;
         _bidders = bidders;
         _bindings = bindings.ToDictionary(b => b.Store.Source);
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
+
+    private UtcTimestamp NowUtc() => UtcTimestamp.From(UtcInstant.From(_timeProvider.GetUtcNow()));
 
     /// <summary>True when the source has a Bronze store + projector registered.</summary>
     public bool IsMedallionSource(SourceId source) => _bindings.ContainsKey(source);
@@ -57,6 +62,7 @@ public sealed class BronzeSilverCoordinator
     /// transaction. Returns the Silver result; when no binding exists the legacy
     /// direct write is used.
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze/Silver summary commit failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> CommitSummaryAsync(
         ProjectSummary summary,
         CancellationToken cancellationToken = default)
@@ -66,30 +72,38 @@ public sealed class BronzeSilverCoordinator
             return await _projects.InsertSummaryAsync(summary, cancellationToken).ConfigureAwait(false);
         }
 
-        using var connection = _connectionFactory.CreateConnection();
-        using var transaction = (SqliteTransaction)await connection
-            .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var context = new DbWriteContext(connection, transaction);
-
-        var bronzeResult = await binding.Store.UpsertSummaryAsync(summary, context, cancellationToken)
-            .ConfigureAwait(false);
-        if (bronzeResult.IsError.Value)
+        try
         {
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return bronzeResult;
-        }
+            using var connection = _connectionFactory.CreateConnection();
+            using var transaction = (SqliteTransaction)await connection
+                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var context = new DbWriteContext(connection, transaction);
 
-        var silverResult = await _projects.InsertSummaryAsync(
-            summary, ProjectSummaryWritePolicy.InsertIfMissing, context, cancellationToken)
-            .ConfigureAwait(false);
-        if (silverResult.IsError.Value)
-        {
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            var bronzeResult = await binding.Store.UpsertSummaryAsync(summary, context, cancellationToken)
+                .ConfigureAwait(false);
+            if (bronzeResult.IsError.Value)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return bronzeResult;
+            }
+
+            var silverResult = await _projects.InsertSummaryAsync(
+                summary, ProjectSummaryWritePolicy.InsertIfMissing, context, cancellationToken)
+                .ConfigureAwait(false);
+            if (silverResult.IsError.Value)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return silverResult;
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return silverResult;
         }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return silverResult;
+        catch (SqliteException ex)
+        {
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(
+                PlainString.From(nameof(CommitSummaryAsync)), ex));
+        }
     }
 
     /// <summary>
@@ -97,6 +111,7 @@ public sealed class BronzeSilverCoordinator
     /// bidders in one transaction. <c>BronzeSyncedAtUtc</c> is stamped here so
     /// every medallion write carries its sync instant.
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze/Silver details commit failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> CommitDetailsAsync(
         ProjectDetails details,
         CancellationToken cancellationToken = default)
@@ -106,42 +121,44 @@ public sealed class BronzeSilverCoordinator
             return await CommitDetailsLegacyAsync(details, cancellationToken).ConfigureAwait(false);
         }
 
-        details.BronzeSyncedAtUtc = UtcTimestamp.Now();
-
-        using var connection = _connectionFactory.CreateConnection();
-        using var transaction = (SqliteTransaction)await connection
-            .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var context = new DbWriteContext(connection, transaction);
-
-        var bronzeResult = await binding.Store.UpsertDetailsAsync(details, context, cancellationToken)
-            .ConfigureAwait(false);
-        if (bronzeResult.IsError.Value)
+        try
         {
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return bronzeResult;
-        }
+            details.BronzeSyncedAtUtc = NowUtc();
 
-        if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
-        {
-            var ownerResult = await _owners.UpsertAsync(details.Owner, context, cancellationToken: cancellationToken)
+            using var connection = _connectionFactory.CreateConnection();
+            using var transaction = (SqliteTransaction)await connection
+                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var context = new DbWriteContext(connection, transaction);
+
+            var bronzeResult = await binding.Store.UpsertDetailsAsync(details, context, cancellationToken)
                 .ConfigureAwait(false);
-            if (ownerResult.IsError.Value)
+            if (bronzeResult.IsError.Value)
             {
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                return ownerResult;
+                return bronzeResult;
             }
-        }
 
-        var silverResult = await _projects.UpsertDetailsAsync(details, context, cancellationToken)
-            .ConfigureAwait(false);
-        if (silverResult.IsError.Value)
-        {
-            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return silverResult;
-        }
+            if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
+            {
+                var ownerResult = await _owners.UpsertAsync(details.Owner, context, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+                if (ownerResult.IsError.Value)
+                {
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    return ownerResult;
+                }
+            }
 
-        if (details.Bidders.Count > 0)
-        {
+            var silverResult = await _projects.UpsertDetailsAsync(details, context, cancellationToken)
+                .ConfigureAwait(false);
+            if (silverResult.IsError.Value)
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                return silverResult;
+            }
+
+            // Reconcile bidder rows unconditionally on live enrichment commits so
+            // an explicitly empty bidder set removes stale prior rows.
             var biddersResult = await _bidders.ReplaceForProjectAsync(
                 details.Source,
                 details.ProjectId,
@@ -153,18 +170,25 @@ public sealed class BronzeSilverCoordinator
                 await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
                 return Result<PlainBool>.Err(biddersResult.Error);
             }
-        }
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return silverResult;
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return silverResult;
+        }
+        catch (SqliteException ex)
+        {
+            return Result<PlainBool>.Err(DatabaseErrors.QueryFailed(
+                PlainString.From(nameof(CommitDetailsAsync)), ex));
+        }
     }
 
     /// <summary>
-    /// Offline re-projection (ADR-0023): streams every Bronze snapshot for
-    /// <paramref name="source"/> and rewrites Silver deterministically — no
-    /// network, no enrichment. Used by the reproject CLI and post-migration
-    /// backfill. Returns the number of Silver details rows written.
+    /// Offline re-projection (ADR-0023): buffers Bronze snapshots on a dedicated
+    /// read connection and rewrites Silver deterministically on a separate write
+    /// connection — no concurrent transactions on a streaming reader, no network,
+    /// no enrichment. Used by the reproject CLI and post-migration backfill.
+    /// Returns the number of Silver rows written (summaries + details).
     /// </summary>
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze/Silver reprojection failure surfaced as Result.Err")]
     public async Task<Result<NonNegativeInt>> ReprojectSourceAsync(
         SourceId source,
         CancellationToken cancellationToken = default)
@@ -175,47 +199,103 @@ public sealed class BronzeSilverCoordinator
                 PlainString.From($"no medallion binding for source '{source}'")));
         }
 
-        var written = 0;
-        using var connection = _connectionFactory.CreateConnection();
-        await foreach (var snapshot in binding.Store.StreamAllAsync(connection, cancellationToken)
-            .ConfigureAwait(false))
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var projection = binding.Projector.Project(snapshot);
-            if (projection.Details is not { } details)
+            // Separate read phase from write phase so write transactions never
+            // share a connection with an active streaming Bronze reader.
+            var snapshots = new List<BronzeProjectSnapshot>();
+            using (var readConnection = _connectionFactory.CreateConnection())
             {
-                continue;
-            }
-
-            details.BronzeSyncedAtUtc = UtcTimestamp.Now();
-            using var transaction = (SqliteTransaction)await connection
-                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var context = new DbWriteContext(connection, transaction);
-
-            if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
-            {
-                var ownerResult = await _owners.UpsertAsync(details.Owner, context, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-                if (ownerResult.IsError.Value)
+                await foreach (var snapshot in binding.Store.StreamAllAsync(readConnection, cancellationToken)
+                    .ConfigureAwait(false))
                 {
-                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                    return Result<NonNegativeInt>.Err(ownerResult.Error);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    snapshots.Add(snapshot);
                 }
             }
 
-            var silverResult = await _projects.UpsertDetailsAsync(details, context, cancellationToken)
-                .ConfigureAwait(false);
-            if (silverResult.IsError.Value)
+            var written = 0;
+            using var writeConnection = _connectionFactory.CreateConnection();
+            foreach (var snapshot in snapshots)
             {
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                return Result<NonNegativeInt>.Err(silverResult.Error);
+                cancellationToken.ThrowIfCancellationRequested();
+                var projection = binding.Projector.Project(snapshot);
+
+                if (projection.Details is { } details)
+                {
+                    details.BronzeSyncedAtUtc = NowUtc();
+                    using var transaction = (SqliteTransaction)await writeConnection
+                        .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                    var context = new DbWriteContext(writeConnection, transaction);
+
+                    if (details.Owner.Name.Length > 0 || details.Owner.OwnerId != default)
+                    {
+                        var ownerResult = await _owners.UpsertAsync(details.Owner, context, cancellationToken: cancellationToken)
+                            .ConfigureAwait(false);
+                        if (ownerResult.IsError.Value)
+                        {
+                            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                            return Result<NonNegativeInt>.Err(ownerResult.Error);
+                        }
+                    }
+
+                    var silverResult = await _projects.UpsertDetailsAsync(details, context, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (silverResult.IsError.Value)
+                    {
+                        await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                        return Result<NonNegativeInt>.Err(silverResult.Error);
+                    }
+
+                    // Reconcile bidders only when the Bronze snapshot actually
+                    // carries bidder rows (current Bronze schemas store no
+                    // bidder table, so an unconditional clear would erase live
+                    // Silver bidder observations during offline re-projection).
+                    if (details.Bidders.Count > 0)
+                    {
+                        var biddersResult = await _bidders.ReplaceForProjectAsync(
+                            details.Source,
+                            details.ProjectId,
+                            details.Bidders,
+                            context: context,
+                            cancellationToken: cancellationToken).ConfigureAwait(false);
+                        if (biddersResult.IsError.Value)
+                        {
+                            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                            return Result<NonNegativeInt>.Err(biddersResult.Error);
+                        }
+                    }
+
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    written++;
+                }
+                else if (projection.Summary is { } summary)
+                {
+                    using var transaction = (SqliteTransaction)await writeConnection
+                        .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                    var context = new DbWriteContext(writeConnection, transaction);
+
+                    var silverResult = await _projects.InsertSummaryAsync(
+                        summary, ProjectSummaryWritePolicy.UpsertMutableFields, context, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (silverResult.IsError.Value)
+                    {
+                        await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                        return Result<NonNegativeInt>.Err(silverResult.Error);
+                    }
+
+                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    written++;
+                }
             }
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            written++;
+            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(written)));
         }
-
-        return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(written)));
+        catch (SqliteException ex)
+        {
+            return Result<NonNegativeInt>.Err(DatabaseErrors.QueryFailed(
+                PlainString.From(nameof(ReprojectSourceAsync)), ex));
+        }
     }
 
     /// <summary>Re-projects every medallion-bound source; returns rows written.</summary>

@@ -76,9 +76,9 @@ public sealed class FeedSyncBackgroundService(
             try
             {
                 var seen = await sync.SyncOnceAsync(stoppingToken);
-                if (seen > 0)
+                if (seen.Value > 0)
                 {
-                    logger.LogInformation("Feed sync cached {Count} projects", seen);
+                    logger.LogInformation("Feed sync cached {Count} projects", seen.Value);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -110,9 +110,9 @@ public sealed class DeliveryBackgroundService(
             try
             {
                 var sent = await worker.DispatchDueAsync(stoppingToken);
-                if (sent > 0)
+                if (sent.Value > 0)
                 {
-                    logger.LogInformation("Delivered {Count} alerts", sent);
+                    logger.LogInformation("Delivered {Count} alerts", sent.Value);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -14,8 +14,10 @@ namespace MostaqlK.Telegram.Infrastructure.Persistence;
 /// </summary>
 public sealed class SqliteSubscriberQueryRepository(
     SqliteConnectionFactory factory,
-    ISubscriberRepository subscribers) : ISubscriberQueryRepository
+    ISubscriberRepository subscribers,
+    TimeProvider? timeProvider = null) : ISubscriberQueryRepository
 {
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     public async Task<IReadOnlyList<SavedQueryRef>> ListAsync(
         TelegramChatId chatId, CancellationToken cancellationToken)
     {
@@ -105,7 +107,7 @@ public sealed class SqliteSubscriberQueryRepository(
         command.Parameters.AddWithValue("$queryId", query.QueryId);
         command.Parameters.AddWithValue("$sourceId", query.SourceId.ToString());
         command.Parameters.AddWithValue("$queryText", StorageText.Sanitize(query.QueryText));
-        command.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso());
+        command.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso(_time));
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 

@@ -18,7 +18,7 @@ namespace MostaqlK.Infrastructure.Http.Transport;
 /// wire shape matches a real navigation. Errors are values (<see cref="Result{T}.Err"/>),
 /// never thrown across the plugin boundary except cancellation.
 /// </summary>
-public sealed class RequestsTransportPlugin : ITransportPlugin
+public sealed class RequestsTransportPlugin : ITransportPlugin, IDisposable
 {
     private static readonly Version Http2 = new(2, 0);
 
@@ -95,26 +95,20 @@ public sealed class RequestsTransportPlugin : ITransportPlugin
             {
                 return Result<TransportSendResponse>.Err(TransportErrors.ResponseTooLarge(
                     HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
-                    PositiveInt.From(PlainInt.From((int)Math.Min(declared, int.MaxValue)))));
+                    ByteSize.From(PlainLong.From(declared))));
             }
 
-            byte[] payload;
-            try
+            var payload = await ReadBoundedAsync(response, request.Url, request.MaxBodyBytes, timeoutCts.Token)
+                .ConfigureAwait(false);
+            if (payload.IsError.Value)
             {
-                payload = await ReadBoundedAsync(response, request.MaxBodyBytes, timeoutCts.Token)
-                    .ConfigureAwait(false);
-            }
-            catch (TransportBodyTooLargeException)
-            {
-                return Result<TransportSendResponse>.Err(TransportErrors.ResponseTooLarge(
-                    HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
-                    PositiveInt.From(PlainInt.From((int)Math.Min(request.MaxBodyBytes.Value, int.MaxValue)))));
+                return Result<TransportSendResponse>.Err(payload.Error);
             }
 
             return Result<TransportSendResponse>.Ok(new TransportSendResponse(
                 HttpStatusCodeValue.From(PlainInt.From((int)response.StatusCode)),
                 headers,
-                payload));
+                payload.Value));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -132,8 +126,9 @@ public sealed class RequestsTransportPlugin : ITransportPlugin
         }
     }
 
-    private static async Task<byte[]> ReadBoundedAsync(
+    private static async Task<Result<byte[]>> ReadBoundedAsync(
         HttpResponseMessage response,
+        Uri requestUrl,
         PositiveLong maximumBytes,
         CancellationToken cancellationToken)
     {
@@ -148,32 +143,23 @@ public sealed class RequestsTransportPlugin : ITransportPlugin
             total += read;
             if (total > maximumBytes.Value)
             {
-                throw new TransportBodyTooLargeException();
+                return Result<byte[]>.Err(TransportErrors.ResponseTooLarge(
+                    HttpUrl.From(PlainString.From(requestUrl.AbsoluteUri)),
+                    ByteSize.From(PlainLong.From(total))));
             }
 
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
         }
 
-        return output.ToArray();
+        return Result<byte[]>.Ok(output.ToArray());
     }
 
-    /// <summary>Internal control-flow signal for the bounded body read — never escapes <see cref="SendAsync"/>.</summary>
-    public sealed class TransportBodyTooLargeException : Exception
+    /// <inheritdoc />
+    public void Dispose()
     {
-        /// <summary>Creates the signal.</summary>
-        public TransportBodyTooLargeException()
+        if (_client.IsValueCreated)
         {
-        }
-
-        /// <summary>Creates the signal with a message.</summary>
-        public TransportBodyTooLargeException(string? message) : base(message)
-        {
-        }
-
-        /// <summary>Creates the signal wrapping an inner exception.</summary>
-        public TransportBodyTooLargeException(string? message, Exception? innerException)
-            : base(message, innerException)
-        {
+            _client.Value.Dispose();
         }
     }
 

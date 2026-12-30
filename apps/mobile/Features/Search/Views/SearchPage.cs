@@ -8,6 +8,7 @@ using Microsoft.Maui.Layouts;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Navigation;
 using MostaqlK.Core.Sources;
+using MostaqlK.Features.Projects.ViewModels;
 using MostaqlK.Features.Projects.Views;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Database.SearchIndex;
@@ -351,10 +352,12 @@ public sealed class SearchPage : ContentPage
             project.Title.Primitive.Value,
             project.Description.Value.Trim(),
             formatted.Budget,
+            BudgetNeedsLtr(project.Source),
             project.PublishTimeText.Value.Trim(),
             project.ProposalCountText.Value.Trim(),
             formatted.Skills,
-            project.IsUnread.Value);
+            project.IsUnread.Value,
+            project.EnrichmentStatus);
     }
 
     /// <summary>
@@ -397,10 +400,12 @@ public sealed class SearchPage : ContentPage
                     details.Title.Primitive.Value,
                     details.Description.Value.Trim(),
                     budget,
+                    BudgetNeedsLtr(projectId.Source),
                     details.PublishTimeText.Value.Trim(),
                     details.ProposalCountText.Value.Trim(),
                     skills,
-                    item.IsUnread);
+                    item.IsUnread,
+                    details.EnrichmentStatus);
             });
         }
         catch (Exception ex)
@@ -789,6 +794,11 @@ public sealed class SearchPage : ContentPage
         return budget?.Primitive.Value ?? string.Empty;
     }
 
+    private bool BudgetNeedsLtr(SourceId source) =>
+        _registry is not null
+        && _registry.TryGet(source, out var descriptor).Value
+        && DetailSchemaRenderer.MoneyNeedsLtr(descriptor.CurrencySuffix).Value;
+
     /// <summary>Maps one FTS <see cref="ProjectSummary"/> row into a card item (budget/skills/proposals pre-formatted).</summary>
     private SearchResultItem ToResultItem(ProjectSummary project)
     {
@@ -799,9 +809,11 @@ public sealed class SearchPage : ContentPage
             project.Title.Primitive.Value,
             project.Description.Value.Trim(),
             formatted.Budget,
+            BudgetNeedsLtr(project.Source),
             project.PublishTimeText.Value.Trim(),
             project.ProposalCountText.Value.Trim(),
             project.IsUnread.Value,
+            project.EnrichmentStatus,
             formatted.Skills);
     }
 
@@ -1038,11 +1050,11 @@ public sealed class SearchPage : ContentPage
         {
             FontFamily = "TajawalBold",
             FontSize = 12,
-            FlowDirection = FlowDirection.LeftToRight,
             VerticalOptions = LayoutOptions.Center,
         };
         budgetLabel.SetDynamicResource(Label.TextColorProperty, "Positive");
         budgetLabel.SetBinding(Label.TextProperty, nameof(SearchResultItem.Budget));
+        budgetLabel.SetBinding(FlowDirectionProperty, nameof(SearchResultItem.BudgetFlowDirection));
 
         var proposalsIcon = new FaIcon { Icon = FaGlyph.Users, FontSize = 11, VerticalOptions = LayoutOptions.Center };
         proposalsIcon.SetDynamicResource(Label.TextColorProperty, "TextMuted");
@@ -1166,9 +1178,11 @@ public sealed class SearchPage : ContentPage
             string title,
             string description,
             string budget,
+            bool budgetNeedsLtr,
             string publishTimeText,
             string proposalsText,
             bool isUnread,
+            EnrichmentStatus enrichmentStatus,
             IReadOnlyList<string> skills)
         {
             Source = source;
@@ -1176,10 +1190,12 @@ public sealed class SearchPage : ContentPage
             _title = title;
             _description = description;
             _budget = budget;
+            _budgetNeedsLtr = budgetNeedsLtr;
             _publishTimeText = publishTimeText;
             _proposalsText = proposalsText;
             _skills = skills;
             _isUnread = isUnread;
+            _enrichmentStatus = enrichmentStatus;
         }
 
         public SourceId Source { get; }
@@ -1189,10 +1205,12 @@ public sealed class SearchPage : ContentPage
         private string _title;
         private string _description;
         private string _budget;
+        private bool _budgetNeedsLtr;
         private string _publishTimeText;
         private string _proposalsText;
         private IReadOnlyList<string> _skills;
         private bool _isUnread;
+        private EnrichmentStatus _enrichmentStatus;
 
         public string Title
         {
@@ -1211,6 +1229,9 @@ public sealed class SearchPage : ContentPage
             get => _budget;
             private set => Set(ref _budget, value, nameof(Budget));
         }
+
+        public FlowDirection BudgetFlowDirection =>
+            _budgetNeedsLtr ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
 
         public string PublishTimeText
         {
@@ -1237,6 +1258,12 @@ public sealed class SearchPage : ContentPage
             set => Set(ref _isUnread, value, nameof(IsUnread));
         }
 
+        public EnrichmentStatus EnrichmentStatus
+        {
+            get => _enrichmentStatus;
+            private set => Set(ref _enrichmentStatus, value, nameof(EnrichmentStatus));
+        }
+
         /// <summary>
         /// Patches every bound field from a refreshed summary/details row. Only real deltas raise
         /// <see cref="PropertyChanged"/>, so a no-change enrichment pass repaints nothing.
@@ -1245,19 +1272,26 @@ public sealed class SearchPage : ContentPage
             string title,
             string description,
             string budget,
+            bool budgetNeedsLtr,
             string publishTimeText,
             string proposalsText,
             IReadOnlyList<string> skills,
-            bool isUnread)
+            bool isUnread,
+            EnrichmentStatus enrichmentStatus)
         {
             Title = title;
             Description = description;
             Budget = budget;
+            if (_budgetNeedsLtr != budgetNeedsLtr)
+            {
+                _budgetNeedsLtr = budgetNeedsLtr;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BudgetFlowDirection)));
+            }
             PublishTimeText = publishTimeText;
             ProposalsText = proposalsText;
             Skills = skills;
             IsUnread = isUnread;
-            NotifyHasFlags();
+            EnrichmentStatus = enrichmentStatus;
         }
 
         private void Set<T>(ref T field, T value, string propertyName)

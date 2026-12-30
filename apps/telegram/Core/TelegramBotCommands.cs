@@ -1,3 +1,5 @@
+using MostaqlK.Types.Primitives;
+
 namespace MostaqlK.Telegram.Core;
 
 /// <summary>The closed set of slash commands the bot answers.</summary>
@@ -20,7 +22,7 @@ public enum TelegramBotCommand
 /// single origin for both inbound parsing and the <c>setMyCommands</c> menu
 /// registration — a command can never drift between the two.
 /// </summary>
-public sealed record TelegramBotCommandInfo(TelegramBotCommand Command, string WireName);
+public sealed record TelegramBotCommandInfo(TelegramBotCommand Command, NonEmptyString WireName);
 
 /// <summary>
 /// Parse-Don't-Validate boundary for slash commands: raw message tokens
@@ -31,20 +33,22 @@ public sealed record TelegramBotCommandInfo(TelegramBotCommand Command, string W
 /// </summary>
 public static class TelegramBotCommands
 {
+    private static NonEmptyString Name(string value) => NonEmptyString.From(PlainString.From(value));
+
     /// <summary>
     /// Every registrable command (excludes <see cref="TelegramBotCommand.Unknown"/>).
     /// Order is the display order in the client's command menu.
     /// </summary>
     public static readonly IReadOnlyList<TelegramBotCommandInfo> Catalog =
     [
-        new(TelegramBotCommand.Start, "start"),
-        new(TelegramBotCommand.Prefs, "prefs"),
-        new(TelegramBotCommand.Lang, "lang"),
-        new(TelegramBotCommand.Pause, "pause"),
-        new(TelegramBotCommand.Resume, "resume"),
-        new(TelegramBotCommand.Stop, "stop"),
-        new(TelegramBotCommand.Filter, "filter"),
-        new(TelegramBotCommand.Help, "help"),
+        new(TelegramBotCommand.Start, Name("start")),
+        new(TelegramBotCommand.Prefs, Name("prefs")),
+        new(TelegramBotCommand.Lang, Name("lang")),
+        new(TelegramBotCommand.Pause, Name("pause")),
+        new(TelegramBotCommand.Resume, Name("resume")),
+        new(TelegramBotCommand.Stop, Name("stop")),
+        new(TelegramBotCommand.Filter, Name("filter")),
+        new(TelegramBotCommand.Help, Name("help")),
     ];
 
     /// <summary>
@@ -53,14 +57,14 @@ public static class TelegramBotCommands
     /// (group chats address commands to the bot that way); everything after the
     /// first space is ignored, matching Bot API command semantics.
     /// </summary>
-    public static TelegramBotCommand Parse(string? commandToken)
+    public static TelegramBotCommand Parse(PlainString? commandToken)
     {
-        if (string.IsNullOrWhiteSpace(commandToken))
+        if (commandToken is not { } token || string.IsNullOrWhiteSpace(token.Value))
         {
             return TelegramBotCommand.Unknown;
         }
 
-        var span = commandToken.AsSpan().TrimStart('/');
+        var span = token.Value.AsSpan().TrimStart('/');
         var mention = span.IndexOf('@');
         if (mention >= 0)
         {
@@ -69,7 +73,7 @@ public static class TelegramBotCommands
 
         foreach (var info in Catalog)
         {
-            if (span.Equals(info.WireName, StringComparison.OrdinalIgnoreCase))
+            if (span.Equals(info.WireName.Value, StringComparison.OrdinalIgnoreCase))
             {
                 return info.Command;
             }

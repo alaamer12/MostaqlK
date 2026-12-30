@@ -61,10 +61,14 @@ var exitCode = 0;
 string? detailUrl = null;
 
 // One client per probe run: cookies/session state must survive listing -> detail
-// (Upwork's WAF clearance depends on it).
+// (Upwork's WAF clearance depends on it). Redirects are validated manually against
+// allowedHosts on every hop (fail-closed SSRF guard).
 var useCffi = cfg.Transport.Equals("cffi", StringComparison.OrdinalIgnoreCase);
+var allowedHosts = ComputeAllowedHosts(cfg);
 var sharedHttp = useCffi ? null : CreateHttpClient();
-var sharedCurl = useCffi ? new CurlClient(BrowserProfile.Chrome152) { Timeout = TimeSpan.FromSeconds(30) } : null;
+var sharedCurl = useCffi
+    ? new CurlClient(BrowserProfile.Chrome152) { AllowAutoRedirect = false, Timeout = TimeSpan.FromSeconds(30) }
+    : null;
 
 try
 {
@@ -87,7 +91,6 @@ try
     // Discovered links are attacker-influenced content: restrict fetches to the
     // listing host (plus explicitly allowed hosts) so a hostile page cannot turn
     // the probe into an arbitrary-URL fetcher.
-    var allowedHosts = ComputeAllowedHosts(cfg);
     if (cfg.ListingKind == "sitemap")
     {
         detailLinks = DiscoverSitemapLinks(listing.Html!, cfg, allowedHosts);
@@ -219,15 +222,19 @@ async Task<PageResult> GetPageAsync(string url, string? html)
 
     var sw = System.Diagnostics.Stopwatch.StartNew();
     var result = useCffi
-        ? await FetchCffiAsync(sharedCurl!, url)
-        : await FetchHttpAsync(sharedHttp!, url);
+        ? await FetchCffiAsync(sharedCurl!, url, allowedHosts)
+        : await FetchHttpAsync(sharedHttp!, url, allowedHosts);
     result.ElapsedMs = sw.ElapsedMilliseconds;
     return result;
 }
 
 static HttpClient CreateHttpClient()
 {
-    var handler = new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All };
+    var handler = new HttpClientHandler
+    {
+        AllowAutoRedirect = false,
+        AutomaticDecompression = System.Net.DecompressionMethods.All,
+    };
     var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
     var headers = client.DefaultRequestHeaders;
     headers.TryAddWithoutValidation("User-Agent",
@@ -239,18 +246,35 @@ static HttpClient CreateHttpClient()
     return client;
 }
 
-static async Task<PageResult> FetchHttpAsync(HttpClient client, string url)
+static async Task<PageResult> FetchHttpAsync(HttpClient client, string url, HashSet<string> allowedHosts)
 {
-    using var response = await client.GetAsync(url);
-    var status = (int)response.StatusCode;
-    var body = await ReadCappedAsync(response.Content, 8 * 1024 * 1024);
-    return new PageResult
+    var current = url;
+    for (var hop = 0; hop <= 3; hop++)
     {
-        Html = body,
-        FinalUrl = response.RequestMessage?.RequestUri?.ToString() ?? url,
-        Status = status,
-        BlockedReason = DetectBlock(status, body),
-    };
+        if (!IsAllowedHost(current, allowedHosts))
+            throw new InvalidOperationException($"Refusing redirect/fetch to disallowed host: {current}");
+
+        using var response = await client.GetAsync(current);
+        var status = (int)response.StatusCode;
+        if (status is >= 300 and < 400 && response.Headers.Location is { } loc)
+        {
+            if (hop == 3)
+                throw new InvalidOperationException("Redirect cap exceeded.");
+            current = new Uri(new Uri(current), loc).ToString();
+            continue;
+        }
+
+        var body = await ReadCappedAsync(response.Content, 8 * 1024 * 1024);
+        return new PageResult
+        {
+            Html = body,
+            FinalUrl = current,
+            Status = status,
+            BlockedReason = DetectBlock(status, body),
+        };
+    }
+
+    throw new InvalidOperationException("Redirect cap exceeded.");
 }
 
 static async Task<PageResult> GetOfflineAsync(string path, string finalUrl)
@@ -259,19 +283,36 @@ static async Task<PageResult> GetOfflineAsync(string path, string finalUrl)
     return new PageResult { Html = html, FinalUrl = finalUrl, Status = null, ElapsedMs = 0 };
 }
 
-static async Task<PageResult> FetchCffiAsync(CurlClient client, string url)
+static async Task<PageResult> FetchCffiAsync(CurlClient client, string url, HashSet<string> allowedHosts)
 {
-    using var response = await client.GetAsync(url);
-    var status = (int)response.StatusCode;
-    var bodyBytes = await ReadCappedBytesAsync(response.Content, 8 * 1024 * 1024);
-    var body = Encoding.UTF8.GetString(bodyBytes);
-    return new PageResult
+    var current = url;
+    for (var hop = 0; hop <= 3; hop++)
     {
-        Html = body,
-        FinalUrl = url,
-        Status = status,
-        BlockedReason = DetectBlock(status, body),
-    };
+        if (!IsAllowedHost(current, allowedHosts))
+            throw new InvalidOperationException($"Refusing redirect/fetch to disallowed host: {current}");
+
+        using var response = await client.GetAsync(current);
+        var status = (int)response.StatusCode;
+        if (status is >= 300 and < 400 && response.Headers.Location is { } loc)
+        {
+            if (hop == 3)
+                throw new InvalidOperationException("Redirect cap exceeded.");
+            current = new Uri(new Uri(current), loc).ToString();
+            continue;
+        }
+
+        var bodyBytes = await ReadCappedBytesAsync(response.Content, 8 * 1024 * 1024);
+        var body = Encoding.UTF8.GetString(bodyBytes);
+        return new PageResult
+        {
+            Html = body,
+            FinalUrl = current,
+            Status = status,
+            BlockedReason = DetectBlock(status, body),
+        };
+    }
+
+    throw new InvalidOperationException("Redirect cap exceeded.");
 }
 
 static async Task<string> ReadCappedAsync(HttpContent content, int maxBytes)
@@ -570,13 +611,18 @@ static HarvestResult HarvestDetail(HtmlDocument doc, ProbeConfig cfg)
         var label = Clean(cells[0].InnerText);
         var value = Clean(string.Join(" ", cells.Skip(1).Select(c => c.InnerText)));
         if (label.Length == 0 || value.Length == 0) continue;
+        var slug = Slugify(label);
+        var seqKey = "table|" + slug;
+        var ordinal = ordinals.TryGetValue(seqKey, out var n) ? n : 0;
+        ordinals[seqKey] = ordinal + 1;
         var entry = new AttributeEntry
         {
             Section = "table",
-            Key = Slugify(label),
+            Key = slug,
             Label = label,
             RawValue = Truncate(value, 2000),
             NormalizedValue = NormalizeValue(value),
+            Ordinal = ordinal,
         };
         result.Attributes.Add(entry);
         captured.Add(tr);
@@ -709,7 +755,9 @@ static string GuessSection(HtmlNode node)
 
 static string Slugify(string label)
 {
-    var chars = label.Trim().ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray();
+    var chars = label.Trim().ToLowerInvariant()
+        .Select(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') ? c : '_')
+        .ToArray();
     var slug = new string(chars).Trim('_');
     while (slug.Contains("__", StringComparison.Ordinal)) slug = slug.Replace("__", "_", StringComparison.Ordinal);
     return slug.Length == 0 ? "field" : slug.Length > 64 ? slug[..64] : slug;

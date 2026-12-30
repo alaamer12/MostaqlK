@@ -98,6 +98,7 @@ public static class CapabilityEvaluator
         var supported = new List<ISourceDescriptor>();
         var unsupported = new List<UnsupportedCapabilitySource>();
         var selectedIds = new HashSet<SourceId>();
+        var anyPartial = false;
 
         foreach (ISourceDescriptor source in selectedSources)
         {
@@ -110,6 +111,11 @@ public static class CapabilityEvaluator
             CapabilityResolution resolution = source.CapabilityManifest.Resolve(capabilityId);
             if (resolution.IsSupported.Value)
             {
+                if (resolution.EffectiveAvailability == CapabilityAvailability.Partial)
+                {
+                    anyPartial = true;
+                }
+
                 supported.Add(source);
             }
             else
@@ -121,7 +127,7 @@ public static class CapabilityEvaluator
 
         CapabilityCoverageMode coverageMode = supported.Count == 0
             ? CapabilityCoverageMode.Unavailable
-            : unsupported.Count == 0
+            : unsupported.Count == 0 && !anyPartial
                 ? CapabilityCoverageMode.Full
                 : CapabilityCoverageMode.Partial;
 
@@ -199,19 +205,26 @@ public static class CapabilityEvaluator
         ArgumentNullException.ThrowIfNull(selectedSources);
         ArgumentNullException.ThrowIfNull(allRegisteredSources);
 
-        MostaqlK.Types.Brands.FeatureFlagKey? flag =
-            CapabilityFlagBindings.ResolveGateFlag(capabilityId, gateFlag);
-
-        if (flagEvaluator is not null
-            && flag is { } key && key != default
-            && !flagEvaluator.IsEnabled(key).Value)
+        if (flagEvaluator is not null)
         {
-            return new CapabilityEvaluation(
-                capabilityId,
-                CapabilityCoverageMode.Unavailable,
-                [],
-                [],
-                []);
+            // Enforce top-down ancestor flag ceiling: any disabled gate flag on
+            // the capability itself or an ancestor renders it Unavailable.
+            for (CapabilityId? node = capabilityId; node is { } current; node = current.Parent)
+            {
+                MostaqlK.Types.Brands.FeatureFlagKey? flag = current == capabilityId
+                    ? CapabilityFlagBindings.ResolveGateFlag(current, gateFlag)
+                    : CapabilityFlagBindings.ResolveGateFlag(current, null);
+
+                if (flag is { } key && key != default && !flagEvaluator.IsEnabled(key).Value)
+                {
+                    return new CapabilityEvaluation(
+                        capabilityId,
+                        CapabilityCoverageMode.Unavailable,
+                        [],
+                        [],
+                        []);
+                }
+            }
         }
 
         return Evaluate(selectedSources, capabilityId, allRegisteredSources);

@@ -149,8 +149,10 @@ public sealed class OwnerRepository : IOwnerRepository
                 LIMIT 1;
                 """;
 
+            var internalOwnerId = _registry.ToInternalProjectId(
+                new SourceProjectId(source, SiteProjectId.From(ownerId.Primitive))).Primitive.Value;
             var row = await connection.QueryFirstOrDefaultAsync<RowMaps.OwnerRow>(
-                new CommandDefinition(sql, new { source_id = source.ToString(), owner_id = ownerId.Primitive.Value }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                new CommandDefinition(sql, new { source_id = source.ToString(), owner_id = internalOwnerId }, cancellationToken: cancellationToken)).ConfigureAwait(false);
             return Result<Owner?>.Ok(row?.ToOwner(_registry));
         }
         catch (SqliteException ex)

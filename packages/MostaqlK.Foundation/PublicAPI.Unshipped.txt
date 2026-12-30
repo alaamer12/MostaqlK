@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 MostaqlK.Core.Access.AccessAuditTrail
 MostaqlK.Core.Access.AccessAuditTrail.<Clone>$() -> MostaqlK.Core.Access.AccessAuditTrail!
 MostaqlK.Core.Access.AccessAuditTrail.AccessAuditTrail(System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Access.AccessSoulTrace!>! Steps, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Access.AccessCaveat!>! Caveats) -> void
@@ -149,8 +149,34 @@ MostaqlK.Core.Access.EntitlementSnapshot.CapturedAtUtc.get -> MostaqlK.Types.Bra
 MostaqlK.Core.Access.EntitlementSnapshot.CapturedAtUtc.init -> void
 MostaqlK.Core.Access.EntitlementSnapshot.ConfigBounds.get -> System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.SettingKey, MostaqlK.Core.Configuration.NumericBound!>!
 MostaqlK.Core.Access.EntitlementSnapshot.ConfigBounds.init -> void
-MostaqlK.Core.Access.EntitlementSnapshot.Deconstruct(out MostaqlK.Types.Brands.BucketSubjectKey Subject, out MostaqlK.Types.Brands.PlanTierId Plan, out System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.FeatureId>! FeatureGrants, out System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.SettingKey, MostaqlK.Core.Configuration.NumericBound!>! ConfigBounds, out MostaqlK.Types.Brands.UtcTimestamp CapturedAtUtc) -> void
-MostaqlK.Core.Access.EntitlementSnapshot.EntitlementSnapshot(MostaqlK.Types.Brands.BucketSubjectKey Subject, MostaqlK.Types.Brands.PlanTierId Plan, System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.FeatureId>! FeatureGrants, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.SettingKey, MostaqlK.Core.Configuration.NumericBound!>! ConfigBounds, MostaqlK.Types.Brands.UtcTimestamp CapturedAtUtc) -> void
+MostaqlK.Core.Access.EntitlementSnapshot.Deconstruct(out MostaqlK.Types.Brands.BucketSubjectKey Subject, out MostaqlK.Types.Brands.PlanTierId Plan, out System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.FeatureId>! FeatureGrants, out System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.SettingKey, MostaqlK.Core.Configuration.NumericBound!>! ConfigBounds, out MostaqlK.Types.Brands.UtcTimestamp CapturedAtUtc, out System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Access.PlanConfigBound!>? ScopedConfigBounds) -> void
+MostaqlK.Core.Access.EntitlementSnapshot.EntitlementSnapshot(MostaqlK.Types.Brands.BucketSubjectKey Subject, MostaqlK.Types.Brands.PlanTierId Plan, System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.FeatureId>! FeatureGrants, System.Collections.Generic.IReadOnlyDictionary<MostaqlK.Types.Brands.SettingKey, MostaqlK.Core.Configuration.NumericBound!>! ConfigBounds, MostaqlK.Types.Brands.UtcTimestamp CapturedAtUtc, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Access.PlanConfigBound!>? ScopedConfigBounds = null) -> void
+MostaqlK.Core.Access.EntitlementSnapshot.ScopedConfigBounds.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Access.PlanConfigBound!>?
+MostaqlK.Core.Access.EntitlementSnapshot.ScopedConfigBounds.init -> void
+MostaqlK.Core.Access.PlanConfigBound
+MostaqlK.Core.Access.PlanConfigBound.<Clone>$() -> MostaqlK.Core.Access.PlanConfigBound!
+MostaqlK.Core.Access.PlanConfigBound.Bound.get -> MostaqlK.Core.Configuration.NumericBound!
+MostaqlK.Core.Access.PlanConfigBound.Bound.init -> void
+MostaqlK.Core.Access.PlanConfigBound.Deconstruct(out MostaqlK.Types.Brands.SettingKey Key, out MostaqlK.Core.Configuration.NumericBound! Bound, out MostaqlK.Types.Brands.FeatureSurface? Surface, out MostaqlK.Types.Brands.SourceId? Source, out MostaqlK.Types.Brands.PlanTierId? RequiredPlan, out MostaqlK.Types.Brands.UpgradeActionKey? UpgradeActionKey, out MostaqlK.Types.Primitives.NonEmptyString? Message) -> void
+MostaqlK.Core.Access.PlanConfigBound.Equals(MostaqlK.Core.Access.PlanConfigBound? other) -> bool
+MostaqlK.Core.Access.PlanConfigBound.Key.get -> MostaqlK.Types.Brands.SettingKey
+MostaqlK.Core.Access.PlanConfigBound.Key.init -> void
+MostaqlK.Core.Access.PlanConfigBound.Message.get -> MostaqlK.Types.Primitives.NonEmptyString?
+MostaqlK.Core.Access.PlanConfigBound.Message.init -> void
+MostaqlK.Core.Access.PlanConfigBound.PlanConfigBound(MostaqlK.Types.Brands.SettingKey Key, MostaqlK.Core.Configuration.NumericBound! Bound, MostaqlK.Types.Brands.FeatureSurface? Surface = null, MostaqlK.Types.Brands.SourceId? Source = null, MostaqlK.Types.Brands.PlanTierId? RequiredPlan = null, MostaqlK.Types.Brands.UpgradeActionKey? UpgradeActionKey = null, MostaqlK.Types.Primitives.NonEmptyString? Message = null) -> void
+MostaqlK.Core.Access.PlanConfigBound.RequiredPlan.get -> MostaqlK.Types.Brands.PlanTierId?
+MostaqlK.Core.Access.PlanConfigBound.RequiredPlan.init -> void
+MostaqlK.Core.Access.PlanConfigBound.Source.get -> MostaqlK.Types.Brands.SourceId?
+MostaqlK.Core.Access.PlanConfigBound.Source.init -> void
+MostaqlK.Core.Access.PlanConfigBound.Surface.get -> MostaqlK.Types.Brands.FeatureSurface?
+MostaqlK.Core.Access.PlanConfigBound.Surface.init -> void
+MostaqlK.Core.Access.PlanConfigBound.UpgradeActionKey.get -> MostaqlK.Types.Brands.UpgradeActionKey?
+MostaqlK.Core.Access.PlanConfigBound.UpgradeActionKey.init -> void
+override MostaqlK.Core.Access.PlanConfigBound.Equals(object? obj) -> bool
+override MostaqlK.Core.Access.PlanConfigBound.GetHashCode() -> int
+override MostaqlK.Core.Access.PlanConfigBound.ToString() -> string!
+static MostaqlK.Core.Access.PlanConfigBound.operator !=(MostaqlK.Core.Access.PlanConfigBound? left, MostaqlK.Core.Access.PlanConfigBound? right) -> bool
+static MostaqlK.Core.Access.PlanConfigBound.operator ==(MostaqlK.Core.Access.PlanConfigBound? left, MostaqlK.Core.Access.PlanConfigBound? right) -> bool
 MostaqlK.Core.Access.EntitlementSnapshot.Equals(MostaqlK.Core.Access.EntitlementSnapshot? other) -> bool
 MostaqlK.Core.Access.EntitlementSnapshot.FeatureGrants.get -> System.Collections.Generic.IReadOnlySet<MostaqlK.Types.Brands.FeatureId>!
 MostaqlK.Core.Access.EntitlementSnapshot.FeatureGrants.init -> void
@@ -761,13 +787,6 @@ static MostaqlK.Core.Environment.ProcessEnvironment.Get(string! name) -> string?
 static MostaqlK.Core.Environment.ProcessEnvironment.GetOrDefault(string! name, string! fallback) -> string!
 static MostaqlK.Core.Environment.ProcessEnvironment.IsSet(string! name) -> bool
 static MostaqlK.Core.Environment.ProcessEnvironment.OverrideReaderForTests(System.Func<string!, string?>? reader) -> void
-MostaqlK.Core.Authority.FeatureFlagOverrideCleared
-MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Deconstruct(out MostaqlK.Types.Brands.FeatureFlagKey Flag) -> void
-MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Equals(MostaqlK.Core.Authority.FeatureFlagOverrideCleared other) -> bool
-MostaqlK.Core.Authority.FeatureFlagOverrideCleared.FeatureFlagOverrideCleared() -> void
-MostaqlK.Core.Authority.FeatureFlagOverrideCleared.FeatureFlagOverrideCleared(MostaqlK.Types.Brands.FeatureFlagKey Flag) -> void
-MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Flag.get -> MostaqlK.Types.Brands.FeatureFlagKey
-MostaqlK.Core.Authority.FeatureFlagOverrideCleared.Flag.init -> void
 MostaqlK.Core.FeatureFlags.FeatureFlagDefinition
 MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.<Clone>$() -> MostaqlK.Core.FeatureFlags.FeatureFlagDefinition!
 MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.CleanupTicket.get -> MostaqlK.Types.Primitives.NonEmptyString?
@@ -861,7 +880,7 @@ MostaqlK.Core.FeatureFlags.FlagTargetingRule
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.<Clone>$() -> MostaqlK.Core.FeatureFlags.FlagTargetingRule!
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.Channel.get -> MostaqlK.Types.Brands.ReleaseChannel?
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.Channel.init -> void
-MostaqlK.Core.FeatureFlags.FlagTargetingRule.Deconstruct(out MostaqlK.Types.Brands.FlagRuleId RuleId, out MostaqlK.Types.Brands.FeatureFlagKey FlagKey, out MostaqlK.Types.Primitives.NonNegativeInt Priority, out MostaqlK.Types.Primitives.PlainBool Enabled, out MostaqlK.Types.Brands.FeatureSurface? Surface, out MostaqlK.Types.Brands.ReleaseChannel? Channel, out MostaqlK.Core.Environment.EnvironmentMode? Environment, out MostaqlK.Types.Brands.SourceId? SourceId, out MostaqlK.Types.Primitives.PlainString? MinAppVersion, out MostaqlK.Types.Primitives.NonNegativeInt? RolloutPermille, out System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>? RequiredCapabilities) -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.Deconstruct(out MostaqlK.Types.Brands.FlagRuleId RuleId, out MostaqlK.Types.Brands.FeatureFlagKey FlagKey, out MostaqlK.Types.Primitives.NonNegativeInt Priority, out MostaqlK.Types.Primitives.PlainBool Enabled, out MostaqlK.Types.Brands.FeatureSurface? Surface, out MostaqlK.Types.Brands.ReleaseChannel? Channel, out MostaqlK.Core.Environment.EnvironmentMode? Environment, out MostaqlK.Types.Brands.SourceId? SourceId, out MostaqlK.Types.Primitives.PlainString? MinAppVersion, out MostaqlK.Types.Primitives.NonNegativeInt? RolloutPermille, out System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>? RequiredCapabilities, out MostaqlK.Types.Primitives.PlainBool? TargetValue) -> void
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.Enabled.get -> MostaqlK.Types.Primitives.PlainBool
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.Enabled.init -> void
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.Environment.get -> MostaqlK.Core.Environment.EnvironmentMode?
@@ -869,7 +888,9 @@ MostaqlK.Core.FeatureFlags.FlagTargetingRule.Environment.init -> void
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.Equals(MostaqlK.Core.FeatureFlags.FlagTargetingRule? other) -> bool
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.FlagKey.get -> MostaqlK.Types.Brands.FeatureFlagKey
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.FlagKey.init -> void
-MostaqlK.Core.FeatureFlags.FlagTargetingRule.FlagTargetingRule(MostaqlK.Types.Brands.FlagRuleId RuleId, MostaqlK.Types.Brands.FeatureFlagKey FlagKey, MostaqlK.Types.Primitives.NonNegativeInt Priority, MostaqlK.Types.Primitives.PlainBool Enabled, MostaqlK.Types.Brands.FeatureSurface? Surface = null, MostaqlK.Types.Brands.ReleaseChannel? Channel = null, MostaqlK.Core.Environment.EnvironmentMode? Environment = null, MostaqlK.Types.Brands.SourceId? SourceId = null, MostaqlK.Types.Primitives.PlainString? MinAppVersion = null, MostaqlK.Types.Primitives.NonNegativeInt? RolloutPermille = null, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>? RequiredCapabilities = null) -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.FlagTargetingRule(MostaqlK.Types.Brands.FlagRuleId RuleId, MostaqlK.Types.Brands.FeatureFlagKey FlagKey, MostaqlK.Types.Primitives.NonNegativeInt Priority, MostaqlK.Types.Primitives.PlainBool Enabled, MostaqlK.Types.Brands.FeatureSurface? Surface = null, MostaqlK.Types.Brands.ReleaseChannel? Channel = null, MostaqlK.Core.Environment.EnvironmentMode? Environment = null, MostaqlK.Types.Brands.SourceId? SourceId = null, MostaqlK.Types.Primitives.PlainString? MinAppVersion = null, MostaqlK.Types.Primitives.NonNegativeInt? RolloutPermille = null, System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Brands.CapabilityId>? RequiredCapabilities = null, MostaqlK.Types.Primitives.PlainBool? TargetValue = null) -> void
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.TargetValue.get -> MostaqlK.Types.Primitives.PlainBool?
+MostaqlK.Core.FeatureFlags.FlagTargetingRule.TargetValue.init -> void
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.MinAppVersion.get -> MostaqlK.Types.Primitives.PlainString?
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.MinAppVersion.init -> void
 MostaqlK.Core.FeatureFlags.FlagTargetingRule.Priority.get -> MostaqlK.Types.Primitives.NonNegativeInt
@@ -1174,92 +1195,6 @@ abstract MostaqlK.Core.Configuration.ConfigClampOutcome.UnwrapConfigClampedBySaf
 abstract MostaqlK.Core.Configuration.ConfigClampOutcome.UnwrapConfigClampedBySurface() -> MostaqlK.Core.Configuration.ConfigClampOutcome.ConfigClampedBySurface!
 abstract MostaqlK.Core.Configuration.ConfigClampOutcome.UnwrapConfigDisjointFallback() -> MostaqlK.Core.Configuration.ConfigClampOutcome.ConfigDisjointFallback!
 abstract MostaqlK.Core.Configuration.ConfigClampOutcome.UnwrapConfigUnclamped() -> MostaqlK.Core.Configuration.ConfigClampOutcome.ConfigUnclamped!
-const MostaqlK.Core.Conventions.Placeholder.Unknown = "—" -> string!
-const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.ClrManagedException = 3762504530 -> uint
-const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.DxgiErrorDeviceRemoved = 2289696773 -> uint
-const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusAccessViolation = 3221225477 -> uint
-const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusStackBufferOverrun = 3221226505 -> uint
-const MostaqlK.Core.Diagnostics.NativeExceptionPolicy.StatusStowedException = 3221226107 -> uint
-const MostaqlK.Core.Environment.EnvironmentBusiness.MailFromDisplayName = "MostaqlK" -> string!
-const MostaqlK.Core.Environment.EnvironmentBusiness.ProductName = "MostaqlK" -> string!
-const MostaqlK.Core.Environment.EnvironmentBusiness.RootDomain = "" -> string!
-const MostaqlK.Core.Environment.EnvironmentModeParser.CanonicalVariableName = "MOSTAQLK_ENV" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminAspNetCoreEnvironment = "ASPNETCORE_ENVIRONMENT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminDataRoot = "Admin__DataRoot" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminDataRootAlias = "ADMIN_DATA_ROOT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminEmail = "ADMIN_EMAIL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.AdminPassword = "ADMIN_PASSWORD" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.Channel = "MOSTAQLK_CHANNEL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.Ci = "CI" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetBundleExtractBaseDir = "DOTNET_BUNDLE_EXTRACT_BASE_DIR" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetRunningInContainer = "DOTNET_RUNNING_IN_CONTAINER" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminAssemblyDir = "ADMIN_E2E_ASSEMBLY_DIR" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminDataRoot = "ADMIN_E2E_DATA_ROOT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminEmail = "ADMIN_E2E_EMAIL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminPassword = "ADMIN_E2E_PASSWORD" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eAdminUrl = "ADMIN_E2E_URL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.E2eEvidenceDir = "EVIDENCE_DIR" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.FeatureFlagPrefix = "MOSTAQLK_FF_" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.Mode = "MOSTAQLK_ENV" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.Path = "PATH" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.Port = "PORT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.RailwayVolumeMountPath = "RAILWAY_VOLUME_MOUNT_PATH" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedCookieFileSuffix = "_FILE" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedCookieInline = "MOSTAQLK_COOKIE_" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDbLatency = "MOSTAQLK_DB_LATENCY" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDiagCom = "MOSTAQLK_DIAG_COM" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedDiagNet = "MOSTAQLK_DIAG_NET" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eAllowFixture = "MOSTAQLK_E2E_ALLOW_FIXTURE" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eCaptureBaselines = "MOSTAQLK_E2E_CAPTURE_BASELINES" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedE2eFixturePath = "MOSTAQLK_E2E_FIXTURE_PATH" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedLive = "MOSTAQLK_LIVE" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedLiveIngestion = "MOSTAQLK_LIVE_INGESTION" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedMemoryLimitBytes = "MOSTAQLK_MEMORY_LIMIT_BYTES" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedNoSettle = "MOSTAQLK_NO_SETTLE" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedNoWatchdog = "MOSTAQLK_NO_WATCHDOG" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTestDataRoot = "MOSTAQLK_TEST_DATA_ROOT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTestRadarFault = "MOSTAQLK_TEST_RADAR_FAULT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.SharedTraceFeed = "MOSTAQLK_TRACE_FEED" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramApiKey = "MOSTAQLK_TG_API_KEY" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramBotApiUrl = "MOSTAQLK_TG_BOT_API_URL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramBotToken = "MOSTAQLK_TG_BOT_TOKEN" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramDataRoot = "MOSTAQLK_TG_DATA_ROOT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramFeedFilter = "MOSTAQLK_TG_FEED_FILTER" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramMaxQueryFeedsPerCycle = "MOSTAQLK_TG_MAX_QUERY_FEEDS_PER_CYCLE" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramPlatformApiUrl = "MOSTAQLK_TG_PLATFORM_API_URL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.TelegramPollIntervalSeconds = "MOSTAQLK_TG_POLL_INTERVAL_SECONDS" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebAppChannel = "APP_CHANNEL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebAppEnv = "APP_ENV" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebContactRecipient = "CONTACT_RECIPIENT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebE2eBaseUrl = "E2E_BASE_URL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebLogLevel = "LOG_LEVEL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebNodeEnv = "NODE_ENV" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbDataDir = "PB_DATA_DIR" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbHooksDir = "PB_HOOKS_DIR" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbHttp = "PB_HTTP" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbMigrationsDir = "PB_MIGRATIONS_DIR" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbSuperuserEmail = "PB_SUPERUSER_EMAIL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbSuperuserPassword = "PB_SUPERUSER_PASSWORD" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebPbUrl = "PB_URL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSessionCookieName = "SESSION_COOKIE_NAME" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSessionCookieSecure = "SESSION_COOKIE_SECURE" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSessionSecret = "SESSION_SECRET" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSiteUrl = "SITE_URL" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpFrom = "SMTP_FROM" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpHost = "SMTP_HOST" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpPassword = "SMTP_PASSWORD" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpPort = "SMTP_PORT" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpSecure = "SMTP_SECURE" -> string!
-const MostaqlK.Core.Environment.EnvironmentVariableNames.WebSmtpUser = "SMTP_USER" -> string!
-const MostaqlK.Core.Environment.EnvironmentViolationCodes.ForbiddenInMode = "ENV-004" -> string!
-const MostaqlK.Core.Environment.EnvironmentViolationCodes.InvalidMode = "ENV-003" -> string!
-const MostaqlK.Core.Environment.EnvironmentViolationCodes.MalformedValue = "ENV-002" -> string!
-const MostaqlK.Core.Environment.EnvironmentViolationCodes.MissingVariable = "ENV-001" -> string!
-const MostaqlK.Core.Environment.EnvironmentViolationCodes.WeakSecret = "ENV-006" -> string!
-const MostaqlK.Core.Environment.EnvironmentViolationCodes.WrongExposure = "ENV-005" -> string!
-const MostaqlK.Core.Navigation.AppRouteNames.ProfilePageName = "ProfilePage" -> string!
-const MostaqlK.Core.Platform.ChannelIdentity.BaseAppName = "MostaqlK" -> string!
-const MostaqlK.Core.Platform.ChannelIdentity.TestDataRootVariable = "MOSTAQLK_TEST_DATA_ROOT" -> string!
 const MostaqlK.Core.Primitives.CrockfordBase32Id.ChecksumAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_" -> string!
 const MostaqlK.Core.Primitives.CrockfordBase32Id.MaxValue = 1152921504606846976 -> long
 const MostaqlK.Core.Primitives.CrockfordBase32Id.PayloadAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" -> string!
@@ -1951,10 +1886,6 @@ override MostaqlK.Core.Diagnostics.FaultSummary.GetHashCode() -> int
 override MostaqlK.Core.DomainError.Equals(object? obj) -> bool
 override MostaqlK.Core.DomainError.GetHashCode() -> int
 override MostaqlK.Core.DomainError.ToString() -> string!
-override MostaqlK.Core.Environment.EnvironmentCapabilities.GetHashCode() -> int
-override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.Equals(object? obj) -> bool
-override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.GetHashCode() -> int
-override MostaqlK.Core.Environment.EnvironmentVariableDescriptor.ToString() -> string!
 override MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.Equals(object? obj) -> bool
 override MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.GetHashCode() -> int
 override MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.ToString() -> string!
@@ -2005,14 +1936,14 @@ static MostaqlK.Core.Access.AccessCaveat.operator ==(MostaqlK.Core.Access.Access
 static MostaqlK.Core.Access.AccessContext.ForFeature(MostaqlK.Types.Brands.FeatureId feature, MostaqlK.Types.Brands.FeatureSurface surface, MostaqlK.Types.Brands.ReleaseChannel channel, MostaqlK.Core.Environment.EnvironmentMode environment, MostaqlK.Types.Brands.SourceId? source = null) -> MostaqlK.Core.Access.AccessContext!
 static MostaqlK.Core.Access.AccessContext.operator !=(MostaqlK.Core.Access.AccessContext? left, MostaqlK.Core.Access.AccessContext? right) -> bool
 static MostaqlK.Core.Access.AccessContext.operator ==(MostaqlK.Core.Access.AccessContext? left, MostaqlK.Core.Access.AccessContext? right) -> bool
-static MostaqlK.Core.Access.AccessErrors.Internal() -> MostaqlK.Core.DomainError!
-static MostaqlK.Core.Access.AccessErrors.PlanUnknown() -> MostaqlK.Core.DomainError!
-static MostaqlK.Core.Access.AccessErrors.ProviderUnreachable() -> MostaqlK.Core.DomainError!
-static MostaqlK.Core.Access.AccessErrors.QuotaWindowInvalid() -> MostaqlK.Core.DomainError!
-static MostaqlK.Core.Access.AccessErrors.SnapshotCorrupt() -> MostaqlK.Core.DomainError!
-static MostaqlK.Core.Access.AccessErrors.SnapshotStale() -> MostaqlK.Core.DomainError!
-static MostaqlK.Core.Access.AccessErrors.SnapshotUnavailable() -> MostaqlK.Core.DomainError!
-static MostaqlK.Core.Access.AccessErrors.SubjectUnknown() -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.Internal(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.PlanUnknown(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.ProviderUnreachable(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.QuotaWindowInvalid(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.SnapshotCorrupt(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.SnapshotStale(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.SnapshotUnavailable(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.Access.AccessErrors.SubjectUnknown(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
 static MostaqlK.Core.Access.AccessSoulTrace.operator !=(MostaqlK.Core.Access.AccessSoulTrace? left, MostaqlK.Core.Access.AccessSoulTrace? right) -> bool
 static MostaqlK.Core.Access.AccessSoulTrace.operator ==(MostaqlK.Core.Access.AccessSoulTrace? left, MostaqlK.Core.Access.AccessSoulTrace? right) -> bool
 static MostaqlK.Core.Access.AccessVerdict.AccessAllowed.operator !=(MostaqlK.Core.Access.AccessVerdict.AccessAllowed? left, MostaqlK.Core.Access.AccessVerdict.AccessAllowed? right) -> bool
@@ -2148,42 +2079,7 @@ static MostaqlK.Core.Diagnostics.WatchdogPolicy.ShouldSpawnWatchdog(System.Colle
 static MostaqlK.Core.Diagnostics.WatchdogPolicy.TryParseWatchdogArgs(System.Collections.Generic.IReadOnlyList<MostaqlK.Types.Primitives.PlainString>! args, out MostaqlK.Types.Primitives.PositiveInt targetPid) -> bool
 static MostaqlK.Core.DomainError.operator !=(MostaqlK.Core.DomainError? left, MostaqlK.Core.DomainError? right) -> bool
 static MostaqlK.Core.DomainError.operator ==(MostaqlK.Core.DomainError? left, MostaqlK.Core.DomainError? right) -> bool
-static MostaqlK.Core.Environment.EnvironmentCapabilities.For(MostaqlK.Core.Environment.EnvironmentMode mode) -> MostaqlK.Core.Environment.EnvironmentCapabilities
-static MostaqlK.Core.Environment.EnvironmentCapabilities.operator !=(MostaqlK.Core.Environment.EnvironmentCapabilities left, MostaqlK.Core.Environment.EnvironmentCapabilities right) -> bool
-static MostaqlK.Core.Environment.EnvironmentCapabilities.operator ==(MostaqlK.Core.Environment.EnvironmentCapabilities left, MostaqlK.Core.Environment.EnvironmentCapabilities right) -> bool
 static MostaqlK.Core.Environment.EnvironmentConfigException.Create(string! code, string! message) -> MostaqlK.Core.Environment.EnvironmentConfigException!
-static MostaqlK.Core.Environment.EnvironmentContext.Capabilities.get -> MostaqlK.Core.Environment.EnvironmentCapabilities
-static MostaqlK.Core.Environment.EnvironmentContext.Mode.get -> MostaqlK.Core.Environment.EnvironmentMode
-static MostaqlK.Core.Environment.EnvironmentContext.ResetForTests() -> void
-static MostaqlK.Core.Environment.EnvironmentContext.Use(MostaqlK.Core.Environment.EnvironmentMode mode) -> void
-static MostaqlK.Core.Environment.EnvironmentHostMode.Initialize(bool isDebugBuild, System.Func<string!, string?>? readEnv = null) -> MostaqlK.Core.Environment.EnvironmentMode
-static MostaqlK.Core.Environment.EnvironmentLoopback.AlignLoopback(string! url, string! prefer = "localhost") -> string!
-static MostaqlK.Core.Environment.EnvironmentLoopback.IsLoopbackHost(string? host) -> bool
-static MostaqlK.Core.Environment.EnvironmentLoopback.IsLoopbackUrl(string? url) -> bool
-static MostaqlK.Core.Environment.EnvironmentModeParser.ToCanonicalName(MostaqlK.Core.Environment.EnvironmentMode mode) -> string!
-static MostaqlK.Core.Environment.EnvironmentModeParser.ToDotNetEnvironmentName(MostaqlK.Core.Environment.EnvironmentMode mode) -> string!
-static MostaqlK.Core.Environment.EnvironmentModeParser.ToNodeEnvironmentName(MostaqlK.Core.Environment.EnvironmentMode mode) -> string!
-static MostaqlK.Core.Environment.EnvironmentModeParser.TryParse(string? raw, out MostaqlK.Core.Environment.EnvironmentMode mode) -> bool
-static MostaqlK.Core.Environment.EnvironmentRegistry.All.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Environment.EnvironmentVariableDescriptor!>!
-static MostaqlK.Core.Environment.EnvironmentRegistry.Find(string! key) -> MostaqlK.Core.Environment.EnvironmentVariableDescriptor?
-static MostaqlK.Core.Environment.EnvironmentShorthands.AllowLoopbackOrigins() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.AllowLoopbackWildcardCors() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.CanUseDevShortcuts() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.CanUseLocalSeededData() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.CanUseTestMocks() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.IsMode(MostaqlK.Core.Environment.EnvironmentMode mode) -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.IsProductionBehavior() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.ShouldExposeErrorDebug() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.ShouldRateLimitAuth() -> bool
-static MostaqlK.Core.Environment.EnvironmentShorthands.UseSecureCookies() -> bool
-static MostaqlK.Core.Environment.EnvironmentValidator.ThrowIfInvalid(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, MostaqlK.Core.Environment.EnvironmentMode mode, params string![]! surfaces) -> void
-static MostaqlK.Core.Environment.EnvironmentValidator.Validate(System.Collections.Generic.IReadOnlyDictionary<string!, string?>! values, MostaqlK.Core.Environment.EnvironmentMode mode, params string![]! surfaces) -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.Environment.EnvironmentConfigException!>!
-static MostaqlK.Core.Environment.EnvironmentVariableDescriptor.operator !=(MostaqlK.Core.Environment.EnvironmentVariableDescriptor? left, MostaqlK.Core.Environment.EnvironmentVariableDescriptor? right) -> bool
-static MostaqlK.Core.Environment.EnvironmentVariableDescriptor.operator ==(MostaqlK.Core.Environment.EnvironmentVariableDescriptor? left, MostaqlK.Core.Environment.EnvironmentVariableDescriptor? right) -> bool
-static MostaqlK.Core.Environment.ProcessEnvironment.Get(string! name) -> string?
-static MostaqlK.Core.Environment.ProcessEnvironment.GetOrDefault(string! name, string! fallback) -> string!
-static MostaqlK.Core.Environment.ProcessEnvironment.IsSet(string! name) -> bool
-static MostaqlK.Core.Environment.ProcessEnvironment.OverrideReaderForTests(System.Func<string!, string?>? reader) -> void
 static MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.operator !=(MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? left, MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? right) -> bool
 static MostaqlK.Core.FeatureFlags.FeatureFlagDefinition.operator ==(MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? left, MostaqlK.Core.FeatureFlags.FeatureFlagDefinition? right) -> bool
 static MostaqlK.Core.FeatureFlags.FeatureFlagErrors.CorruptSnapshot(MostaqlK.Types.Primitives.PlainString path) -> MostaqlK.Core.DomainError!
@@ -2367,8 +2263,13 @@ static MostaqlK.Infrastructure.Http.TransportErrors.CffiUnavailableUnderAuto() -
 static MostaqlK.Infrastructure.Http.TransportErrors.DuplicateCustomPluginKey(MostaqlK.Types.Brands.TransportPluginKey key) -> MostaqlK.Core.DomainError!
 static MostaqlK.Infrastructure.Http.TransportErrors.MandatoryCffiUnavailable() -> MostaqlK.Core.DomainError!
 static MostaqlK.Infrastructure.Http.TransportErrors.MissingCustomPluginKey(MostaqlK.Types.Shapes.TransportRequirement! requirement) -> MostaqlK.Core.DomainError!
-static MostaqlK.Infrastructure.Http.TransportErrors.ResponseTooLarge(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.PositiveInt bytesRead) -> MostaqlK.Core.DomainError!
-static MostaqlK.Infrastructure.Http.TransportErrors.SecurityViolation(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.NonEmptyString detail) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.BudgetExhausted(MostaqlK.Types.Brands.LadderRuleId ruleId) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.ResponseTooLarge(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Brands.ByteSize bytesRead) -> MostaqlK.Core.DomainError!
+static MostaqlK.Infrastructure.Http.TransportErrors.SecurityViolation(MostaqlK.Types.Primitives.NonEmptyString rawTarget, MostaqlK.Types.Primitives.NonEmptyString detail) -> MostaqlK.Core.DomainError!
+MostaqlK.Infrastructure.Http.RetryAfterParser
+static MostaqlK.Infrastructure.Http.RetryAfterParser.ComputeBackoff(MostaqlK.Types.Primitives.NonNegativeInt attempt, System.TimeSpan baseDelay, System.TimeSpan cap, MostaqlK.Types.Primitives.PlainDouble? jitterFraction = null, System.Random? rng = null) -> System.TimeSpan
+static MostaqlK.Infrastructure.Http.RetryAfterParser.TryGetDelay(System.Net.Http.Headers.RetryConditionHeaderValue? header, System.TimeSpan cap, out System.TimeSpan delay, System.TimeProvider? clock = null) -> bool
+static MostaqlK.Infrastructure.Http.RetryAfterParser.TryParseDelay(string? rawHeader, System.TimeSpan cap, out System.TimeSpan delay, System.TimeProvider? clock = null) -> bool
 static MostaqlK.Infrastructure.Http.TransportErrors.TlsOrWafBlocked(MostaqlK.Types.Brands.HttpUrl url, MostaqlK.Types.Primitives.NonEmptyString siteName) -> MostaqlK.Core.DomainError!
 static readonly MostaqlK.Core.Diagnostics.BundleExtractPolicy.ExtractBaseEnvVar -> MostaqlK.Types.Primitives.NonEmptyString
 static readonly MostaqlK.Core.Diagnostics.BundleExtractPolicy.RelocateArg -> MostaqlK.Types.Primitives.NonEmptyString
@@ -2396,7 +2297,6 @@ static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.SupervisedArg -> Mostaq
 static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.WatchdogArg -> MostaqlK.Types.Primitives.NonEmptyString
 static readonly MostaqlK.Core.Layers.LayerKey.Base -> MostaqlK.Core.Layers.LayerKey!
 static readonly MostaqlK.Core.Platform.ChannelIdentity.BuildSuffix -> string!
-static readonly MostaqlK.Core.Platform.ChannelIdentity.ToastActivatorClsid -> string!
 static readonly MostaqlK.Core.Sources.SettingsKeys.ActiveSource -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.CloseBehaviorAction -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.CloseBehaviorRemembered -> MostaqlK.Types.Brands.SettingKey
@@ -2456,8 +2356,6 @@ virtual MostaqlK.Core.Configuration.ConfigClampOutcome.PrintMembers(System.Text.
 ~override MostaqlK.Core.Diagnostics.CrashCluster.ToString() -> string
 ~override MostaqlK.Core.Diagnostics.FaultSummary.Equals(object obj) -> bool
 ~override MostaqlK.Core.Diagnostics.FaultSummary.ToString() -> string
-~override MostaqlK.Core.Environment.EnvironmentCapabilities.Equals(object obj) -> bool
-~override MostaqlK.Core.Environment.EnvironmentCapabilities.ToString() -> string
 ~override MostaqlK.Core.FeatureFlags.FlagEvaluationResult.Equals(object obj) -> bool
 ~override MostaqlK.Core.FeatureFlags.FlagEvaluationResult.ToString() -> string
 ~override MostaqlK.Core.Languages.DurationUnitScale.Equals(object obj) -> bool

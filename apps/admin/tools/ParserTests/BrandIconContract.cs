@@ -65,8 +65,8 @@ internal static class BrandIconContract
             Modules.Length == moduleTypes,
             $"{Modules.Length} descriptors from {moduleTypes} ISourceModule types");
 
-        check("brand: at least two source modules are registered for the icon contract",
-            Modules.Length >= 2, $"{Modules.Length} modules");
+        check("brand: at least three source modules are registered for the icon contract",
+            Modules.Length >= 3, $"{Modules.Length} modules");
 
         foreach (var module in Modules)
         {

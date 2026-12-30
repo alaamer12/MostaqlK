@@ -1,4 +1,5 @@
 using System.Text;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Core;
 
@@ -11,20 +12,21 @@ namespace MostaqlK.Telegram.Core;
 public static class Utf16Text
 {
     /// <summary>Returns <paramref name="value"/> with unpaired surrogates replaced by U+FFFD; null stays null.</summary>
-    public static string? Sanitize(string? value)
+    public static PlainString? Sanitize(PlainString? value)
     {
-        if (value is null)
+        if (value is not { } raw)
         {
             return null;
         }
 
+        var text = raw.Value;
         var needsFix = false;
-        for (var i = 0; i < value.Length; i++)
+        for (var i = 0; i < text.Length; i++)
         {
-            if (char.IsSurrogate(value[i])
-                && !(char.IsHighSurrogate(value[i])
-                    && i + 1 < value.Length
-                    && char.IsLowSurrogate(value[i + 1])))
+            if (char.IsSurrogate(text[i])
+                && !(char.IsHighSurrogate(text[i])
+                    && i + 1 < text.Length
+                    && char.IsLowSurrogate(text[i + 1])))
             {
                 needsFix = true;
                 break;
@@ -33,19 +35,19 @@ public static class Utf16Text
 
         if (!needsFix)
         {
-            return value;
+            return raw;
         }
 
-        var sb = new StringBuilder(value.Length);
+        var sb = new StringBuilder(text.Length);
         var j = 0;
-        while (j < value.Length)
+        while (j < text.Length)
         {
-            var c = value[j];
+            var c = text[j];
             if (char.IsHighSurrogate(c)
-                && j + 1 < value.Length
-                && char.IsLowSurrogate(value[j + 1]))
+                && j + 1 < text.Length
+                && char.IsLowSurrogate(text[j + 1]))
             {
-                sb.Append(c).Append(value[j + 1]);
+                sb.Append(c).Append(text[j + 1]);
                 j += 2;
             }
             else
@@ -55,6 +57,6 @@ public static class Utf16Text
             }
         }
 
-        return sb.ToString();
+        return PlainString.From(sb.ToString());
     }
 }

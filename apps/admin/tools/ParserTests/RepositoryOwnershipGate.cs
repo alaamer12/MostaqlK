@@ -19,9 +19,21 @@ internal static partial class RepositoryOwnershipGate
     };
 
     [GeneratedRegex(
-        @"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(projects|owners|performers|project_bidders|assets|project_skills|projects_fts|user_profile|user_profile_tags|user_profile_missing_fields|profile_snapshots|saved_projects|project_read_state)\b",
+        @"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(projects|owners|performers|project_bidders|assets|project_skills|projects_fts|user_profile|user_profile_tags|user_profile_missing_fields|profile_snapshots|saved_projects|project_read_state|project_attributes|owner_attributes|source_attribute_definitions|user_bids)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CoreTableMutationPattern();
+
+    private static readonly (string OwnerPrefix, Regex Pattern)[] BronzeTableOwners =
+    [
+        ($"{RepoPaths.SourcesMostaqlRoot}/Persistence/",
+            new Regex(@"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(mostaql_(?:jobs|project_attributes|owner_attributes|project_skills|project_attachments))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ($"{RepoPaths.SourcesNafezlyRoot}/Persistence/",
+            new Regex(@"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(nafezly_(?:jobs|project_attributes|owner_attributes|project_skills|project_attachments))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ($"{RepoPaths.SourcesUpworkRoot}/Persistence/",
+            new Regex(@"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(upwork_(?:jobs|job_skills|project_attributes|owner_attributes))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ($"{RepoPaths.SourcesElharefaRoot}/Persistence/",
+            new Regex(@"\b(?:INSERT\s+(?:OR\s+(?:IGNORE|REPLACE)\s+)?INTO|UPDATE|DELETE\s+FROM)\s+(elharefa_(?:projects|project_attributes|owner_attributes|project_skills|project_attachments|currency_codes|duration_codes|job_type_codes))\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+    ];
 
     public static void Verify(Action<string, bool, string?> check, string root) // boundary: gate report callback + repo-root path strings
     {
@@ -34,6 +46,7 @@ internal static partial class RepositoryOwnershipGate
 
         int scanned = 0;
         var violations = new List<string>();
+        var bronzeViolations = new List<string>();
 
         foreach (string dir in scanRoots)
         {
@@ -55,17 +68,32 @@ internal static partial class RepositoryOwnershipGate
 
                 scanned++;
 
-                if (ExemptSchemaAndTriggerFiles.Contains(rel)
-                    || rel.StartsWith($"{RepoPaths.RuntimeRoot}/Infrastructure/Database/", StringComparison.OrdinalIgnoreCase))
+                string codeOnly = JoinNonCommentLines(file);
+                if (!ExemptSchemaAndTriggerFiles.Contains(rel)
+                    && !rel.StartsWith($"{RepoPaths.RuntimeRoot}/Infrastructure/Database/", StringComparison.OrdinalIgnoreCase))
                 {
-                    continue;
+                    Match match = CoreTableMutationPattern().Match(codeOnly);
+                    if (match.Success)
+                    {
+                        violations.Add($"{rel} ({match.Value.Trim()})");
+                    }
                 }
 
-                string codeOnly = JoinNonCommentLines(file);
-                Match match = CoreTableMutationPattern().Match(codeOnly);
-                if (match.Success)
+                if (!ExemptSchemaAndTriggerFiles.Contains(rel))
                 {
-                    violations.Add($"{rel} ({match.Value.Trim()})");
+                    foreach ((string ownerPrefix, Regex pattern) in BronzeTableOwners)
+                    {
+                        if (rel.StartsWith(ownerPrefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        Match bronzeMatch = pattern.Match(codeOnly);
+                        if (bronzeMatch.Success)
+                        {
+                            bronzeViolations.Add($"{rel} ({bronzeMatch.Value.Trim()})");
+                        }
+                    }
                 }
             }
         }
@@ -77,6 +105,10 @@ internal static partial class RepositoryOwnershipGate
         check("repo-ownership: no raw SQL mutations on core tables outside Runtime Infrastructure/Database",
             violations.Count == 0,
             string.Join(" | ", violations));
+
+        check("repo-ownership: no raw SQL mutations on source Bronze tables outside their owning sources/*/Persistence/",
+            bronzeViolations.Count == 0,
+            string.Join(" | ", bronzeViolations));
     }
 
     private static string JoinNonCommentLines(string filePath)

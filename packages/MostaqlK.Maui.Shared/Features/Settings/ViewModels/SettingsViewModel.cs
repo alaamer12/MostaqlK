@@ -1415,23 +1415,41 @@ public sealed partial class SettingsViewModel : ObservableObject
         // Per-source rows (rpm budget, query params) stay on the pipeline they belong to.
         var interval = MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds)));
         var safe = PlainBool.From(SafeRequests);
+        var boundsResolver = _services.GetService<MostaqlK.Core.Configuration.EffectiveConfigResolver>();
         foreach (var pipeline in pipelines)
         {
             pipeline.Poll.PollIntervalSeconds = pipeline.Descriptor.ClampPollInterval(interval);
-            var rpm = pipeline.Descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(
-                pipeline.Source == _source
-                    ? Math.Max(1, RequestsPerMinute)
-                    : _settings.Get(
-                        pipeline.Source,
-                        SettingsKeys.MaxRequestsPerMinute,
-                        pipeline.Descriptor.DefaultRequestsPerMinute.Primitive.Value))));
-            pipeline.Limiter.Reconfigure(rpm, safe);
+            var requestedRpm = pipeline.Source == _source
+                ? Math.Max(1, RequestsPerMinute)
+                : _settings.Get(
+                    pipeline.Source,
+                    SettingsKeys.MaxRequestsPerMinute,
+                    pipeline.Descriptor.DefaultRequestsPerMinute.Primitive.Value);
+            var effectiveRpm = boundsResolver is not null
+                ? boundsResolver.Resolve(new MostaqlK.Core.Configuration.ConfigResolutionRequest(
+                    SettingsKeys.MaxRequestsPerMinute,
+                    PlainInt.From(requestedRpm),
+                    ResolveFeatureSurface(),
+                    ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
+                    MostaqlK.Core.Environment.EnvironmentContext.Mode,
+                    pipeline.Source,
+                    Entitlement: null,
+                    ConfigBoundDirection.LowerIsSafer)).Effective.Value
+                : pipeline.Descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(requestedRpm))).Primitive.Value;
+            pipeline.Limiter.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, effectiveRpm))), safe);
             if (pipeline.Source == _source)
             {
                 pipeline.Poll.QueryParams = QueryString.From(PlainString.From(QueryParams));
             }
         }
     }
+
+    private static FeatureSurface ResolveFeatureSurface() => CurrentPlatform.Current switch
+    {
+        AppPlatform.Android => FeatureSurface.MauiAndroid,
+        AppPlatform.iOS => FeatureSurface.MauiIos,
+        _ => FeatureSurface.MauiDesktop,
+    };
 
     private void ApplyGroupingSettings()
     {
@@ -1456,20 +1474,43 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void ApplyWorkerSettings()
     {
-        var workerCount = PositiveInt.From(PlainInt.From(Math.Max(1, MaxConcurrentDetailFetches)));
+        var requestedFetches = Math.Max(1, MaxConcurrentDetailFetches);
+        var boundsResolver = _services.GetService<MostaqlK.Core.Configuration.EffectiveConfigResolver>();
         var orchestrator = _services.GetService<SourcePipelineOrchestrator>();
         if (orchestrator?.All is { Count: > 0 } pipelines)
         {
-            // Global concurrency budget: every pipeline's pool reconfigures together.
+            // Global concurrency budget: every pipeline's pool reconfigures through EffectiveConfigResolver.
             foreach (var pipeline in pipelines)
             {
-                pipeline.Pool.Reconfigure(workerCount);
+                var effectiveFetches = boundsResolver is not null
+                    ? boundsResolver.Resolve(new MostaqlK.Core.Configuration.ConfigResolutionRequest(
+                        SettingsKeys.MaxConcurrentDetailFetches,
+                        PlainInt.From(requestedFetches),
+                        ResolveFeatureSurface(),
+                        ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
+                        MostaqlK.Core.Environment.EnvironmentContext.Mode,
+                        pipeline.Source,
+                        Entitlement: null,
+                        ConfigBoundDirection.LowerIsSafer)).Effective.Value
+                    : requestedFetches;
+                pipeline.Pool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, effectiveFetches))));
             }
 
             return;
         }
 
-        (CurrentActivePipeline?.Pool ?? _workerPool).Reconfigure(workerCount);
+        var fallbackFetches = boundsResolver is not null
+            ? boundsResolver.Resolve(new MostaqlK.Core.Configuration.ConfigResolutionRequest(
+                SettingsKeys.MaxConcurrentDetailFetches,
+                PlainInt.From(requestedFetches),
+                ResolveFeatureSurface(),
+                ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
+                MostaqlK.Core.Environment.EnvironmentContext.Mode,
+                _source,
+                Entitlement: null,
+                ConfigBoundDirection.LowerIsSafer)).Effective.Value
+            : requestedFetches;
+        (CurrentActivePipeline?.Pool ?? _workerPool).Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, fallbackFetches))));
     }
 
     private void ApplyAssetSettings()

@@ -2,10 +2,13 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MostaqlK.Core.Collections;
 using MostaqlK.Core.Navigation;
+using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Models;
 using MostaqlK.Services;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Features.Notifications.ViewModels;
@@ -149,15 +152,34 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
         // morph drives) — a mostaql inbox never mixes in nafezly discoveries. History itself
         // keeps every source's rows, so switching back shows them again untouched.
         var active = _globalStatus.ActiveSource;
-        RecentNotifications.Clear();
+        var existingById = new Dictionary<SourceProjectId, NotificationItemViewModel>();
+        foreach (var existing in RecentNotifications)
+        {
+            existingById[new SourceProjectId(existing.Source, existing.Project.ProjectId)] = existing;
+        }
+
+        var desired = new List<NotificationItemViewModel>();
         foreach (var project in _notificationDispatcher.RecentHistory)
         {
-            if (project.Source == active)
+            if (project.Source != active)
             {
-                RecentNotifications.Add(new NotificationItemViewModel(project));
+                continue;
+            }
+
+            var key = new SourceProjectId(project.Source, project.ProjectId);
+            if (existingById.TryGetValue(key, out var item))
+            {
+                item.Project = project;
+                item.NotifyReadStateChanged();
+                desired.Add(item);
+            }
+            else
+            {
+                desired.Add(new NotificationItemViewModel(project));
             }
         }
 
+        KeyedCollectionSync.Sync(RecentNotifications, desired);
         UnreadBadgeCount = RecentNotifications.Count(item => item.IsUnread);
 
         // Cold-restart hydration: when the in-memory history has NO rows for the active source
@@ -177,11 +199,8 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
     public async Task MarkAllAsSeenAsync()
     {
         var active = _globalStatus.ActiveSource;
-        var marked = RecentNotifications.Count(item => item.IsUnread);
 
         _notificationDispatcher.MarkHistoryAsRead(active);
-        _globalStatus.DecrementUnreadNotificationCount(
-            marked > 0 ? PositiveInt.From(PlainInt.From(marked)) : null);
 
         if (_projectRepository is not null)
         {
@@ -197,15 +216,20 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
             await _feedStore.RefreshAsync(active, cancellationToken: CancellationToken.None).ConfigureAwait(false);
         }
 
-        RefreshFromHistory();
+        await MainThread.InvokeOnMainThreadAsync(RefreshFromHistory).ConfigureAwait(false);
     }
 
     /// <summary>Unsubscribes from the singleton dispatcher and status service so this transient instance can be collected
     /// without leaving dangling <see cref="INotificationDispatcher.HistoryChanged"/> or <see cref="GlobalAppStatusService.PropertyChanged"/> handlers behind.</summary>
     public void Dispose()
     {
-        _notificationDispatcher.HistoryChanged -= OnHistoryChanged;
-        _globalStatus.PropertyChanged -= _statusPropertyChangedHandler;
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Unsubscribe();
     }
 
     [RelayCommand]
@@ -216,6 +240,7 @@ public sealed partial class NotificationCenterViewModel : ObservableObject, IDis
             return;
         }
 
-        await AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(item.Source, item.Project.ProjectId)).ConfigureAwait(false);
+        await MainThread.InvokeOnMainThreadAsync(() =>
+            AppRoutes.NavigateAsync(AppRoutes.ProjectDetails(item.Source, item.Project.ProjectId))).ConfigureAwait(false);
     }
 }

@@ -42,12 +42,10 @@ public static class BoundedBackgroundCycle
         var onboarding = services.GetService<OnboardingStateService>();
         var orchestrator = services.GetService<SourcePipelineOrchestrator>();
 
-        // /ff kill-switch: ops.mobile.background_polling.enabled OFF stops every OS-scheduled
-        // headless wake (Android JobService + iOS BGAppRefresh share this cycle). Evaluator
-        // absent means a host that never wired /ff — the cycle proceeds as before.
+        // /ff kill-switch (fail-closed): ops.mobile.background_polling.enabled must be explicitly
+        // ON via IMobileFeatureFacade to allow any OS-scheduled headless wake.
         var mobile = services.GetService<IMobileFeatureFacade>();
-        if (mobile is not null
-            && !mobile.CanUseBackgroundPolling.Value)
+        if (mobile is null || !mobile.CanUseBackgroundPolling.Value)
         {
             return;
         }

@@ -5,6 +5,7 @@ using Android.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui;
 using MostaqlK.Core;
+using MostaqlK.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
@@ -37,6 +38,12 @@ public class PollJobService : JobService
         ArgumentNullException.ThrowIfNull(context);
         try
         {
+            var mobile = IPlatformApplication.Current?.Services?.GetService<IMobileFeatureFacade>();
+            if (mobile is null || !mobile.CanUseBackgroundPolling.Value)
+            {
+                return;
+            }
+
             var scheduler = context.GetSystemService(Context.JobSchedulerService)?.JavaCast<JobScheduler>();
             if (scheduler is null)
             {
@@ -88,6 +95,12 @@ public class PollJobService : JobService
     public override bool OnStartJob(JobParameters? @params)
     {
         if (@params is null)
+        {
+            return false;
+        }
+
+        var mobile = IPlatformApplication.Current?.Services?.GetService<IMobileFeatureFacade>();
+        if (mobile is null || !mobile.CanUseBackgroundPolling.Value)
         {
             return false;
         }

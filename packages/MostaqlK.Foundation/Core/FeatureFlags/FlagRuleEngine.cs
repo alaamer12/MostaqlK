@@ -79,8 +79,11 @@ public static class FlagRuleEngine
 
     /// <summary>
     /// Evaluates the targeting-rule step for <paramref name="definition"/>:
-    /// the first matching enabled rule (ascending priority) grants enablement;
-    /// when no rule matches the result is the definition's safe default.
+    /// the first matching enabled rule (ascending priority) decides using its
+    /// <see cref="FlagTargetingRule.TargetValue"/> (defaulting to
+    /// <see cref="PlainBool.True"/> when unset, allowing explicit negative rules
+    /// to override a <c>SafeDefault = true</c> flag); when no rule matches,
+    /// the result is the definition's safe default.
     /// Ancestor ceilings, overrides, env vars, and source snapshots are the
     /// shell's job and run before/around this call.
     /// </summary>
@@ -95,7 +98,7 @@ public static class FlagRuleEngine
 
         var match = rules.FirstOrDefault(rule => FlagRuleMatch.Matches(rule, context).Value);
         return match is not null
-            ? new FlagEvaluationResult(PlainBool.True, FlagDecisionOrigin.TargetingRule, match.RuleId)
+            ? new FlagEvaluationResult(match.TargetValue ?? PlainBool.True, FlagDecisionOrigin.TargetingRule, match.RuleId)
             : new FlagEvaluationResult(definition.SafeDefault, FlagDecisionOrigin.SafeDefault);
     }
 }

@@ -26,7 +26,7 @@ public sealed record TransportAuditTrail(
     LadderRuleId WinningRuleId,
     IReadOnlyList<RungWitness> Witnesses,
     DeadlineBudgetMs TotalBudget,
-    TransportCostUnits SpentCost);
+    SpentTransportCost SpentCost);
 
 /// <summary>
 /// Tier 3 per-source declared transport preference carried on

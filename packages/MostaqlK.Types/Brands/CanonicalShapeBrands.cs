@@ -56,8 +56,8 @@ public static class BudgetShapeKindExtensions
     /// <see cref="BudgetShapeKind.HourlyRange"/> qualify — qualitative,
     /// unset and unknown shapes must project NULL bounds/currency.
     /// </summary>
-    public static bool HasNumericBounds(this BudgetShapeKind shape) => shape is
-        BudgetShapeKind.Exact or BudgetShapeKind.Range or BudgetShapeKind.HourlyRange;
+    public static PlainBool HasNumericBounds(this BudgetShapeKind shape) => PlainBool.From(shape is
+        BudgetShapeKind.Exact or BudgetShapeKind.Range or BudgetShapeKind.HourlyRange);
 
     /// <summary>Attempts to parse a wire name or enum name into <see cref="BudgetShapeKind"/>.</summary>
     public static bool TryParse(PlainString raw, out BudgetShapeKind shape)

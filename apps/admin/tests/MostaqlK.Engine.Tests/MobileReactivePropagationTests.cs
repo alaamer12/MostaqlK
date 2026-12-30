@@ -13,6 +13,7 @@ using MostaqlK.Models;
 using MostaqlK.Runtime.Authority;
 using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.TestSupport;
@@ -24,8 +25,8 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Engine.Tests;
 
 /// <summary>
-/// RX-01..RX-11 — headless reactive-propagation suite (mobile-reactive-ui plan Phase R5,
-/// Ring R3). Wires the REAL pipeline stack a phone runs — TestDatabase (SQLite v13),
+/// RX-01..RX-14 — headless reactive-propagation suite (mobile-reactive-ui plan Phase R5,
+/// Ring R3). Wires the REAL pipeline stack a phone runs — TestDatabase (SQLite v16),
 /// SourcePipelineFactory + SourcePipelineOrchestrator, PollService, WorkerPool /
 /// EnrichmentWorker, EnrichmentService, ProfileCrawlRunner, InProcessAuthorityBus,
 /// PipelineStoreBridge, SourceFeedStore, NotificationDispatcher — with fakes ONLY at the
@@ -566,5 +567,101 @@ public sealed class MobileReactivePropagationTests
                 i => i.ProjectId == id.ProjectId
                     && i.Summary?.EnrichmentStatus == EnrichmentStatus.Failed) == true,
             Generous, Tick);
+    }
+
+    // ------------------------------------------------------------------
+    // RX-12 — EnforcePerSourceCap keeps the NEWEST 25 rows per source
+    // ------------------------------------------------------------------
+    [Fact]
+    public async Task RX12_EnforcePerSourceCap_KeepsNewest25PerSource()
+    {
+        using var h = MobileReactiveHarness.CreateStack();
+        var mostaql = SourceId.Mostaql;
+        var elharefa = ElharefaSource.Instance.Id;
+
+        var olderBatch = Enumerable.Range(0, 15).Select(_ => ProjectGenerator.Summary(mostaql)).ToList();
+        var newestBatch = Enumerable.Range(0, 20).Select(_ => ProjectGenerator.Summary(mostaql)).ToList();
+        var peerBatch = Enumerable.Range(0, 3).Select(_ => ProjectGenerator.Summary(elharefa)).ToList();
+
+        Assert.True((await h.Dispatcher.NotifyNewProjectsAsync(olderBatch)).IsOk.Value);
+        Assert.True((await h.Dispatcher.NotifyNewProjectsAsync(peerBatch)).IsOk.Value);
+        Assert.True((await h.Dispatcher.NotifyNewProjectsAsync(newestBatch)).IsOk.Value);
+
+        var retainedMostaql = h.Dispatcher.RecentHistory.Where(p => p.Source == mostaql).ToList();
+        var retainedPeer = h.Dispatcher.RecentHistory.Where(p => p.Source == elharefa).ToList();
+
+        Assert.Equal(25, retainedMostaql.Count);
+        Assert.Equal(3, retainedPeer.Count);
+
+        var retainedIds = retainedMostaql.Select(p => p.ProjectId).ToHashSet();
+        Assert.All(newestBatch, expected => Assert.Contains(expected.ProjectId, retainedIds));
+    }
+
+    // ------------------------------------------------------------------
+    // RX-13 — Elharefa peer discovery updates its own snapshot cleanly
+    // ------------------------------------------------------------------
+    [Fact]
+    public async Task RX13_ElharefaPeerDiscovery_UpdatesSnapshotWithoutMorphing()
+    {
+        using var h = MobileReactiveHarness.CreateStack();
+        var elharefa = ElharefaSource.Instance.Id;
+        h.ElharefaDiscovery.ReturnSummaries(4);
+
+        var pipeline = h.Orchestrator.For(elharefa);
+        Assert.True((await pipeline.Poll.PollOnceAsync()).IsOk.Value);
+
+        await Polling.PollUntilAsync(
+            () => h.FeedStore.Peek(elharefa)?.Counts.Tracked.Value == 4,
+            Generous, Tick);
+
+        var snap = h.FeedStore.Peek(elharefa);
+        Assert.NotNull(snap);
+        Assert.Equal(4, snap.Counts.Tracked.Value);
+        Assert.Equal(4, snap.Items.Count);
+        Assert.Equal(SourceId.Mostaql, h.GlobalStatus.ActiveSource);
+    }
+
+    // ------------------------------------------------------------------
+    // RX-14 — UpdateProjectSummaries batches changes and skips no-op updates
+    // ------------------------------------------------------------------
+    [Fact]
+    public async Task RX14_UpdateProjectSummaries_BatchesAndSkipsNoOp()
+    {
+        using var h = MobileReactiveHarness.CreateStack();
+        var item = ProjectGenerator.Summary(SourceId.Mostaql);
+        Assert.True((await h.Dispatcher.NotifyNewProjectsAsync([item])).IsOk.Value);
+
+        var raises = 0;
+        h.Dispatcher.HistoryChanged += () => Interlocked.Increment(ref raises);
+
+        // Identical summary -> zero HistoryChanged notifications.
+        h.Dispatcher.UpdateProjectSummaries([item]);
+        Assert.Equal(0, raises);
+
+        // Delta summary -> exactly one HistoryChanged notification for the batch.
+        var enriched = new ProjectSummary
+        {
+            Source = item.Source,
+            ProjectId = item.ProjectId,
+            Title = item.Title,
+            Url = item.Url,
+            Description = PlainString.From("Updated description"),
+            ClientName = item.ClientName,
+            ClientMeta = item.ClientMeta,
+            PublishTimeNumber = item.PublishTimeNumber,
+            PublishTimeText = item.PublishTimeText,
+            ProposalCount = item.ProposalCount,
+            ProposalCountText = item.ProposalCountText,
+            Budget = item.Budget,
+            DeliveryDays = item.DeliveryDays,
+            SkillsText = item.SkillsText,
+            ProjectStatus = item.ProjectStatus,
+            IsUnread = item.IsUnread,
+            EnrichmentStatus = EnrichmentStatus.Enriched,
+            DiscoveredAt = item.DiscoveredAt,
+            EnrichedAt = UtcTimestamp.Now(),
+        };
+        h.Dispatcher.UpdateProjectSummaries([enriched, item]);
+        Assert.Equal(1, raises);
     }
 }

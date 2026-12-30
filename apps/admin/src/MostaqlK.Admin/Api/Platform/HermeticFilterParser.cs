@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using MostaqlK.Core.Primitives;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Api.Platform;
 
@@ -81,6 +82,12 @@ public static class HermeticFilterParser
         if (string.IsNullOrWhiteSpace(filter))
         {
             return true;
+        }
+
+        if (!filter.IsNormalized(NormalizationForm.FormC))
+        {
+            errors.Add(Err("filter", "non_nfc", "Filter expression must be UTF-8 NFC normalized."));
+            return false;
         }
 
         var parser = new Parser(filter);
@@ -436,7 +443,8 @@ public static class HermeticFilterParser
                     Parameters.Add((paramName, predicate.Value));
                     break;
                 case FieldType.Integer:
-                    if (!long.TryParse(predicate.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intValue))
+                    var intText = TextNormalization.ToAsciiDigits(PlainString.From(predicate.Value)).Value;
+                    if (!long.TryParse(intText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intValue))
                     {
                         Errors.Add(Err(predicate.Field, "type_mismatch",
                             $"'{predicate.Value}' is not an integer."));
@@ -446,25 +454,29 @@ public static class HermeticFilterParser
                     Parameters.Add((paramName, intValue));
                     break;
                 case FieldType.Decimal:
-                    if (!decimal.TryParse(predicate.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var decValue)
-                        || decValue < 0)
+                    var decText = TextNormalization.ToAsciiDigits(PlainString.From(predicate.Value)).Value;
+                    if (!double.TryParse(decText, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var realValue)
+                        || !double.IsFinite(realValue)
+                        || realValue < 0)
                     {
                         Errors.Add(Err(predicate.Field, "type_mismatch",
                             $"'{predicate.Value}' is not a non-negative decimal."));
                         return string.Empty;
                     }
 
-                    Parameters.Add((paramName, decValue));
+                    // Bind as double (SQLite REAL) — Microsoft.Data.Sqlite binds decimal as TEXT,
+                    // which silently breaks numeric range comparisons against CAST(... AS REAL).
+                    Parameters.Add((paramName, realValue));
                     break;
                 case FieldType.IsoInstant:
-                    if (!CanonicalTimestamp.TryParseUtc(predicate.Value, out _))
+                    if (!CanonicalTimestamp.TryParseUtc(predicate.Value, out var parsedInstant))
                     {
                         Errors.Add(Err(predicate.Field, "type_mismatch",
                             $"'{predicate.Value}' is not an ISO-8601 UTC instant."));
                         return string.Empty;
                     }
 
-                    Parameters.Add((paramName, predicate.Value));
+                    Parameters.Add((paramName, CanonicalTimestamp.FormatUtc(UtcInstant.From(parsedInstant))));
                     break;
             }
 

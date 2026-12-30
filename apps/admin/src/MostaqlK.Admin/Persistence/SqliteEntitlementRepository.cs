@@ -42,17 +42,18 @@ public sealed class SqliteEntitlementRepository(
             using var connection = connectionFactory.CreateConnection();
             var planId = ResolvePlanId(connection, subject.ToString());
             var grants = LoadFeatureGrants(connection, planId);
-            var bounds = LoadConfigBounds(connection, planId);
+            var (globalBounds, scopedBounds) = LoadConfigBounds(connection, planId);
             return Result<EntitlementSnapshot>.Ok(new EntitlementSnapshot(
                 subject,
                 PlanTierId.From(PlainString.From(planId)),
                 grants,
-                bounds,
-                UtcTimestamp.Now(_clock)));
+                globalBounds,
+                UtcTimestamp.Now(_clock),
+                scopedBounds));
         }
-        catch (Exception exception) when (exception is SqliteException or InvalidOperationException)
+        catch (Exception exception) when (exception is not OperationCanceledException && exception is SqliteException or InvalidOperationException)
         {
-            return Result<EntitlementSnapshot>.Err(AccessErrors.SnapshotUnavailable());
+            return Result<EntitlementSnapshot>.Err(AccessErrors.SnapshotUnavailable(exception));
         }
     }
 
@@ -78,9 +79,9 @@ public sealed class SqliteEntitlementRepository(
                 usage,
                 limits));
         }
-        catch (Exception exception) when (exception is SqliteException or InvalidOperationException)
+        catch (Exception exception) when (exception is not OperationCanceledException && exception is SqliteException or InvalidOperationException)
         {
-            return Result<QuotaSnapshot>.Err(AccessErrors.SnapshotUnavailable());
+            return Result<QuotaSnapshot>.Err(AccessErrors.SnapshotUnavailable(exception));
         }
     }
 
@@ -116,10 +117,14 @@ public sealed class SqliteEntitlementRepository(
         var planId = reader.GetString(0);
         var presentation = ParsePresentation(reader.GetString(1));
         var actionKey = reader.IsDBNull(2) ? (UpgradeActionKey?)null : UpgradeActionKey.From(PlainString.From(reader.GetString(2)));
+        var message = !reader.IsDBNull(3) && NonEmptyString.TryFrom(PlainString.From(reader.GetString(3)), out var parsedMessage)
+            ? parsedMessage
+            : (NonEmptyString?)null;
         return new EntitlementRequirement(
             PlanTierId.From(PlainString.From(planId)),
             presentation,
-            actionKey ?? UpgradeActionKey.From(PlainString.From("upgrade_plan")));
+            actionKey ?? UpgradeActionKey.From(PlainString.From("upgrade_plan")),
+            message);
     }
 
     // Explicit: IEntitlementSnapshotSource.GetSnapshot and
@@ -448,12 +453,13 @@ public sealed class SqliteEntitlementRepository(
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
-    /// <summary>Deletes one plan config-bound row by surrogate id.</summary>
-    public async Task<bool> DeletePlanBoundAsync(long boundId, CancellationToken cancellationToken = default)
+    /// <summary>Deletes one plan config-bound row scoped to <paramref name="planId"/>.</summary>
+    public async Task<bool> DeletePlanBoundAsync(string planId, long boundId, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM plan_config_bounds WHERE bound_id = $id;";
+        command.CommandText = "DELETE FROM plan_config_bounds WHERE plan_id = $plan AND bound_id = $id;";
+        command.Parameters.AddWithValue("$plan", planId);
         command.Parameters.AddWithValue("$id", boundId);
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
@@ -667,19 +673,23 @@ public sealed class SqliteEntitlementRepository(
     }
 
     /// <summary>
-    /// Loads plan-global config bounds (NULL surface/source only — scoped rows
-    /// narrow per-request and are not folded into the subject snapshot).
-    /// Multiple rows for one setting intersect: max of mins, min of maxes.
+    /// Loads ALL plan config-bound rows (global and scoped) for <paramref name="planId"/>.
+    /// Global rows (<c>surface IS NULL AND source_id IS NULL</c>) are intersected into
+    /// <c>GlobalBounds</c> for backwards compatibility; every row (including surface/source
+    /// scopes and upgrade metadata) is preserved in <c>ScopedBounds</c>.
     /// </summary>
-    private static Dictionary<SettingKey, NumericBound> LoadConfigBounds(SqliteConnection connection, string planId)
+    private static (Dictionary<SettingKey, NumericBound> GlobalBounds, List<PlanConfigBound> ScopedBounds) LoadConfigBounds(
+        SqliteConnection connection, string planId)
     {
         var mins = new Dictionary<SettingKey, int>();
         var maxs = new Dictionary<SettingKey, int>();
+        var scoped = new List<PlanConfigBound>();
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
-                SELECT setting_key, min_value, max_value FROM plan_config_bounds
-                WHERE plan_id = $plan AND surface IS NULL AND source_id IS NULL;
+                SELECT setting_key, surface, source_id, min_value, max_value, upgrade_action_key, upgrade_message
+                FROM plan_config_bounds
+                WHERE plan_id = $plan;
                 """;
             command.Parameters.AddWithValue("$plan", planId);
             using var reader = command.ExecuteReader();
@@ -690,16 +700,59 @@ public sealed class SqliteEntitlementRepository(
                     continue;
                 }
 
-                if (!reader.IsDBNull(1))
+                var isSurfaceNull = reader.IsDBNull(1);
+                var isSourceNull = reader.IsDBNull(2);
+                FeatureSurface? surface = null;
+                if (!isSurfaceNull)
                 {
-                    var min = reader.GetInt32(1);
-                    mins[key] = mins.TryGetValue(key, out var existing) ? Math.Max(existing, min) : min;
+                    if (!EnumPrimitives.TryParse(PlainString.From(reader.GetString(1)), out FeatureSurface parsedSurface)
+                        || !Enum.IsDefined(parsedSurface))
+                    {
+                        continue;
+                    }
+
+                    surface = parsedSurface;
                 }
 
-                if (!reader.IsDBNull(2))
+                SourceId? source = null;
+                if (!isSourceNull)
                 {
-                    var max = reader.GetInt32(2);
-                    maxs[key] = maxs.TryGetValue(key, out var existing) ? Math.Min(existing, max) : max;
+                    if (!SourceId.TryFrom(PlainString.From(reader.GetString(2)), out var parsedSource))
+                    {
+                        continue;
+                    }
+
+                    source = parsedSource;
+                }
+
+                var min = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
+                var max = reader.IsDBNull(4) ? (int?)null : reader.GetInt32(4);
+                var actionKey = !reader.IsDBNull(5)
+                    && UpgradeActionKey.TryFrom(PlainString.From(reader.GetString(5)), out var parsedAction)
+                    ? parsedAction
+                    : (UpgradeActionKey?)null;
+                var message = !reader.IsDBNull(6)
+                    && NonEmptyString.TryFrom(PlainString.From(reader.GetString(6)), out var parsedMessage)
+                    ? parsedMessage
+                    : (NonEmptyString?)null;
+
+                var bound = new NumericBound(
+                    min.HasValue ? PlainInt.From(min.Value) : null,
+                    max.HasValue ? PlainInt.From(max.Value) : null);
+
+                scoped.Add(new PlanConfigBound(key, bound, surface, source, RequiredPlan: null, actionKey, message));
+
+                if (surface is null && source is null)
+                {
+                    if (min.HasValue)
+                    {
+                        mins[key] = mins.TryGetValue(key, out var existing) ? Math.Max(existing, min.Value) : min.Value;
+                    }
+
+                    if (max.HasValue)
+                    {
+                        maxs[key] = maxs.TryGetValue(key, out var existing) ? Math.Min(existing, max.Value) : max.Value;
+                    }
                 }
             }
         }
@@ -712,7 +765,7 @@ public sealed class SqliteEntitlementRepository(
                 maxs.TryGetValue(key, out var max) ? PlainInt.From(max) : null);
         }
 
-        return bounds;
+        return (bounds, scoped);
     }
 
     private static (Dictionary<QuotaMetricId, NonNegativeInt> Usage,

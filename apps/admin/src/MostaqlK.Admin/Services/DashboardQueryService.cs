@@ -18,6 +18,7 @@ public sealed class DashboardQueryService(
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "dashboard query failures are recorded in the operation log and returned as AnalyticsErrors")]
     public async Task<Result<QueryEnvelope<DashboardPayload>>> QueryAsync(
         DashboardQuery query,
         CancellationToken cancellationToken = default)

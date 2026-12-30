@@ -64,20 +64,35 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
         try
         {
             using var handler = _handlerFactory();
+            // Never let managed handlers silently follow redirects around Ladder-A guards.
+            if (handler is HttpClientHandler clientHandler)
+            {
+                clientHandler.AllowAutoRedirect = false;
+                clientHandler.UseCookies = false;
+            }
+            else if (handler is SocketsHttpHandler socketsHandler)
+            {
+                socketsHandler.AllowAutoRedirect = false;
+                socketsHandler.UseCookies = false;
+            }
+
             using var client = new HttpClient(handler, disposeHandler: true)
             {
                 Timeout = Timeout.InfiniteTimeSpan,
             };
 
             using var message = new HttpRequestMessage(request.Method, request.Url);
-            foreach (var header in request.Headers)
-            {
-                message.Headers.TryAddWithoutValidation(header.Key, header.Value);
-            }
-
             if (request.Body is { Length: > 0 } body)
             {
                 message.Content = new ByteArrayContent(body);
+            }
+
+            foreach (var header in request.Headers)
+            {
+                if (!message.Headers.TryAddWithoutValidation(header.Key, header.Value))
+                {
+                    message.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -91,7 +106,14 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
                     .SelectMany(pair => pair.Value.Select(value => new KeyValuePair<string, string>(pair.Key, value))))
                 .ToArray();
 
-            var payload = await ReadBoundedAsync(response, request, cancellationToken)
+            if (response.Content.Headers.ContentLength is { } declared && declared > request.MaxBodyBytes.Value)
+            {
+                return Result<TransportSendResponse>.Err(TransportErrors.ResponseTooLarge(
+                    HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
+                    ByteSize.From(PlainLong.From(declared))));
+            }
+
+            var payload = await ReadBoundedAsync(response, request, timeoutCts.Token)
                 .ConfigureAwait(false);
             if (payload.IsError.Value)
             {
@@ -139,7 +161,7 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
                 {
                     return Result<byte[]>.Err(TransportErrors.ResponseTooLarge(
                         HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
-                        PositiveInt.From(PlainInt.From((int)Math.Min(total, int.MaxValue)))));
+                        ByteSize.From(PlainLong.From(total))));
                 }
 
                 await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);

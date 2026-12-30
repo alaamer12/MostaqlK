@@ -10,6 +10,20 @@ and this project adheres to
 
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev10`)
 
+### Fixed (mobile-dev10)
+
+- Master plans closure (Wave 7): `HomePage` dirty-bit UI coalescing (no more
+  dropped `0/0/0` snapshots), `NotificationCenterViewModel.Dispose()` setting
+  `_disposed = true`, forward `EnforcePerSourceCap` keeping newest 25 per
+  source, `MainThread` marshaling across `SavedPage`/`MorePage`/`InfoPage`/
+  `ProjectDetailsViewModel`/`NotificationCenterViewModel`, `IosNotificationSender`
+  DI registration, `AllowAutoRedirect = false` on Android/iOS handlers,
+  `TransportStateSchemaModule` registration, fail-closed background poll
+  controllers, `SourcePipelineStatus.ProjectEnrichmentFinished`, `MorePage`
+  dual-parent label fix, `PipelineRadarSheet` detach/marshal, `ProjectFiltersSheet`
+  tap gesture & leak fix, `SavedPage` `KeyedCollectionSync` + optimistic read,
+  `CookieStore` change events, and `OnboardingPage` skip navigation fix.
+
 ### Added (mobile-dev10)
 
 - Access vessel wiring (ADR-0021): `AccessPipelineComposition` +

@@ -62,6 +62,7 @@ public sealed class MorePage : ContentPage
     private readonly Label _sourcesCountLabel;
     private readonly Label _querySummaryLabel;
     private readonly Label _groupingModeLabel;
+    private readonly Label _groupingThresholdLabel;
     private readonly Label _cookieStatusLabel;
     private readonly SmoothToggleSwitch _darkSwitch;
 
@@ -71,6 +72,7 @@ public sealed class MorePage : ContentPage
     private readonly List<(SmoothToggleSwitch Toggle, Func<bool> Getter)> _toggleBindings = [];
 
     private bool _suppressControlEvents;
+    private bool _isSubscribed;
     private bool _isNavigating;
     private bool _isSheetOpen;
     private bool _bodyDirty;
@@ -107,6 +109,7 @@ public sealed class MorePage : ContentPage
         _sourcesCountLabel = CreateBadgeLabel();
         _querySummaryLabel = CreateBadgeLabel();
         _groupingModeLabel = CreateBadgeLabel();
+        _groupingThresholdLabel = CreateBadgeLabel();
         _cookieStatusLabel = CreateBadgeLabel();
 
         _darkSwitch = CreateToggle(IsDarkTheme());
@@ -126,38 +129,53 @@ public sealed class MorePage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
-        BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
-        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
-        ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
-        _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
-        _globalStatus.PropertyChanged += OnGlobalStatusPropertyChanged;
-        _saved.Changed -= OnSavedStoreChanged;
-        _saved.Changed += OnSavedStoreChanged;
-        if (_notifications is not null)
+        if (!_isSubscribed)
         {
-            _notifications.HistoryChanged += OnNotificationsHistoryChanged;
-        }
+            _isSubscribed = true;
+            BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+            BrandPalette.PaletteChanged += OnPaletteOrThemeChanged;
+            ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+            ThemeTokens.TokensChanged += OnPaletteOrThemeChanged;
+            _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
+            _globalStatus.PropertyChanged += OnGlobalStatusPropertyChanged;
+            _saved.Changed -= OnSavedStoreChanged;
+            _saved.Changed += OnSavedStoreChanged;
+            CookieStore.AnyCookiesChanged -= OnAnyCookiesChanged;
+            CookieStore.AnyCookiesChanged += OnAnyCookiesChanged;
+            if (_notifications is not null)
+            {
+                _notifications.HistoryChanged -= OnNotificationsHistoryChanged;
+                _notifications.HistoryChanged += OnNotificationsHistoryChanged;
+            }
 
-        // Authority signals repaint badges/banner live (reactive plan R4.3): platform
-        // enablement flips the sources count, cookie invalidation flips the session badge,
-        // and polling flips rebuild the body so the "الفحص متوقف مؤقتًا" resume row appears.
-        if (_authorityBus is not null)
-        {
-            _authoritySubscriptions.Add(_authorityBus.Subscribe<SourceEnablementChanged>(
-                _ => MainThread.BeginInvokeOnMainThread(RefreshCounts)));
-            _authoritySubscriptions.Add(_authorityBus.Subscribe<SessionCookiesInvalidated>(
-                _ => MainThread.BeginInvokeOnMainThread(RefreshCounts)));
-            _authoritySubscriptions.Add(_authorityBus.Subscribe<PollingStateChanged>(
-                _ => MainThread.BeginInvokeOnMainThread(() =>
-                {
-                    _bodyDirty = true;
-                    RefreshDynamicState();
-                })));
+            // Authority signals repaint badges/banner live (reactive plan R4.3): platform
+            // enablement flips the sources count, cookie invalidation flips the session badge,
+            // and polling flips rebuild the body so the "الفحص متوقف مؤقتًا" resume row appears.
+            if (_authorityBus is not null)
+            {
+                _authoritySubscriptions.Add(_authorityBus.Subscribe<SourceEnablementChanged>(
+                    _ => MainThread.BeginInvokeOnMainThread(RefreshCounts)));
+                _authoritySubscriptions.Add(_authorityBus.Subscribe<SessionCookiesInvalidated>(
+                    _ => MainThread.BeginInvokeOnMainThread(RefreshCounts)));
+                _authoritySubscriptions.Add(_authorityBus.Subscribe<PollingStateChanged>(
+                    _ => MainThread.BeginInvokeOnMainThread(() =>
+                    {
+                        _bodyDirty = true;
+                        RefreshDynamicState();
+                    })));
+            }
         }
 
         RefreshDynamicState();
         _ = HydrateSavedAsync();
+    }
+
+    private void OnAnyCookiesChanged(SourceId source)
+    {
+        if (source == _globalStatus.ActiveSource)
+        {
+            MainThread.BeginInvokeOnMainThread(RefreshCounts);
+        }
     }
 
     private async Task HydrateSavedAsync()
@@ -168,20 +186,25 @@ public sealed class MorePage : ContentPage
 
     protected override void OnDisappearing()
     {
-        BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
-        ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
-        _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
-        _saved.Changed -= OnSavedStoreChanged;
-        if (_notifications is not null)
+        if (_isSubscribed)
         {
-            _notifications.HistoryChanged -= OnNotificationsHistoryChanged;
-        }
+            _isSubscribed = false;
+            BrandPalette.PaletteChanged -= OnPaletteOrThemeChanged;
+            ThemeTokens.TokensChanged -= OnPaletteOrThemeChanged;
+            _globalStatus.PropertyChanged -= OnGlobalStatusPropertyChanged;
+            _saved.Changed -= OnSavedStoreChanged;
+            CookieStore.AnyCookiesChanged -= OnAnyCookiesChanged;
+            if (_notifications is not null)
+            {
+                _notifications.HistoryChanged -= OnNotificationsHistoryChanged;
+            }
 
-        foreach (var subscription in _authoritySubscriptions)
-        {
-            subscription.Dispose();
+            foreach (var subscription in _authoritySubscriptions)
+            {
+                subscription.Dispose();
+            }
+            _authoritySubscriptions.Clear();
         }
-        _authoritySubscriptions.Clear();
 
         base.OnDisappearing();
     }
@@ -734,14 +757,18 @@ public sealed class MorePage : ContentPage
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored, Label = "MorePage.RefreshCounts")]
     private void RefreshCounts()
     {
+        var active = _globalStatus.ActiveSource;
         _savedCountLabel.Text = _saved.Count.Value.ToString(CultureInfo.InvariantCulture);
-        _alertsCountLabel.Text = _globalStatus.UnreadNotificationCount.Value.ToString(CultureInfo.InvariantCulture);
+        var activeUnread = _notifications is not null
+            ? _notifications.RecentHistory.Count(p => p.Source == active && p.IsUnread.Value)
+            : _globalStatus.UnreadNotificationCount.Value;
+        _alertsCountLabel.Text = activeUnread.ToString(CultureInfo.InvariantCulture);
         var enabledCount = _registry.All.Count(d => _platformEnablement.IsEnabled(d.Id).Value);
         _sourcesCountLabel.Text = $"{enabledCount.ToString(CultureInfo.InvariantCulture)} مفعّلة";
         var cookieLinked = false;
         try
         {
-            cookieLinked = _cookieStores?.For(_globalStatus.ActiveSource).HasCookie.Value == true;
+            cookieLinked = _cookieStores?.For(active).HasCookie.Value == true;
         }
         catch (KeyNotFoundException ex)
         {
@@ -873,7 +900,7 @@ public sealed class MorePage : ContentPage
             rows.Add(NavRow(FaGlyph.RectangleList, "نمط التجميع", GroupingModeTitle(_settingsVm.GroupingMode), () => _ = PickGroupingModeAsync(), trailing: WithChevron(_groupingModeLabel)));
             if (_settingsVm.GroupingMode != NotificationGroupingMode.EndOfMinute)
             {
-                rows.Add(NavRow(FaGlyph.Clock, "عتبة التجميع", GroupingThresholdSummary(), () => _ = EditGroupingThresholdAsync(), trailing: WithChevron(_groupingModeLabel)));
+                rows.Add(NavRow(FaGlyph.Clock, "عتبة التجميع", GroupingThresholdSummary(), () => _ = EditGroupingThresholdAsync(), trailing: WithChevron(_groupingThresholdLabel)));
             }
         }
 
@@ -910,7 +937,10 @@ public sealed class MorePage : ContentPage
         var activeSource = _globalStatus.ActiveSource;
 
         foreach (var row in composed
-                     .Where(d => d.Shape == SettingsShape.Toggle && !builtinKeys.Contains(d.Key))
+                     .Where(d => d.Shape == SettingsShape.Toggle
+                         && !builtinKeys.Contains(d.Key)
+                         && d.Visible.Value
+                         && EvaluateVisibilityFlag(d.VisibilityFlag, descriptor))
                      .OrderBy(d => d.Order.Value))
         {
             var fallback = row.DefaultLiteral is { Length: > 0 } lit
@@ -936,6 +966,18 @@ public sealed class MorePage : ContentPage
 
         return rows;
     }
+
+    private static bool EvaluateVisibilityFlag(PlainString flag, ISourceDescriptor source) => flag.Value switch
+    {
+        "" => true,
+        "NeedsSessionForFullEnrichment" => source.Capabilities.NeedsSessionForFullEnrichment.Value,
+        "WorksWithoutSession" => !source.Capabilities.NeedsSessionForFullEnrichment.Value,
+        "HasSupervisedFlag" => source.Capabilities.HasSupervisedFlag.Value,
+        "HasCurrencySuffix" => !string.IsNullOrEmpty(source.CurrencySuffix.Value),
+        "HasTokenMint" => CurrentPlatform.Current is AppPlatform.Windows or AppPlatform.Android or AppPlatform.iOS,
+        "Never" => false,
+        _ => true,
+    };
 
     private List<View> BuildBackgroundRows()
     {
@@ -1052,6 +1094,7 @@ public sealed class MorePage : ContentPage
                 ? "افتراضي"
                 : (query.Length <= 24 ? query : query[..24] + "…");
             _groupingModeLabel.Text = GroupingModeTitle(_settingsVm.GroupingMode);
+            _groupingThresholdLabel.Text = GroupingThresholdSummary();
         }
         finally
         {
@@ -1074,6 +1117,7 @@ public sealed class MorePage : ContentPage
             : $"{value} دقيقة";
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage.EditQueryParamsAsync")]
     private async Task EditQueryParamsAsync()
     {
         if (_isSheetOpen)
@@ -1081,23 +1125,36 @@ public sealed class MorePage : ContentPage
             return;
         }
 
-        var result = await DisplayPromptAsync(
-            "معاملات الفحص",
-            $"باراميترات URL إضافية تُمرَّر لصفحة مشاريع {_settingsVm.ActiveSourceName} (مثل: category=software-dev). اترك الحقل فارغًا للرجوع إلى الافتراضي.",
-            "حفظ",
-            "إلغاء",
-            placeholder: "مثال: category=software-dev",
-            initialValue: _settingsVm.QueryParams);
-        if (result is null)
+        _isSheetOpen = true;
+        try
         {
-            return;
-        }
+            var result = await DisplayPromptAsync(
+                "معاملات الفحص",
+                $"باراميترات URL إضافية تُمرَّر لصفحة مشاريع {_settingsVm.ActiveSourceName} (مثل: category=software-dev). اترك الحقل فارغًا للرجوع إلى الافتراضي.",
+                "حفظ",
+                "إلغاء",
+                placeholder: "مثال: category=software-dev",
+                initialValue: _settingsVm.QueryParams);
+            if (result is null)
+            {
+                return;
+            }
 
-        _settingsVm.QueryParams = result.Trim();
-        RefreshSegmentsAndQuery();
-        _haptics?.Selection();
+            _settingsVm.QueryParams = result.Trim();
+            RefreshSegmentsAndQuery();
+            _haptics?.Selection();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("MorePage.EditQueryParams"), ex);
+        }
+        finally
+        {
+            _isSheetOpen = false;
+        }
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage.PickGroupingModeAsync")]
     private async Task PickGroupingModeAsync()
     {
         if (_isSheetOpen)
@@ -1105,49 +1162,83 @@ public sealed class MorePage : ContentPage
             return;
         }
 
-        var labels = new[] { "نهاية الدقيقة", "بعد مدة زمنية", "بعد عدد مشاريع" };
-        var picked = await DisplayActionSheetAsync("نمط التجميع", "إلغاء", null, labels);
-        if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
+        _isSheetOpen = true;
+        try
         {
-            return;
-        }
+            var labels = new[] { "نهاية الدقيقة", "بعد مدة زمنية", "بعد عدد مشاريع" };
+            var picked = await DisplayActionSheetAsync("نمط التجميع", "إلغاء", null, labels);
+            if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
+            {
+                return;
+            }
 
-        _settingsVm.GroupingMode = picked switch
+            _settingsVm.GroupingMode = picked switch
+            {
+                "بعد مدة زمنية" => NotificationGroupingMode.AfterMinutes,
+                "بعد عدد مشاريع" => NotificationGroupingMode.AfterCount,
+                _ => NotificationGroupingMode.EndOfMinute,
+            };
+            RefreshSegmentsAndQuery();
+            _ = RebuildBodyForThresholdVisibilityAsync();
+            _haptics?.Selection();
+        }
+        catch (Exception ex)
         {
-            "بعد مدة زمنية" => NotificationGroupingMode.AfterMinutes,
-            "بعد عدد مشاريع" => NotificationGroupingMode.AfterCount,
-            _ => NotificationGroupingMode.EndOfMinute,
-        };
-        RefreshSegmentsAndQuery();
-        _ = RebuildBodyForThresholdVisibilityAsync();
-        _haptics?.Selection();
+            InteractionLogger.Fault(PlainString.From("MorePage.PickGroupingMode"), ex);
+        }
+        finally
+        {
+            _isSheetOpen = false;
+        }
     }
 
     private async Task RebuildBodyForThresholdVisibilityAsync()
     {
         await Task.Yield();
-        MainThread.BeginInvokeOnMainThread(() => _scroll.Content = BuildBody());
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            _bodyDirty = true;
+            RefreshDynamicState();
+        });
     }
 
+    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "MorePage.EditGroupingThresholdAsync")]
     private async Task EditGroupingThresholdAsync()
     {
-        var isCount = _settingsVm.GroupingMode == NotificationGroupingMode.AfterCount;
-        var presets = isCount ? new[] { "3", "5", "10", "20" } : new[] { "1", "2", "5", "10", "15", "30", "60" };
-        var picked = await DisplayActionSheetAsync(
-            "عتبة التجميع",
-            "إلغاء",
-            null,
-            presets);
-        if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
+        if (_isSheetOpen)
         {
             return;
         }
 
-        if (int.TryParse(picked, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0)
+        _isSheetOpen = true;
+        try
         {
-            _settingsVm.GroupingThreshold = value;
-            RefreshSegmentsAndQuery();
-            _haptics?.Selection();
+            var isCount = _settingsVm.GroupingMode == NotificationGroupingMode.AfterCount;
+            var presets = isCount ? new[] { "3", "5", "10", "20" } : new[] { "1", "2", "5", "10", "15", "30", "60" };
+            var picked = await DisplayActionSheetAsync(
+                "عتبة التجميع",
+                "إلغاء",
+                null,
+                presets);
+            if (string.IsNullOrWhiteSpace(picked) || string.Equals(picked, "إلغاء", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (int.TryParse(picked, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value > 0)
+            {
+                _settingsVm.GroupingThreshold = value;
+                RefreshSegmentsAndQuery();
+                _haptics?.Selection();
+            }
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("MorePage.EditGroupingThreshold"), ex);
+        }
+        finally
+        {
+            _isSheetOpen = false;
         }
     }
 
@@ -1219,13 +1310,13 @@ public sealed class MorePage : ContentPage
             var confirmed = _sheetService is not null
                 ? await _sheetService.ShowConfirmAsync(
                     "مسح البيانات المحلية",
-                    "سيتم حذف جميع البيانات المحلية المحفوظة على هذا الجهاز: المشاريع المؤرشفة والمحفوظات. لا يمكن التراجع عن هذا الإجراء.",
+                    "سيتم حذف المشاريع المؤرشفة والمحفوظات والمرفقات المحفوظة على هذا الجهاز. ستبقى إعداداتك وملفك الشخصي وجلسات المنصات محفوظة. لا يمكن التراجع عن هذا الإجراء.",
                     "مسح البيانات",
                     "إلغاء",
                     isDestructive: true)
                 : await DisplayAlertAsync(
                     "مسح البيانات المحلية",
-                    "سيتم حذف جميع البيانات المحلية المحفوظة على هذا الجهاز. لا يمكن التراجع عن هذا الإجراء.",
+                    "سيتم حذف المشاريع المؤرشفة والمحفوظات والمرفقات. ستبقى إعداداتك وملفك الشخصي وجلسات المنصات محفوظة. لا يمكن التراجع عن هذا الإجراء.",
                     "مسح البيانات",
                     "إلغاء");
 
@@ -1250,7 +1341,7 @@ public sealed class MorePage : ContentPage
             }
 
             // SavedProjectsStore logs its own Failure on a rejected clear — no second report here.
-            _ = await _saved.ClearAllAsync().ConfigureAwait(false);
+            _ = await _saved.ClearAllAsync();
 
             _notifications?.ClearHistory();
 
@@ -1275,8 +1366,11 @@ public sealed class MorePage : ContentPage
                 InteractionLogger.Fault(PlainString.From("MorePage.ClearLocalData.Attachments"), ex);
             }
 
-            RefreshCounts();
-            _haptics?.NotifySuccess();
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                RefreshCounts();
+                _haptics?.NotifySuccess();
+            });
             if (_toast is not null)
             {
                 await _toast.ShowAsync("تم مسح البيانات المحلية بنجاح");

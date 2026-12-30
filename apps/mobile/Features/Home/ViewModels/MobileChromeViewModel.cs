@@ -30,7 +30,7 @@ public enum MobileAvatarVariant
 /// Placed under <c>Features/Home/ViewModels</c> to satisfy both <c>VendorImportWallGate</c>
 /// and <c>TypingTiersGate</c>.
 /// </summary>
-public sealed partial class MobileChromeViewModel : ObservableObject
+public sealed partial class MobileChromeViewModel : ObservableObject, IDisposable
 {
     private readonly GlobalAppStatusService _globalStatus;
     private readonly ISettingsRepository _settings;
@@ -42,6 +42,8 @@ public sealed partial class MobileChromeViewModel : ObservableObject
     private readonly SourcePipelineOrchestrator _orchestrator;
     private readonly INotificationDispatcher _notifications;
     private readonly IAuthorityBus? _authorityBus;
+    private readonly List<IDisposable> _authoritySubscriptions = [];
+    private readonly System.ComponentModel.PropertyChangedEventHandler _statusChangedHandler;
 
     public MobileChromeViewModel(
         GlobalAppStatusService globalStatus,
@@ -66,7 +68,7 @@ public sealed partial class MobileChromeViewModel : ObservableObject
         _notifications = notifications;
         _authorityBus = authorityBus;
 
-        _globalStatus.PropertyChanged += (_, e) =>
+        _statusChangedHandler = (_, e) =>
         {
             if (e.PropertyName is null or ""
                 or nameof(GlobalAppStatusService.ActiveSource)
@@ -75,28 +77,32 @@ public sealed partial class MobileChromeViewModel : ObservableObject
                 RefreshSource();
             }
         };
+        _globalStatus.PropertyChanged += _statusChangedHandler;
         BrandPalette.PaletteChanged += RefreshSource;
         _feedStore.SnapshotUpdated += OnFeedSnapshotUpdated;
         _notifications.HistoryChanged += RefreshNotificationBadge;
 
         // Authority signals repaint chrome live: enablement flips republish the whole source
         // projection, polling flips drive the live dot, and a finished profile crawl swaps the avatar.
-        _ = _authorityBus?.Subscribe<SourceEnablementChanged>(envelope =>
+        if (_authorityBus is not null)
         {
-            if (envelope.Signal.Source == _globalStatus.ActiveSource)
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<SourceEnablementChanged>(envelope =>
             {
-                SetOnUi(RefreshSource);
-            }
-        });
-        _ = _authorityBus?.Subscribe<PollingStateChanged>(envelope =>
-            SetOnUi(() => SetPollingActive(envelope.Signal.IsActive.Value)));
-        _ = _authorityBus?.Subscribe<ProfileSnapshotRecorded>(envelope =>
-        {
-            if (envelope.Signal.Succeeded.Value && envelope.Signal.Source == _globalStatus.ActiveSource)
+                if (envelope.Signal.Source == _globalStatus.ActiveSource)
+                {
+                    SetOnUi(RefreshSource);
+                }
+            }));
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<PollingStateChanged>(envelope =>
+                SetOnUi(() => SetPollingActive(envelope.Signal.IsActive.Value))));
+            _authoritySubscriptions.Add(_authorityBus.Subscribe<ProfileSnapshotRecorded>(envelope =>
             {
-                SetOnUi(RefreshAvatar);
-            }
-        });
+                if (envelope.Signal.Succeeded.Value && envelope.Signal.Source == _globalStatus.ActiveSource)
+                {
+                    SetOnUi(RefreshAvatar);
+                }
+            }));
+        }
 
         RefreshSource();
         RefreshPolling();
@@ -230,6 +236,11 @@ public sealed partial class MobileChromeViewModel : ObservableObject
 
         SetOnUi(() =>
         {
+            if (source is { } expected && _globalStatus.ActiveSource != expected)
+            {
+                return;
+            }
+
             // A photo may have arrived while the query was in flight — photo still wins.
             if (!string.IsNullOrWhiteSpace(AvatarPhotoPath))
             {
@@ -280,13 +291,14 @@ public sealed partial class MobileChromeViewModel : ObservableObject
         RefreshNotificationBadge();
 
         // Warm-paint badges straight from the store's in-memory snapshot; a source never
-        // requested yet gets its first refresh kicked off here instead of waiting for a page.
+        // requested yet resets to 0 and kicks off its first refresh instead of showing stale counts.
         if (_feedStore.Peek(_globalStatus.ActiveSource) is { } snapshot)
         {
             UnreadProjectsCount = snapshot.Counts.Unread.Value;
         }
         else
         {
+            UnreadProjectsCount = 0;
             _ = _feedStore.RefreshAsync(_globalStatus.ActiveSource);
         }
 
@@ -317,5 +329,18 @@ public sealed partial class MobileChromeViewModel : ObservableObject
         {
             MainThread.BeginInvokeOnMainThread(action);
         }
+    }
+
+    public void Dispose()
+    {
+        _globalStatus.PropertyChanged -= _statusChangedHandler;
+        BrandPalette.PaletteChanged -= RefreshSource;
+        _feedStore.SnapshotUpdated -= OnFeedSnapshotUpdated;
+        _notifications.HistoryChanged -= RefreshNotificationBadge;
+        foreach (var subscription in _authoritySubscriptions)
+        {
+            subscription.Dispose();
+        }
+        _authoritySubscriptions.Clear();
     }
 }

@@ -24,13 +24,16 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
 
     private readonly ElharefaFetcher _fetcher;
     private readonly IElharefaBrowserFallback _fallback;
+    private readonly TimeProvider _clock;
 
     public ElharefaDiscovery(
         ElharefaFetcher fetcher,
-        IElharefaBrowserFallback? fallback = null)
+        IElharefaBrowserFallback? fallback = null,
+        TimeProvider? clock = null)
     {
         _fetcher = fetcher;
         _fallback = fallback ?? NullElharefaBrowserFallback.Instance;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public SourceId Source => ElharefaSource.Instance.Id;
@@ -42,7 +45,7 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
         CancellationToken cancellationToken = default)
     {
         var summaries = new List<ProjectSummary>();
-        var now = UtcTimestamp.Now();
+        var now = UtcTimestamp.Now(_clock);
         var pageIndex = 0;
         var pageSize = PositiveInt.From(PlainInt.From(PageSize));
 
@@ -55,6 +58,11 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
             var jsonResult = await _fetcher.GetStringAsync(apiUrl, cancellationToken).ConfigureAwait(false);
             if (jsonResult.IsError.Value)
             {
+                if (IsTerminalForFallback(jsonResult.Error))
+                {
+                    return Result<IReadOnlyList<ProjectSummary>>.Err(jsonResult.Error);
+                }
+
                 var fallbackResult = await _fallback.GetStringAsync(apiUrl, cancellationToken).ConfigureAwait(false);
                 if (fallbackResult.IsError.Value)
                 {
@@ -122,10 +130,10 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
             Source = ElharefaSource.Instance.Id,
             ProjectId = siteId,
             Title = ProjectTitle.From(PlainString.From(title)),
-            Url = ElharefaSource.Instance.BuildProjectUrl(siteId),
+            Url = ElharefaSource.Instance.BuildProjectUrl(siteId, job.PermaLink is { } pl ? PlainString.From(pl) : null),
             ClientName = PlainString.Empty, // client profiles are auth-gated (401) — honest absence
             PublishTimeText = job.Created is { } created ? PlainString.From(created) : PlainString.Empty,
-            ProposalCount = job.TotalProposals is { } proposals
+            ProposalCount = job.TotalProposals is { } proposals && proposals >= 0
                 ? ProposalCount.From(PlainInt.From(proposals))
                 : default,
             ProposalCountText = ElharefaJson.ProposalCountText(job),
@@ -140,6 +148,19 @@ public sealed class ElharefaDiscovery : ISourceDiscovery
         };
     }
 
+    internal static bool IsTerminalForFallback(DomainError error)
+    {
+        var code = error.Code.Value;
+        if (string.Equals(code, "TR-007", StringComparison.Ordinal)
+            || string.Equals(code, "TR-008", StringComparison.Ordinal)
+            || string.Equals(code, HttpErrors.NotFoundCode.Value, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return error.HttpStatusCode?.Primitive.Value is 404 or 429;
+    }
+
 }
 
 /// <summary>
@@ -152,13 +173,16 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
 {
     private readonly ElharefaFetcher _fetcher;
     private readonly IElharefaBrowserFallback _fallback;
+    private readonly TimeProvider _clock;
 
     public ElharefaEnrichment(
         ElharefaFetcher fetcher,
-        IElharefaBrowserFallback? fallback = null)
+        IElharefaBrowserFallback? fallback = null,
+        TimeProvider? clock = null)
     {
         _fetcher = fetcher;
         _fallback = fallback ?? NullElharefaBrowserFallback.Instance;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public SourceId Source => ElharefaSource.Instance.Id;
@@ -186,10 +210,10 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             job = ElharefaJson.ParseJob(jsonResult.Value.Value);
         }
 
-        if (job is null)
+        if (job is null && (!jsonResult.IsError.Value || !ElharefaDiscovery.IsTerminalForFallback(jsonResult.Error)))
         {
-            // One browser-grade attempt — covers transport blocks; a schema change
-            // fails again honestly because the fallback reads the same JSON API.
+            // One browser-grade attempt — covers non-terminal transport blocks; terminal errors
+            // (TR-007/TR-008/404/429) never trigger the browser fallback.
             var fallbackResult = await _fallback.GetStringAsync(httpUrl, cancellationToken).ConfigureAwait(false);
             if (!fallbackResult.IsError.Value)
             {
@@ -208,7 +232,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             return Result<ProjectDetails>.Err(error);
         }
 
-        return Result<ProjectDetails>.Ok(MapToDetails(projectId, job));
+        return Result<ProjectDetails>.Ok(MapToDetails(projectId, job, _clock));
     }
 
     /// <summary>
@@ -221,9 +245,9 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
         return suffix.Length == 10 ? ElharefaSource.Instance.BuildApiDetailUrl(suffix) : null;
     }
 
-    private static ProjectDetails MapToDetails(SourceProjectId projectId, ElharefaJob job)
+    private static ProjectDetails MapToDetails(SourceProjectId projectId, ElharefaJob job, TimeProvider clock)
     {
-        var now = UtcTimestamp.Now();
+        var now = UtcTimestamp.Now(clock);
         var slug = job.PermaLink ?? job.Id ?? string.Empty;
         var siteId = ElharefaSource.TrySiteProjectIdFromJobId(PlainString.From(job.Id ?? string.Empty), out var parsed)
             ? parsed
@@ -241,11 +265,12 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             {
                 FileName = PlainString.From(a.Name ?? a.Url ?? "attachment"),
                 Url = a.Url is { } u && HttpUrl.TryFrom(PlainString.From(u), out var parsedUrl) ? parsedUrl : null,
-                SizeBytes = a.Size is { } size ? ByteSize.From(PlainLong.From(size)) : null,
+                SizeBytes = a.Size is >= 0 ? ByteSize.From(PlainLong.From(a.Size.Value)) : null,
             })
             .ToList();
 
         var statusText = ElharefaJson.StatusText(job.Status);
+        var projectTypeText = ElharefaJson.Codes.JobTypeLabel(job.JobType);
         var renewalPeriod = job.JobType == 3
             ? ScrapedText.RenewalPeriod(PlainString.From("Monthly"))
             : null;
@@ -276,7 +301,7 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             Source = ElharefaSource.Instance.Id,
             ProjectId = siteId,
             Title = ProjectTitle.From(PlainString.From(ElharefaJson.TitleText(job, slug))),
-            Url = ElharefaSource.Instance.BuildProjectUrl(siteId),
+            Url = ElharefaSource.Instance.BuildProjectUrl(siteId, job.PermaLink is { } pl ? PlainString.From(pl) : null),
             Description = PlainString.From(job.Details ?? string.Empty),
             Budget = ElharefaJson.BudgetValue(job),
             BudgetShape = shapes.BudgetShape,
@@ -285,9 +310,10 @@ public sealed class ElharefaEnrichment : ISourceEnrichment
             BudgetCurrency = shapes.BudgetCurrency,
             DurationShape = shapes.DurationShape,
             ClientIdentityState = shapes.ClientIdentity,
+            ProjectType = projectTypeText is { } pt ? ScrapedText.ProjectType(PlainString.From(pt)) : null,
             ProjectStatus = statusText is { } st ? ProjectStatusText.From(PlainString.From(st)) : null,
             PublishTimeText = job.Created is { } created ? PlainString.From(created) : PlainString.Empty,
-            ProposalCount = job.TotalProposals is { } proposals
+            ProposalCount = job.TotalProposals is { } proposals && proposals >= 0
                 ? ProposalCount.From(PlainInt.From(proposals))
                 : default,
             ProposalCountText = ElharefaJson.ProposalCountText(job),

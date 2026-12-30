@@ -617,9 +617,12 @@ public sealed class SourceRuntimeCollection : IDisposable
             SettingsKeys.MaxRequestsPerMinute, configured, descriptor.Id);
         var steadyEffective = ResolveBoundedInt(
             SettingsKeys.MaxRequestsPerMinute, settings.SteadyMaxRpm, source: null);
-        var clamped = descriptor.ClampRequestsPerMinute(
-            RateLimitRpm.From(PlainInt.From(sourceEffective)));
-        return RateLimitRpm.From(PlainInt.From(Math.Min(clamped.Primitive.Value, steadyEffective)));
+        // EffectiveConfigResolver already applies SourceConfigBoundsContributor when wired;
+        // only fall back to descriptor.ClampRequestsPerMinute when no resolver is supplied.
+        var clamped = _boundsResolver is not null
+            ? sourceEffective
+            : descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(sourceEffective))).Primitive.Value;
+        return RateLimitRpm.From(PlainInt.From(Math.Min(clamped, steadyEffective)));
     }
 
     /// <summary>

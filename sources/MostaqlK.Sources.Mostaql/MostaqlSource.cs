@@ -240,7 +240,7 @@ public sealed class MostaqlSource : ISourceDescriptor
     // the OS this app runs on, so it is intentionally identical on every target (Android included)
     // and does not need per-platform extraction.
     public NonEmptyString UserAgent { get; } = NonEmptyString.From(PlainString.From(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"));
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
 
     public NonEmptyString AcceptHeader { get; } = NonEmptyString.From(PlainString.From(
         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));

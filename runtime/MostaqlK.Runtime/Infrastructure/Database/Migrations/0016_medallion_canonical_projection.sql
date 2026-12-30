@@ -24,6 +24,13 @@ ALTER TABLE projects ADD COLUMN client_identity_state TEXT NOT NULL DEFAULT 'unk
     CHECK (client_identity_state IN ('named', 'anonymous', 'auth_gated', 'unknown'));
 ALTER TABLE projects ADD COLUMN bronze_synced_at_utc TEXT;
 
+-- ── Retire legacy Enriched-contract triggers BEFORE backfill ────────────────
+-- Dropping these first prevents legacy enriched rows carrying the retired
+-- fabrications ('Elharefa client' / 'Upwork client') from tripping the old
+-- non-null client_name trigger during the backfill UPDATE statements below.
+DROP TRIGGER IF EXISTS trg_projects_enriched_contract_ins;
+DROP TRIGGER IF EXISTS trg_projects_enriched_contract_upd;
+
 -- ── Honest backfill of existing rows ────────────────────────────────────────
 -- duration_shape is derivable from stored facts: a renewal_period row is a
 -- recurring contract; delivery_days alone is an exact day count.
@@ -99,6 +106,39 @@ BEGIN
     SELECT RAISE(ABORT, 'projects: bucket duration must not carry delivery_days');
 END;
 
+-- An 'unset' duration explicitly declares no delivery days are known.
+CREATE TRIGGER IF NOT EXISTS trg_projects_duration_unset_ins
+BEFORE INSERT ON projects
+WHEN NEW.duration_shape = 'unset' AND NEW.delivery_days IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'projects: unset duration must not carry delivery_days');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_duration_unset_upd
+BEFORE UPDATE ON projects
+WHEN NEW.duration_shape = 'unset' AND NEW.delivery_days IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'projects: unset duration must not carry delivery_days');
+END;
+
+-- Withheld client identities ('anonymous' / 'auth_gated') must not carry a
+-- fabricated or stale client_name.
+CREATE TRIGGER IF NOT EXISTS trg_projects_client_identity_ins
+BEFORE INSERT ON projects
+WHEN NEW.client_identity_state IN ('anonymous', 'auth_gated')
+ AND NEW.client_name IS NOT NULL AND NEW.client_name <> ''
+BEGIN
+    SELECT RAISE(ABORT, 'projects: withheld client identity must not carry client_name');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_client_identity_upd
+BEFORE UPDATE ON projects
+WHEN NEW.client_identity_state IN ('anonymous', 'auth_gated')
+ AND NEW.client_name IS NOT NULL AND NEW.client_name <> ''
+BEGIN
+    SELECT RAISE(ABORT, 'projects: withheld client identity must not carry client_name');
+END;
+
 -- The budget text and its declared shape must agree: 'unset' carries no text,
 -- every other explicit shape carries the display string it describes. 'unknown'
 -- is exempt — it means the shape was never determined.
@@ -129,16 +169,13 @@ END;
 --                     duration_shape of 'recurring' | 'bucket' | 'unset'
 --   * project_status / enriched_at — still unconditionally required.
 
-DROP TRIGGER IF EXISTS trg_projects_enriched_contract_ins;
-DROP TRIGGER IF EXISTS trg_projects_enriched_contract_upd;
-
 CREATE TRIGGER IF NOT EXISTS trg_projects_enriched_contract_ins
 BEFORE INSERT ON projects
 WHEN NEW.enrichment_status = 'Enriched'
  AND ((NEW.budget IS NULL AND COALESCE(NEW.budget_shape, 'unknown') <> 'unset')
       OR NEW.project_status IS NULL
-      OR (NEW.client_name IS NULL OR NEW.client_name = '')
-         AND COALESCE(NEW.client_identity_state, 'unknown') NOT IN ('anonymous', 'auth_gated')
+      OR ((NEW.client_name IS NULL OR NEW.client_name = '')
+          AND COALESCE(NEW.client_identity_state, 'unknown') NOT IN ('anonymous', 'auth_gated'))
       OR NEW.enriched_at IS NULL
       OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL
           AND COALESCE(NEW.duration_shape, 'unknown') NOT IN ('recurring', 'bucket', 'unset')))
@@ -161,8 +198,8 @@ WHEN NEW.enrichment_status = 'Enriched'
       OR NEW.duration_shape IS NOT OLD.duration_shape)
  AND ((NEW.budget IS NULL AND COALESCE(NEW.budget_shape, 'unknown') <> 'unset')
       OR NEW.project_status IS NULL
-      OR (NEW.client_name IS NULL OR NEW.client_name = '')
-         AND COALESCE(NEW.client_identity_state, 'unknown') NOT IN ('anonymous', 'auth_gated')
+      OR ((NEW.client_name IS NULL OR NEW.client_name = '')
+          AND COALESCE(NEW.client_identity_state, 'unknown') NOT IN ('anonymous', 'auth_gated'))
       OR NEW.enriched_at IS NULL
       OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL
           AND COALESCE(NEW.duration_shape, 'unknown') NOT IN ('recurring', 'bucket', 'unset')))

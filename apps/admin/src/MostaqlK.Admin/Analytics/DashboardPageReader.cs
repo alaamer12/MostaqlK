@@ -2,6 +2,7 @@ using System.Globalization;
 using MostaqlK.Admin.Contracts;
 using MostaqlK.Core;
 using MostaqlK.Core.Business;
+using MostaqlK.Core.Conventions;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
@@ -20,6 +21,8 @@ public sealed record DashboardPageResult(
 
 public sealed class DashboardPageReader(IAnalyticsProjection projection, AnalyticsReadLease readLease)
 {
+    private const string FixedBudgetFilter = "p.budget_shape IN ('exact', 'range') AND p.budget_mid IS NOT NULL";
+    private const string HourlyBudgetFilter = "p.budget_shape = 'hourly_range' AND p.budget_mid IS NOT NULL";
     public async Task<Result<DashboardPageResult>> ReadAsync(
         AnalyticsScope scope,
         NonNegativeInt sampleCount,
@@ -128,16 +131,40 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var rows = await QueryAsync($"""
             SELECT p.source_id,
                    CAST(COUNT(*) AS BIGINT) AS projects,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_mid IS NOT NULL) AS BIGINT) AS budget_known,
+                   CAST(COUNT(*) FILTER (WHERE {FixedBudgetFilter}) AS BIGINT) AS budget_known,
+                   CAST(COUNT(*) FILTER (WHERE {HourlyBudgetFilter}) AS BIGINT) AS hourly_known,
                    CAST(COUNT(*) FILTER (WHERE p.budget_shape = 'unset') AS BIGINT) AS unset_budget_count,
                    CAST(COUNT(*) FILTER (WHERE lower(p.enrichment_status) = 'enriched') AS BIGINT) AS enriched,
                    CAST(COUNT(*) FILTER (WHERE p.proposal_count IS NOT NULL) AS BIGINT) AS proposals_known,
                    CAST(COUNT(*) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded', 'closed')) AS BIGINT) AS awarded_like,
-                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
+                   CAST(MEDIAN(p.budget_mid) FILTER (WHERE {FixedBudgetFilter}) AS DOUBLE) AS median_budget,
+                   CAST(MEDIAN(p.budget_mid) FILTER (WHERE {HourlyBudgetFilter}) AS DOUBLE) AS median_hourly_rate,
                    CAST(MEDIAN(p.proposal_count) AS DOUBLE) AS median_proposals
             FROM projection_projects p
             WHERE {predicate}
             GROUP BY p.source_id ORDER BY p.source_id;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var fixedByCurrency = await QueryAsync($"""
+            SELECT p.source_id,
+                   COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
+                   CAST(COUNT(*) AS BIGINT) AS budget_known,
+                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget
+            FROM projection_projects p
+            WHERE {predicate} AND {FixedBudgetFilter}
+            GROUP BY p.source_id, currency
+            ORDER BY p.source_id, currency;
+            """, scope.Parameters()).ConfigureAwait(false);
+
+        var hourlyByCurrency = await QueryAsync($"""
+            SELECT p.source_id,
+                   COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
+                   CAST(COUNT(*) AS BIGINT) AS hourly_known,
+                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_hourly
+            FROM projection_projects p
+            WHERE {predicate} AND {HourlyBudgetFilter}
+            GROUP BY p.source_id, currency
+            ORDER BY p.source_id, currency;
             """, scope.Parameters()).ConfigureAwait(false);
 
         var timeToHireRows = await QueryAsync($"""
@@ -162,23 +189,42 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         cards.Add(Card("projects", "Projects in scope", sampleCount.ToString(CultureInfo.InvariantCulture),
             Definition: "Count of distinct composite source/site project rows matching all filters."));
         cards.Add(Card("fill_rate", "Observed fill rate",
-            sampleCount > 0 ? $"{fillRate:0.0}%" : "—",
+            sampleCount > 0 ? $"{fillRate:0.0}%" : Placeholder.Unknown,
             Status: sampleCount >= AnalyticsLimits.MinimumProjectSample ? MetricStatus.Positive : MetricStatus.Neutral,
             Definition: "Percentage of projects in scope that reached awarded, in-progress, or completed state."));
         cards.Add(Card("median_time_to_hire", "Median time-to-hire",
-            medianHireHours.HasValue && nAwards > 0 ? $"{medianHireHours.Value:0.0} hrs" : "—",
+            medianHireHours.HasValue && nAwards > 0 ? $"{medianHireHours.Value:0.0} hrs" : Placeholder.Unknown,
             Status: nAwards > 0 ? MetricStatus.Neutral : MetricStatus.Insufficient,
             Definition: "Median elapsed hours from first discovery to first observed award transition."));
+
+        foreach (var row in fixedByCurrency)
+        {
+            var source = row.Text(K("source_id"));
+            var label = SourceLabel(registry, source);
+            var cur = row.Text(K("currency")).Value;
+            var budgetSample = row.Long(K("budget_known")).Value;
+            cards.Add(Card($"median_budget_{source}_{cur}", $"{label} median fixed budget ({cur})",
+                FormatMoney(row.NullableDouble(K("median_budget"))?.Value, cur, budgetSample),
+                Status: SampleStatus(budgetSample),
+                Definition: $"Median of fixed project budget midpoints (exact/range only) in {cur}; excludes hourly rates and unset/qualitative shapes. Minimum {AnalyticsLimits.MinimumProjectSample} projects."));
+        }
+
+        foreach (var row in hourlyByCurrency)
+        {
+            var source = row.Text(K("source_id"));
+            var label = SourceLabel(registry, source);
+            var cur = row.Text(K("currency")).Value;
+            var hourlySample = row.Long(K("hourly_known")).Value;
+            cards.Add(Card($"median_hourly_{source}_{cur}", $"{label} median hourly rate ({cur}/hr)",
+                FormatMoney(row.NullableDouble(K("median_hourly"))?.Value, $"{cur}/hr", hourlySample),
+                Status: SampleStatus(hourlySample),
+                Definition: $"Median of hourly_range rate midpoints in {cur}/hr; separated from fixed project budgets. Minimum {AnalyticsLimits.MinimumProjectSample} projects."));
+        }
 
         foreach (var row in rows)
         {
             var source = row.Text(K("source_id"));
             var label = SourceLabel(registry, source);
-            var budgetSample = row.Long(K("budget_known")).Value;
-            cards.Add(Card($"median_budget_{source}", $"{label} median budget",
-                FormatMoney(row.NullableDouble(K("median_budget"))?.Value, Currency(registry, source), budgetSample),
-                Status: SampleStatus(budgetSample),
-                Definition: $"Median of parsed raw budget midpoints in {Currency(registry, source)}; minimum {AnalyticsLimits.MinimumProjectSample} projects with a parseable budget."));
             cards.Add(Card($"enriched_{source}", $"{label} enriched", row.Long(K("enriched")).ToString(),
                 Definition: "Count where enrichment_status equals Enriched; descriptive count with no minimum sample."));
         }
@@ -285,7 +331,8 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 WHERE lower(COALESCE(e.new_status, '')) IN ('in_progress', 'completed', 'awarded')
                 GROUP BY e.source_id, e.project_key
             )
-            SELECT CASE WHEN p.budget_mid < 200 THEN '<200'
+            SELECT CASE WHEN p.budget_mid IS NULL OR p.budget_shape NOT IN ('exact', 'range') THEN 'unset'
+                        WHEN p.budget_mid < 200 THEN '<200'
                         WHEN p.budget_mid < 600 THEN '200–599'
                         WHEN p.budget_mid < 1200 THEN '600–1199'
                         ELSE '1200+' END AS tier,
@@ -297,11 +344,16 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                    CAST(MAX(EXTRACT(EPOCH FROM (a.awarded_at - p.discovered_at)) / 3600.0) AS DOUBLE) AS max_h
             FROM projection_projects p
             JOIN award_events a ON a.source_id = p.source_id AND a.project_key = p.project_key
-            WHERE {projPredicate} AND p.budget_mid IS NOT NULL AND a.awarded_at >= p.discovered_at
+            WHERE {projPredicate} AND {FixedBudgetFilter} AND a.awarded_at >= p.discovered_at
             GROUP BY tier ORDER BY MIN(p.budget_mid);
             """, scope.Parameters()).ConfigureAwait(false);
 
-        var overallMedianHours = awardStats.Count > 0 ? awardStats.Average(r => r.NullableDouble(K("med_h"))?.Value ?? 0d) : (double?)null;
+        var validAwardMedians = awardStats
+            .Select(r => r.NullableDouble(K("med_h"))?.Value)
+            .Where(v => v.HasValue)
+            .Select(v => v!.Value)
+            .ToArray();
+        var overallMedianHours = validAwardMedians.Length > 0 ? validAwardMedians.Average() : (double?)null;
 
         cards.Add(Card("observations", "Projection observations", observationCount.ToString(CultureInfo.InvariantCulture),
             Definition: "Distinct immutable snapshot events recorded by the authoritative Admin store."));
@@ -312,16 +364,17 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             Status: SampleStatus(observedProjects),
             Definition: $"Median proposal_count across observations; minimum {AnalyticsLimits.MinimumProjectSample} distinct projects."));
         cards.Add(Card("time_to_hire", "Median time-to-hire",
-            overallMedianHours.HasValue ? $"{overallMedianHours.Value:0.0} hrs" : "—",
+            overallMedianHours.HasValue ? $"{overallMedianHours.Value:0.0} hrs" : Placeholder.Unknown,
             Status: overallMedianHours.HasValue ? MetricStatus.Positive : MetricStatus.Insufficient,
             Definition: "Median hours from discovery to recorded award event across tiered projects."));
 
-        // 1. Survival curve (3 stepline series: Low <500, Mid 500-999, High 1000+)
+        // 1. Survival curve (4 stepline series: Low <500, Mid 500-999, High 1000+, Unset/Unknown)
         var survivalData = await QueryAsync($"""
             WITH project_end AS (
                 SELECT p.project_key,
                        p.discovered_at,
-                       CASE WHEN p.budget_mid < 500 THEN 'Budget <500'
+                       CASE WHEN p.budget_mid IS NULL OR p.budget_shape NOT IN ('exact', 'range') THEN 'Unset / Unknown'
+                            WHEN p.budget_mid < 500 THEN 'Budget <500'
                             WHEN p.budget_mid < 1000 THEN 'Budget 500–999'
                             ELSE 'Budget 1000+' END AS tier,
                        CASE WHEN lower(COALESCE(p.project_status, '')) = 'open' THEN 999999.0
@@ -352,7 +405,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
 
         string[] ageLabels = ["0h", "6h", "12h", "24h", "48h", "72h", "7d", "14d"];
         string[] ageCols = ["h0", "h6", "h12", "h24", "h48", "h72", "h168", "h336"];
-        string[] tiers = ["Budget <500", "Budget 500–999", "Budget 1000+"];
+        string[] tiers = ["Budget <500", "Budget 500–999", "Budget 1000+", "Unset / Unknown"];
         foreach (var tier in tiers)
         {
             var match = survivalData.FirstOrDefault(r => string.Equals(r.Text(K("tier")).Value, tier, StringComparison.Ordinal));
@@ -468,43 +521,70 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var predicate = scope.ProjectPredicate(PS("p"));
         var rows = await QueryAsync($"""
             SELECT p.source_id,
-                   CAST(COUNT(*) FILTER (WHERE p.budget_mid IS NOT NULL) AS BIGINT) AS budget_known,
+                   COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
+                   CAST(COUNT(*) FILTER (WHERE {FixedBudgetFilter}) AS BIGINT) AS budget_known,
                    CAST(COUNT(*) FILTER (WHERE p.budget_shape = 'unset') AS BIGINT) AS unset_budget_count,
-                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
-                   CAST(SUM(p.budget_mid) AS DOUBLE) AS estimated_gmv,
+                   CAST(MEDIAN(p.budget_mid) FILTER (WHERE {FixedBudgetFilter}) AS DOUBLE) AS median_budget,
+                   CAST(SUM(p.budget_mid) FILTER (WHERE {FixedBudgetFilter}) AS DOUBLE) AS estimated_gmv,
                    CAST(COUNT(*) FILTER (WHERE p.delivery_days IS NOT NULL) AS BIGINT) AS delivery_known,
                    CAST(MEDIAN(p.delivery_days) AS DOUBLE) AS median_delivery_days
-            FROM projection_projects p WHERE {predicate} GROUP BY p.source_id ORDER BY p.source_id;
+            FROM projection_projects p WHERE {predicate}
+            GROUP BY p.source_id, currency
+            ORDER BY p.source_id, currency;
+            """, scope.Parameters()).ConfigureAwait(false);
+        var hourlyRows = await QueryAsync($"""
+            SELECT p.source_id,
+                   COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
+                   CAST(COUNT(*) AS BIGINT) AS hourly_known,
+                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_hourly_rate
+            FROM projection_projects p
+            WHERE {predicate} AND {HourlyBudgetFilter}
+            GROUP BY p.source_id, currency
+            ORDER BY p.source_id, currency;
             """, scope.Parameters()).ConfigureAwait(false);
         foreach (var row in rows)
         {
             var source = row.Text(K("source_id"));
             var known = row.Long(K("budget_known")).Value;
-            var currency = Currency(registry, source);
-            cards.Add(Card($"estimated_gmv_{source}", $"{SourceLabel(registry, source)} estimated posted GMV",
-                FormatMoney(row.NullableDouble(K("estimated_gmv"))?.Value, currency, known),
-                Status: SampleStatus(known),
-                Definition: $"Sum of parsed budget midpoints in {currency}; descriptive posted estimate, minimum {AnalyticsLimits.MinimumProjectSample} parseable budgets. Never realized revenue."));
-            cards.Add(Card($"median_delivery_{source}", $"{SourceLabel(registry, source)} median delivery",
+            var currency = row.Text(K("currency")).Value;
+            if (known > 0)
+            {
+                cards.Add(Card($"estimated_gmv_{source}_{currency}", $"{SourceLabel(registry, source)} estimated posted GMV ({currency})",
+                    FormatMoney(row.NullableDouble(K("estimated_gmv"))?.Value, currency, known),
+                    Status: SampleStatus(known),
+                    Definition: $"Sum of fixed project budget midpoints (exact/range only) in {currency}; excludes hourly rates and unset/qualitative shapes. Minimum {AnalyticsLimits.MinimumProjectSample} projects. Never realized revenue."));
+            }
+
+            cards.Add(Card($"median_delivery_{source}_{currency}", $"{SourceLabel(registry, source)} median delivery ({currency})",
                 FormatThreshold(row.NullableDouble(K("median_delivery_days"))?.Value, row.Long(K("delivery_known")).Value, " days"),
                 Status: SampleStatus(row.Long(K("delivery_known")).Value),
                 Definition: $"Median requested delivery_days; minimum {AnalyticsLimits.MinimumProjectSample} projects with a known delivery duration."));
         }
+        foreach (var row in hourlyRows)
+        {
+            var source = row.Text(K("source_id"));
+            var known = row.Long(K("hourly_known")).Value;
+            var currency = row.Text(K("currency")).Value;
+            cards.Add(Card($"median_hourly_{source}_{currency}", $"{SourceLabel(registry, source)} median hourly rate ({currency}/hr)",
+                FormatMoney(row.NullableDouble(K("median_hourly_rate"))?.Value, $"{currency}/hr", known),
+                Status: SampleStatus(known),
+                Definition: $"Median hourly_range rate midpoint in {currency}/hr; separated from fixed project GMV. Minimum {AnalyticsLimits.MinimumProjectSample} projects."));
+        }
 
-        // 1. Calendar Estimated GMV Flow (3 grouped bar series: Posted, Awarded, Completed)
+        // 1. Calendar Estimated GMV Flow (3 grouped bar series: Posted, Awarded, Completed — fixed budgets only)
         var gmvWeekly = await QueryAsync($"""
             SELECT CAST(date_trunc('week', p.discovered_at) AS DATE) AS bucket,
-                   CAST(COALESCE(SUM(p.budget_mid), 0) AS DOUBLE) AS posted_gmv,
-                   CAST(COALESCE(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded')), 0) AS DOUBLE) AS awarded_gmv,
-                   CAST(COALESCE(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) = 'completed'), 0) AS DOUBLE) AS completed_gmv
+                   CAST(SUM(p.budget_mid) AS DOUBLE) AS posted_gmv,
+                   CAST(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded')) AS DOUBLE) AS awarded_gmv,
+                   CAST(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) = 'completed') AS DOUBLE) AS completed_gmv
             FROM projection_projects p
-            WHERE {predicate} AND p.budget_mid IS NOT NULL
+            WHERE {predicate} AND {FixedBudgetFilter}
             GROUP BY bucket ORDER BY bucket LIMIT 512;
             """, scope.Parameters()).ConfigureAwait(false);
 
-        series.Add(Series("Posted estimated GMV", gmvWeekly.Select(r => Point(FormatDateBucket(r.Text(K("bucket"))), Math.Round(r.Decimal(K("posted_gmv")).Value, 0))).ToArray()));
-        series.Add(Series("Awarded estimated GMV", gmvWeekly.Select(r => Point(FormatDateBucket(r.Text(K("bucket"))), Math.Round(r.Decimal(K("awarded_gmv")).Value, 0))).ToArray()));
-        series.Add(Series("Completed estimated GMV", gmvWeekly.Select(r => Point(FormatDateBucket(r.Text(K("bucket"))), Math.Round(r.Decimal(K("completed_gmv")).Value, 0))).ToArray()));
+        series.Add(Series("Posted estimated GMV", gmvWeekly.Select(r => Point(FormatDateBucket(r.Text(K("bucket"))), r.NullableDecimal(K("posted_gmv")) is { } v ? Math.Round(v.Value, 0) : null)).ToArray()));
+        series.Add(Series("Awarded estimated GMV", gmvWeekly.Select(r => Point(FormatDateBucket(r.Text(K("bucket"))), r.NullableDecimal(K("awarded_gmv")) is { } v ? Math.Round(v.Value, 0) : null)).ToArray()));
+        series.Add(Series("Completed estimated GMV", gmvWeekly.Select(r => Point(FormatDateBucket(r.Text(K("bucket"))), r.NullableDecimal(K("completed_gmv")) is { } v ? Math.Round(v.Value, 0) : null)).ToArray()));
 
         // 2. Budget Tier Migration (5 stacked percent-area series)
         var tierWeekly = await QueryAsync($"""
@@ -542,16 +622,17 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             $"{SourceLabel(registry, row.Text(K("source_id")))} · {BandLabel(row.Text(K("band")))}", row.Decimal(K("projects")))));
 
         var table = Table(
-            [Col("source", "Source"), Col("budget_known", "Parseable budgets", "numeric"),
+            [Col("source", "Source"), Col("currency", "Currency"), Col("budget_known", "Fixed budgets", "numeric"),
                 Col("median_budget", "Median midpoint", "numeric"), Col("estimated_gmv", "Estimated posted GMV", "numeric"),
                 Col("median_delivery_days", "Median delivery days", "numeric")],
             rows.Select(row => Row(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["source"] = SourceLabel(registry, row.Text(K("source_id"))),
+                ["currency"] = row.Text(K("currency")).Value,
                 ["budget_known"] = row.Long(K("budget_known")).ToString(),
                 ["unset_budget_count"] = row.Long(K("unset_budget_count")).ToString(),
-                ["median_budget"] = FormatMoney(row.NullableDouble(K("median_budget"))?.Value, Currency(registry, row.Text(K("source_id"))), row.Long(K("budget_known")).Value),
-                ["estimated_gmv"] = FormatMoney(row.NullableDouble(K("estimated_gmv"))?.Value, Currency(registry, row.Text(K("source_id"))), row.Long(K("budget_known")).Value),
+                ["median_budget"] = FormatMoney(row.NullableDouble(K("median_budget"))?.Value, row.Text(K("currency")).Value, row.Long(K("budget_known")).Value),
+                ["estimated_gmv"] = FormatMoney(row.NullableDouble(K("estimated_gmv"))?.Value, row.Text(K("currency")).Value, row.Long(K("budget_known")).Value),
                 ["median_delivery_days"] = FormatThreshold(row.NullableDouble(K("median_delivery_days"))?.Value, row.Long(K("delivery_known")).Value),
                 ["sort:budget_known"] = SortValue(row.Long(K("budget_known")).Value),
                 ["sort:median_budget"] = row.Long(K("budget_known")).Value >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDouble(K("median_budget"))?.Value) : null,
@@ -571,14 +652,15 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var predicate = scope.ProjectPredicate(PS("p"));
         var rows = await QueryAsync($"""
             SELECT p.source_id, sk.skill_name,
+                   COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
                    CAST(COUNT(DISTINCT p.project_key) AS BIGINT) AS projects,
-                   CAST(COUNT(DISTINCT p.project_key) FILTER (WHERE p.budget_mid IS NOT NULL) AS BIGINT) AS budget_known,
+                   CAST(COUNT(DISTINCT p.project_key) FILTER (WHERE {FixedBudgetFilter}) AS BIGINT) AS budget_known,
                    CAST(COUNT(DISTINCT p.project_key) FILTER (WHERE p.proposal_count IS NOT NULL) AS BIGINT) AS proposals_known,
-                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
+                   CAST(MEDIAN(p.budget_mid) FILTER (WHERE {FixedBudgetFilter}) AS DOUBLE) AS median_budget,
                    CAST(MEDIAN(p.proposal_count) AS DOUBLE) AS median_proposals
             FROM projection_projects p JOIN projection_project_skills sk ON sk.project_key = p.project_key
             WHERE {predicate}
-            GROUP BY p.source_id, sk.skill_name
+            GROUP BY p.source_id, sk.skill_name, currency
             HAVING COUNT(DISTINCT p.project_key) >= $minimum
             ORDER BY projects DESC, median_budget DESC LIMIT 100;
             """, [.. scope.Parameters(), new(Text("$minimum"), AnalyticsLimits.MinimumProjectSample)]).ConfigureAwait(false);
@@ -622,29 +704,34 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         // 2. Co-occurrence Price Bridge (2 series: Standalone median & Bundled median)
         var pairRows = await QueryAsync($"""
             WITH skill_medians AS (
-                SELECT sk.skill_name, CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS standalone_med
+                SELECT p.source_id,
+                       COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
+                       sk.skill_name,
+                       CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS standalone_med
                 FROM projection_projects p
                 JOIN projection_project_skills sk ON sk.project_key = p.project_key
-                WHERE {predicate} AND p.budget_mid IS NOT NULL
-                GROUP BY sk.skill_name
+                WHERE {predicate} AND {FixedBudgetFilter}
+                GROUP BY p.source_id, currency, sk.skill_name
             ),
             pairs AS (
-                SELECT a.skill_name AS skill_a, b.skill_name AS skill_b,
+                SELECT p.source_id,
+                       COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
+                       a.skill_name AS skill_a, b.skill_name AS skill_b,
                        CAST(COUNT(DISTINCT p.project_key) AS BIGINT) AS pair_count,
                        CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS bundle_med
                 FROM projection_projects p
                 JOIN projection_project_skills a ON a.project_key = p.project_key
                 JOIN projection_project_skills b ON b.project_key = p.project_key AND a.skill_name < b.skill_name
-                WHERE {predicate} AND p.budget_mid IS NOT NULL
-                GROUP BY a.skill_name, b.skill_name
+                WHERE {predicate} AND {FixedBudgetFilter}
+                GROUP BY p.source_id, currency, a.skill_name, b.skill_name
                 HAVING COUNT(DISTINCT p.project_key) >= 2
             )
             SELECT pr.skill_a, pr.skill_b, pr.pair_count, pr.bundle_med,
                    LEAST(sa.standalone_med, sb.standalone_med) AS base_med,
                    GREATEST(sa.standalone_med, sb.standalone_med) AS max_single_med
             FROM pairs pr
-            JOIN skill_medians sa ON sa.skill_name = pr.skill_a
-            JOIN skill_medians sb ON sb.skill_name = pr.skill_b
+            JOIN skill_medians sa ON sa.source_id = pr.source_id AND sa.currency = pr.currency AND sa.skill_name = pr.skill_a
+            JOIN skill_medians sb ON sb.source_id = pr.source_id AND sb.currency = pr.currency AND sb.skill_name = pr.skill_b
             ORDER BY pr.pair_count DESC, (pr.bundle_med - sa.standalone_med) DESC
             LIMIT 8;
             """, scope.Parameters()).ConfigureAwait(false);
@@ -679,7 +766,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["projects"] = row.Long(K("projects")).ToString(),
                 ["median_budget"] = row.Long(K("budget_known")).Value >= AnalyticsLimits.MinimumProjectSample
                     ? row.NullableDecimal(K("median_budget"))?.Value.ToString(CultureInfo.InvariantCulture)
-                    : "—",
+                    : Placeholder.Unknown,
                 ["median_proposals"] = FormatThreshold(row.NullableDouble(K("median_proposals"))?.Value, row.Long(K("proposals_known")).Value),
                 ["sort:projects"] = SortValue(row.Long(K("projects")).Value),
                 ["sort:median_budget"] = row.Long(K("budget_known")).Value >= AnalyticsLimits.MinimumProjectSample ? SortValue(row.NullableDecimal(K("median_budget"))?.Value) : null,
@@ -697,14 +784,15 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var predicate = scope.ProjectPredicate(PS("p"));
         var rows = await QueryAsync($"""
             SELECT p.source_id, p.owner_key,
+                   COALESCE(NULLIF(p.budget_currency_iso, ''), 'unknown') AS currency,
                    CAST(COUNT(DISTINCT p.project_key) AS BIGINT) AS projects,
-                   CAST(MEDIAN(p.budget_mid) AS DOUBLE) AS median_budget,
+                   CAST(MEDIAN(p.budget_mid) FILTER (WHERE {FixedBudgetFilter}) AS DOUBLE) AS median_budget,
                    CAST(MAX(o.hiring_rate_percent) AS DOUBLE) AS hiring_rate,
                    CAST(MAX(o.completed_projects_count) AS BIGINT) AS completed_projects
             FROM projection_projects p
             LEFT JOIN projection_owners o ON o.source_id = p.source_id AND o.owner_key = p.owner_key
             WHERE {predicate} AND p.owner_key IS NOT NULL
-            GROUP BY p.source_id, p.owner_key
+            GROUP BY p.source_id, p.owner_key, currency
             HAVING COUNT(DISTINCT p.project_key) >= $minimum
             ORDER BY projects DESC LIMIT 100;
             """, [.. scope.Parameters(), new(Text("$minimum"), AnalyticsLimits.MinimumProjectSample)]).ConfigureAwait(false);
@@ -717,7 +805,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             WITH owner_stats AS (
                 SELECT p.owner_key,
                        COUNT(DISTINCT p.project_key) AS project_count,
-                       COALESCE(SUM(p.budget_mid) FILTER (WHERE lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded')), COALESCE(SUM(p.budget_mid), 0)) AS gmv
+                       COALESCE(SUM(p.budget_mid) FILTER (WHERE {FixedBudgetFilter} AND lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded')), COALESCE(SUM(p.budget_mid) FILTER (WHERE {FixedBudgetFilter}), 0)) AS gmv
                 FROM projection_projects p
                 WHERE {predicate} AND p.owner_key IS NOT NULL
                 GROUP BY p.owner_key
@@ -822,10 +910,10 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         cards.Add(Card("unique_bidders", "Unique performers", uniqueBidders.Value.ToString(CultureInfo.InvariantCulture),
             Definition: "Distinct pseudonymous performer keys observed across matching bids."));
         cards.Add(Card("median_bid_amount", "Median bid amount",
-            summary.NullableDouble(K("median_bid"))?.Value.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? "—",
+            summary.NullableDouble(K("median_bid"))?.Value.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? Placeholder.Unknown,
             Definition: "Median quoted bid amount across observed offers in scope."));
         cards.Add(Card("five_star_share", "5.0★ bidder share",
-            summary.NullableDouble(K("five_star_pct")) is { } fs ? $"{fs.Value:0.0}%" : "—",
+            summary.NullableDouble(K("five_star_pct")) is { } fs ? $"{fs.Value:0.0}%" : Placeholder.Unknown,
             Definition: "Share of observed offers submitted by performers rated >= 4.95★."));
 
         // 1. Bidder Quality Mix (4 stacked percent-bar series across budget tiers)
@@ -908,10 +996,10 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                 ["performer_key"] = r.Text(K("performer_key")).Value,
                 ["source"] = r.Text(K("source_id")).Value,
                 ["bids"] = r.Long(K("bids")).ToString(),
-                ["median_bid"] = r.NullableDouble(K("median_bid"))?.Value.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? "—",
-                ["median_days"] = r.NullableDouble(K("median_days"))?.Value.ToString("0.#", CultureInfo.InvariantCulture) ?? "—",
-                ["rating"] = r.NullableDouble(K("rating"))?.Value.ToString("0.0", CultureInfo.InvariantCulture) ?? "—",
-                ["completed_projects"] = r.NullableDecimal(K("completed_projects"))?.Value.ToString("0", CultureInfo.InvariantCulture) ?? "—",
+                ["median_bid"] = r.NullableDouble(K("median_bid"))?.Value.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? Placeholder.Unknown,
+                ["median_days"] = r.NullableDouble(K("median_days"))?.Value.ToString("0.#", CultureInfo.InvariantCulture) ?? Placeholder.Unknown,
+                ["rating"] = r.NullableDouble(K("rating"))?.Value.ToString("0.0", CultureInfo.InvariantCulture) ?? Placeholder.Unknown,
+                ["completed_projects"] = r.NullableDecimal(K("completed_projects"))?.Value.ToString("0", CultureInfo.InvariantCulture) ?? Placeholder.Unknown,
                 ["sort:bids"] = SortValue(r.Long(K("bids")).Value),
                 ["sort:median_bid"] = SortValue(r.NullableDouble(K("median_bid"))?.Value),
                 ["sort:median_days"] = SortValue(r.NullableDouble(K("median_days"))?.Value),
@@ -941,7 +1029,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         cards.Add(Card("active_cells", "Displayed active UTC hour cells", rows.Count.ToString(CultureInfo.InvariantCulture),
             Definition: "Up to 512 source/day/hour cells with at least one matching first observation, highest volume first."));
         cards.Add(Card("peak_hour", "Peak observed hour",
-            peak is null ? "—" : $"{peak.Int(K("hour")).Value:00}:00 UTC · {peak.Long(K("projects"))} projects",
+            peak is null ? Placeholder.Unknown : $"{peak.Int(K("hour")).Value:00}:00 UTC · {peak.Long(K("projects"))} projects",
             Status: peak is null ? MetricStatus.Neutral : MetricStatus.Positive,
             Definition: "Highest observed first-observation count in one UTC day/hour cell; descriptive, no significance claim."));
 
@@ -969,12 +1057,12 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
                             WHEN date_part('day', p.discovered_at) <= 20 THEN 3
                             WHEN date_part('day', p.discovered_at) <= 25 THEN 4
                             ELSE 5 END AS bucket_idx,
-                       p.budget_mid
+                       CASE WHEN {FixedBudgetFilter} THEN p.budget_mid ELSE NULL END AS budget_mid
                 FROM projection_projects p WHERE {predicate}
             )
             SELECT bucket_idx,
                    CAST(COUNT(*) AS BIGINT) AS postings,
-                   CAST(COALESCE(MEDIAN(budget_mid), 0) AS DOUBLE) AS med_budget
+                   CAST(MEDIAN(budget_mid) AS DOUBLE) AS med_budget
             FROM dom GROUP BY bucket_idx ORDER BY bucket_idx;
             """, scope.Parameters()).ConfigureAwait(false);
 
@@ -982,7 +1070,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         series.Add(Series("Payday postings", domBuckets.Select(b =>
             Point(b.Label, paydayRows.FirstOrDefault(r => r.Int(K("bucket_idx")).Value == b.Idx)?.Decimal(K("postings")).Value ?? 0m)).ToArray()));
         series.Add(Series("Payday median budget", domBuckets.Select(b =>
-            Point(b.Label, Math.Round(paydayRows.FirstOrDefault(r => r.Int(K("bucket_idx")).Value == b.Idx)?.Decimal(K("med_budget")).Value ?? 0m, 0))).ToArray()));
+            Point(b.Label, paydayRows.FirstOrDefault(r => r.Int(K("bucket_idx")).Value == b.Idx)?.NullableDecimal(K("med_budget")) is { } med ? Math.Round(med.Value, 0) : null)).ToArray()));
 
         if (peak is not null)
         {
@@ -1031,7 +1119,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var attachRows = await QueryAsync($"""
             WITH project_attach AS (
                 SELECT p.project_key,
-                       p.budget_mid,
+                       CASE WHEN {FixedBudgetFilter} THEN p.budget_mid ELSE NULL END AS budget_mid,
                        CASE WHEN lower(COALESCE(p.project_status, '')) IN ('in_progress', 'completed', 'awarded') THEN 1 ELSE 0 END AS filled,
                        COALESCE((
                            SELECT CASE WHEN lower(MAX(a.extension)) IN ('pdf', 'doc', 'docx', 'txt', 'xlsx') THEN 'PDF / Docs'
@@ -1044,7 +1132,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
             SELECT attach_class,
                    CAST(COUNT(*) AS BIGINT) AS projects,
                    CAST(AVG(filled) * 100.0 AS DOUBLE) AS fill_pct,
-                   CAST(COALESCE(MEDIAN(budget_mid), 0) AS DOUBLE) AS med_budget
+                   CAST(MEDIAN(budget_mid) AS DOUBLE) AS med_budget
             FROM project_attach
             GROUP BY attach_class;
             """, scope.Parameters()).ConfigureAwait(false);
@@ -1053,7 +1141,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         series.Add(Series("Attachment fill rate (%)", attachClasses.Select(cls =>
             Point(cls, Math.Round(attachRows.FirstOrDefault(r => string.Equals(r.Text(K("attach_class")).Value, cls, StringComparison.Ordinal))?.Decimal(K("fill_pct")).Value ?? 0m, 1))).ToArray()));
         series.Add(Series("Attachment median budget", attachClasses.Select(cls =>
-            Point(cls, Math.Round(attachRows.FirstOrDefault(r => string.Equals(r.Text(K("attach_class")).Value, cls, StringComparison.Ordinal))?.Decimal(K("med_budget")).Value ?? 0m, 0))).ToArray()));
+            Point(cls, attachRows.FirstOrDefault(r => string.Equals(r.Text(K("attach_class")).Value, cls, StringComparison.Ordinal))?.NullableDecimal(K("med_budget")) is { } med ? Math.Round(med.Value, 0) : null)).ToArray()));
 
         // 2. Brief Length & Attachment Coverage (2 series)
         var buckets = await QueryAsync($"""
@@ -1115,7 +1203,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         var predicate = scope.ProjectPredicate(PS("p"));
         var scoreExpression = """
             (CASE WHEN p.description_word_count >= 100 THEN 20 ELSE 0 END) +
-            (CASE WHEN p.budget_mid IS NOT NULL THEN 20 ELSE 0 END) +
+            (CASE WHEN p.budget_shape IN ('exact', 'range', 'hourly_range') AND p.budget_mid IS NOT NULL THEN 20 ELSE 0 END) +
             (CASE WHEN p.delivery_days IS NOT NULL THEN 15 ELSE 0 END) +
             (CASE WHEN p.skill_count >= 2 THEN 20 ELSE 0 END) +
             (CASE WHEN lower(p.enrichment_status) = 'enriched' THEN 15 ELSE 0 END) +
@@ -1399,7 +1487,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
         new(values.ToDictionary(kv => Text(kv.Key), kv => Plain(kv.Value)));
 
     private static MetricCard UnavailableCard(string key, string label, int minimumSample) =>
-        Card(key, label, "—", Status: MetricStatus.Unavailable,
+        Card(key, label, Placeholder.Unknown, Status: MetricStatus.Unavailable,
             Definition: $"Requires captured observations; minimum sample {minimumSample}.");
 
     private static MetricStatus SampleStatus(long sample) =>
@@ -1413,7 +1501,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
     {
         if (value is null || sample < AnalyticsLimits.MinimumProjectSample)
         {
-            return "—";
+            return Placeholder.Unknown;
         }
 
         return $"{value.Value.ToString("#,##0.##", CultureInfo.InvariantCulture)} {currency}";
@@ -1423,7 +1511,7 @@ public sealed class DashboardPageReader(IAnalyticsProjection projection, Analyti
     {
         if (value is null || sample < AnalyticsLimits.MinimumProjectSample)
         {
-            return "—";
+            return Placeholder.Unknown;
         }
 
         return $"{value.Value.ToString("#,##0.##", CultureInfo.InvariantCulture)}{suffix}";

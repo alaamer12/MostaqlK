@@ -47,6 +47,10 @@ public sealed class LocalFlagSnapshotCache : IFeatureFlagSource
         _filePath = filePath;
         _clock = clock ?? TimeProvider.System;
         _staleGrace = staleGrace ?? TimeSpan.FromHours(24);
+        if (_staleGrace < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(staleGrace), _staleGrace, "Stale grace window must be non-negative.");
+        }
     }
 
     /// <summary>The persisted snapshot path (diagnostics).</summary>
@@ -72,8 +76,15 @@ public sealed class LocalFlagSnapshotCache : IFeatureFlagSource
             var ttl = snapshot.TtlSeconds is { } ttlSeconds
                 ? TimeSpan.FromSeconds(ttlSeconds.Value)
                 : TimeSpan.MaxValue;
-            if (age <= ttl + _staleGrace)
+            var withinWindow = ttl == TimeSpan.MaxValue
+                || _staleGrace == TimeSpan.MaxValue
+                || (TimeSpan.MaxValue - ttl >= _staleGrace ? age <= ttl + _staleGrace : true);
+            if (withinWindow)
             {
+                InteractionLogger.Mark(
+                    PlainString.From("LocalFlagSnapshotCache.StaleFallback"),
+                    PlainString.From("Warning"),
+                    new { ageSeconds = age.TotalSeconds, ttlSeconds = snapshot.TtlSeconds?.Value, error = fresh.Error.Code.Value });
                 return Result<FlagSnapshot>.Ok(snapshot);
             }
         }
@@ -99,7 +110,7 @@ public sealed class LocalFlagSnapshotCache : IFeatureFlagSource
             await File.WriteAllTextAsync(tmp, json, cancellationToken).ConfigureAwait(false);
             File.Move(tmp, path, overwrite: true);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Cache persistence is best-effort; a read-only profile must not
             // break flag evaluation.
@@ -125,10 +136,14 @@ public sealed class LocalFlagSnapshotCache : IFeatureFlagSource
             var dto = JsonSerializer.Deserialize<SnapshotDto>(json, JsonOptions);
             return dto?.ToSnapshot();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Corrupt snapshot: preserve the file for forensics (FF-005) and
             // report no usable cache — callers fall back to safe defaults.
+            InteractionLogger.Mark(
+                PlainString.From("LocalFlagSnapshotCache.CorruptSnapshot"),
+                PlainString.From("Warning"),
+                new { path, error = ex.GetType().Name });
             return null;
         }
     }
@@ -165,11 +180,16 @@ public sealed class LocalFlagSnapshotCache : IFeatureFlagSource
                 }
             }
 
+            if (TtlSeconds is { } ttl && ttl <= 0)
+            {
+                return null;
+            }
+
             return new FlagSnapshot(
                 flags,
                 ETag is { } etag ? PlainString.From(etag) : null,
                 UtcTimestamp.From(fetched),
-                TtlSeconds is { } ttl ? PositiveInt.From(PlainInt.From(ttl)) : null);
+                TtlSeconds is { } ttlPos ? PositiveInt.From(PlainInt.From(ttlPos)) : null);
         }
     }
 }

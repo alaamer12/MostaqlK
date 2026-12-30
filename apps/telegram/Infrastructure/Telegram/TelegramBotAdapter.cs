@@ -1,3 +1,4 @@
+using MostaqlK.Core;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
@@ -13,22 +14,12 @@ namespace MostaqlK.Telegram.Infrastructure.Telegram;
 /// <summary>
 /// Sole Telegram.Bot importer — the transport boundary. Wraps every Bot API call into
 /// <see cref="TelegramTransportResult{T}"/>, mapping ApiRequestException 429/403 onto
-/// TG-002/TG-003 and everything else onto TG-004. Long-polling only; webhook mode is
-/// flag-gated and deferred (telegram.webhook_mode).
+/// TG-002/TG-003 and preserving exception causes on <see cref="DomainError.Cause"/>.
 /// </summary>
 public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
 {
     private readonly TelegramBotClient _client;
 
-    /// <summary>
-    /// Creates the adapter around a Bot API token, optionally pointed at a local
-    /// emulator or private bot API server.
-    /// </summary>
-    /// <param name="botApiBaseUrl">
-    /// Optional Bot API base-URL override for a local emulator or private bot
-    /// API server (<c>MOSTAQLK_TG_BOT_API_URL</c>). <see langword="null"/> targets
-    /// api.telegram.org.
-    /// </param>
     public TelegramBotAdapter(string botToken, string? botApiBaseUrl = null)
     {
         _client = string.IsNullOrWhiteSpace(botApiBaseUrl)
@@ -36,7 +27,7 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
             : new TelegramBotClient(new TelegramBotClientOptions(botToken, botApiBaseUrl));
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
+    [ErrorOutcome(ErrorOutcome.Handled)]
     public async Task<TelegramTransportResult<TelegramMessageId>> SendMessageAsync(
         TelegramChatId chatId,
         string htmlText,
@@ -52,8 +43,8 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
                 parseMode: ParseMode.Html,
                 replyMarkup: markup,
                 cancellationToken: cancellationToken);
-            return new TelegramTransportResult<TelegramMessageId>(
-                true, TelegramMessageId.From(PlainInt.From(message.MessageId)), null);
+            return TelegramTransportResult<TelegramMessageId>.Ok(
+                TelegramMessageId.From(PlainInt.From(message.MessageId)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -61,7 +52,32 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
         }
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
+    [ErrorOutcome(ErrorOutcome.Handled)]
+    public async Task<TelegramTransportResult<TelegramMessageId>> SendMessageWithButtonsAsync(
+        TelegramChatId chatId,
+        string htmlText,
+        IReadOnlyList<IReadOnlyList<InlineButtonCell>>? keyboard,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var markup = ToMarkup(keyboard);
+            var message = await _client.SendMessage(
+                chatId: chatId.Primitive.Value,
+                text: htmlText,
+                parseMode: ParseMode.Html,
+                replyMarkup: markup,
+                cancellationToken: cancellationToken);
+            return TelegramTransportResult<TelegramMessageId>.Ok(
+                TelegramMessageId.From(PlainInt.From(message.MessageId)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Failure<TelegramMessageId>(ex);
+        }
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled)]
     public async Task<TelegramTransportResult<bool>> EditMessageAsync(
         TelegramChatId chatId,
         TelegramMessageId messageId,
@@ -78,7 +94,7 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
                 parseMode: ParseMode.Html,
                 replyMarkup: ToMarkup(keyboard),
                 cancellationToken: cancellationToken);
-            return new TelegramTransportResult<bool>(true, true, null);
+            return TelegramTransportResult<bool>.Ok(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -86,20 +102,20 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
         }
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Ignored)]
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "cosmetic-callback-spinner-ack")]
     public async Task AnswerCallbackAsync(string callbackQueryId, CancellationToken cancellationToken)
     {
         try
         {
             await _client.AnswerCallbackQuery(callbackQueryId: callbackQueryId, cancellationToken: cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // AnswerCallbackQuery failures are cosmetic — the client spinner times out on its own.
         }
     }
 
-    [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled)]
+    [ErrorOutcome(ErrorOutcome.Handled)]
     public async Task<TelegramTransportResult<bool>> SetMyCommandsAsync(
         IReadOnlyList<BotCommandSpec> commands,
         string? languageCode,
@@ -111,7 +127,7 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
                 .Select(c => new BotCommand(c.Name, c.Description))
                 .ToArray();
             await _client.SetMyCommands(botCommands, languageCode: languageCode, cancellationToken: cancellationToken);
-            return new TelegramTransportResult<bool>(true, true, null);
+            return TelegramTransportResult<bool>.Ok(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -119,16 +135,12 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Long-polls for updates. Transport failures propagate to the hosting loop,
-    /// which logs and retries — swallowing them here would leave a dead bot
-    /// (e.g. a revoked token) polling silently forever.
-    /// </summary>
     public async Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(
         long offset, int timeoutSeconds, CancellationToken cancellationToken)
     {
+        var safeOffset = (int)Math.Clamp(offset, 0, int.MaxValue);
         var updates = await _client.GetUpdates(
-            offset: (int)offset,
+            offset: safeOffset,
             timeout: timeoutSeconds,
             cancellationToken: cancellationToken);
 
@@ -182,33 +194,46 @@ public sealed class TelegramBotAdapter : ITelegramTransport, IAsyncDisposable
         return new InlineKeyboardMarkup(rows);
     }
 
+    private static InlineKeyboardMarkup? ToMarkup(
+        IReadOnlyList<IReadOnlyList<InlineButtonCell>>? keyboard)
+    {
+        if (keyboard is null || keyboard.Count == 0)
+        {
+            return null;
+        }
+
+        var rows = keyboard
+            .Select(row => row
+                .Select(cell => cell.Url is { } url
+                    ? InlineKeyboardButton.WithUrl(cell.Label.Value, url.Primitive.Value)
+                    : InlineKeyboardButton.WithCallbackData(cell.Label.Value, cell.CallbackData!.Value.ToString()))
+                .ToArray())
+            .Where(row => row.Length > 0)
+            .ToArray();
+        return rows.Length == 0 ? null : new InlineKeyboardMarkup(rows);
+    }
+
     private static TelegramTransportResult<T> Failure<T>(Exception exception)
     {
         if (exception is ApiRequestException api)
         {
             if (api.ErrorCode == 429)
             {
-                return new TelegramTransportResult<T>(false, default, TelegramErrors.TelegramRateLimited(),
+                return TelegramTransportResult<T>.Fail(
+                    TelegramErrors.TelegramRateLimited(api),
                     RetryAfterSeconds(api));
             }
 
             if (api.ErrorCode == 403)
             {
-                return new TelegramTransportResult<T>(false, default, TelegramErrors.TelegramBlocked());
+                return TelegramTransportResult<T>.Fail(TelegramErrors.TelegramBlocked(api));
             }
         }
 
-        return new TelegramTransportResult<T>(false, default, TelegramErrors.TransportTransient());
+        return TelegramTransportResult<T>.Fail(TelegramErrors.TransportTransient(exception));
     }
 
-    private static int? RetryAfterSeconds(ApiRequestException api)
-    {
-        return api.Parameters?.RetryAfter;
-    }
+    private static int? RetryAfterSeconds(ApiRequestException api) => api.Parameters?.RetryAfter;
 
-    public ValueTask DisposeAsync()
-    {
-        // TelegramBotClient is stateless HTTP — nothing to dispose.
-        return ValueTask.CompletedTask;
-    }
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

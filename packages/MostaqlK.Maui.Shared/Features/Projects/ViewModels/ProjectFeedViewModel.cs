@@ -37,7 +37,7 @@ namespace MostaqlK.Features.Projects.ViewModels;
 /// <c>FtsQueryService</c> call.
 /// </para>
 /// </summary>
-public sealed partial class ProjectFeedViewModel : ObservableObject
+public sealed partial class ProjectFeedViewModel : ObservableObject, IDisposable
 {
     private readonly IProjectRepository _projectRepository;
     private readonly SourceFeedStore _store;
@@ -184,6 +184,9 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
     /// data await (v3 plan Step 4).
     /// </summary>
     public event EventHandler? BatchApplied;
+
+    /// <summary>Raised on every confirmed snapshot apply so hosts can coalesce chrome/state sync without relying on <c>ShowFeed</c> toggling.</summary>
+    public event EventHandler? SnapshotApplied;
 
     /// <summary>
     /// Raised when a batch changed the list STRUCTURALLY (ids added/removed, or the order changed, so
@@ -863,6 +866,7 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
         // Settle hook (v3 plan Step 4): the mount pass re-times off the snapshot-applied
         // paint-complete frame — armed once per source switch only, so routine pipeline refine
         // batches never replay the animation (same trigger budget the old await-based path had).
+        SnapshotApplied?.Invoke(this, EventArgs.Empty);
         if (_settleOnNextBatch.Value)
         {
             _settleOnNextBatch = PlainBool.False;
@@ -1115,5 +1119,12 @@ public sealed partial class ProjectFeedViewModel : ObservableObject
             _.MarkFaulted(ex);
             throw;
         }
+    }
+
+    /// <summary>Detaches singleton store and status subscriptions so this instance can be collected cleanly.</summary>
+    public void Dispose()
+    {
+        _store.SnapshotUpdated -= OnSnapshotUpdated;
+        _globalStatus.PropertyChanged -= OnActiveSourceRepointed;
     }
 }

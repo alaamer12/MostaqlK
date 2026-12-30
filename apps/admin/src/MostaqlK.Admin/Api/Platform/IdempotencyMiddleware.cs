@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Data.Sqlite;
+using MostaqlK.Core;
 
 namespace MostaqlK.Admin.Api.Platform;
 
@@ -32,7 +34,7 @@ public sealed class IdempotencyMiddleware
             return;
         }
 
-        if (key.Length > 255)
+        if (key.Length > 255 || key.Any(static c => char.IsControl(c)))
         {
             await PlatformApiProblemMapper.WriteAsync(context, OversizedKeyProblem());
             return;
@@ -52,8 +54,17 @@ public sealed class IdempotencyMiddleware
         }
 
         var fingerprint = ComputeFingerprint(context.Request, bodyRead.Text ?? string.Empty);
-        var record = await consumers.GetIdempotencyRecordAsync(
-            consumer.ConsumerId.ToString(), endpoint, key, context.RequestAborted);
+        IdempotencyRecord? record;
+        try
+        {
+            record = await consumers.GetIdempotencyRecordAsync(
+                consumer.ConsumerId.ToString(), endpoint, key, context.RequestAborted);
+        }
+        catch (SqliteException)
+        {
+            await PlatformApiProblemMapper.WriteAsync(context, PlatformApiErrors.StoreUnavailable());
+            return;
+        }
 
         if (record is not null)
         {
@@ -82,8 +93,18 @@ public sealed class IdempotencyMiddleware
         }
 
         // Claim the key before executing so a concurrent duplicate fails fast.
-        var claimed = await consumers.TryClaimIdempotencyKeyAsync(
-            consumer.ConsumerId.ToString(), endpoint, key, fingerprint, context.RequestAborted);
+        bool claimed;
+        try
+        {
+            claimed = await consumers.TryClaimIdempotencyKeyAsync(
+                consumer.ConsumerId.ToString(), endpoint, key, fingerprint, context.RequestAborted);
+        }
+        catch (SqliteException)
+        {
+            await PlatformApiProblemMapper.WriteAsync(context, PlatformApiErrors.StoreUnavailable());
+            return;
+        }
+
         if (!claimed)
         {
             await PlatformApiProblemMapper.WriteAsync(context,
@@ -97,6 +118,12 @@ public sealed class IdempotencyMiddleware
         try
         {
             await _next(context);
+        }
+        catch
+        {
+            // Release in_progress claim so a transient unhandled exception does not lock the key for 24h.
+            await SafeReleaseAsync(consumers, consumer.ConsumerId.ToString(), endpoint, key);
+            throw;
         }
         finally
         {
@@ -123,6 +150,20 @@ public sealed class IdempotencyMiddleware
 
         context.Response.StatusCode = statusCode;
         await context.Response.Body.WriteAsync(responseBytes, context.RequestAborted);
+    }
+
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "best-effort idempotency claim release during exception unwind")]
+    private static async Task SafeReleaseAsync(ApiConsumerStore consumers, string callerId, string endpoint, string key)
+    {
+        try
+        {
+            await consumers.ReleaseIdempotencyKeyAsync(callerId, endpoint, key, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (SqliteException)
+        {
+            // Original exception takes precedence; TTL expiration remains the backstop.
+        }
     }
 
     private static string ComputeFingerprint(HttpRequest request, string body)

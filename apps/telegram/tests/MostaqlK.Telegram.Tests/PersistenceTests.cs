@@ -10,7 +10,7 @@ namespace MostaqlK.Telegram.Tests;
 /// <summary>
 /// Ring 2: real-engine tests against a temp telegram.sv1.db — schema module applies,
 /// subscriber prefs round-trip through the 3NF sidecar tables, and the delivery
-/// ledger enqueues/claims/marks correctly.
+/// ledger enqueues/claims/marks correctly with post-increment attempt counts.
 /// </summary>
 public sealed class PersistenceTests : IAsyncLifetime
 {
@@ -25,7 +25,6 @@ public sealed class PersistenceTests : IAsyncLifetime
     public ValueTask InitializeAsync()
     {
         _factory = TelegramDatabase.CreateFactory(_dataRoot);
-        // Force schema materialization.
         using var connection = _factory.CreateConnection();
         _subscribers = new SqliteSubscriberRepository(_factory);
         _queries = new SqliteSubscriberQueryRepository(_factory, _subscribers);
@@ -45,7 +44,6 @@ public sealed class PersistenceTests : IAsyncLifetime
         }
         catch (IOException)
         {
-            // WAL sidecars can lag a beat on Windows — temp cleanup is best-effort.
         }
 
         return ValueTask.CompletedTask;
@@ -53,19 +51,32 @@ public sealed class PersistenceTests : IAsyncLifetime
 
     private static TelegramChatId Chat(long id) => TelegramChatId.From(PlainLong.From(id));
     private static SourceId Src(string wire) => SourceId.From(PlainString.From(wire));
+    private static NonEmptyString Ne(string value) => NonEmptyString.From(PlainString.From(value));
+    private static PlainString Ps(string value) => PlainString.From(value);
 
     private static SubscriberSnapshot ActiveSubscriber(long chatId = 111) =>
-        new(Chat(chatId), "Test User", LanguageTag.Arabic, SubscriberState.Active, OnboardingStep.Complete,
+        new(Chat(chatId), Ne("Test User"), LanguageTag.Arabic, SubscriberState.Active, OnboardingStep.Complete,
             new HashSet<SourceId> { Src("mostaql") },
-            new HashSet<string>(StringComparer.Ordinal) { "design" },
+            new HashSet<NonEmptyString> { Ne("design") },
             PendingInputKind.None,
-            1);
+            PositiveLong.From(PlainLong.From(1)));
 
-    private static CachedProject Project(string siteProjectId = "42", string source = "mostaql") =>
-        new(Src(source), siteProjectId, "Build an app", "We need a mobile app. It should be fast.",
-            "design", "$500", "100", "900", "USD", 5, "7 days", "4.8",
-            CanonicalProjectUrl.From(PlainString.From("https://mostaql.com/project/42-build-an-app")),
-            "2026-12-20T00:00:00Z", ["design", "flutter"]);
+    private static CachedProject Project(long siteProjectId = 42, string source = "mostaql") =>
+        new(Src(source),
+            SiteProjectId.From(PlainLong.From(siteProjectId)),
+            ProjectTitle.From(Ps("Build an app")),
+            Ps("We need a mobile app. It should be fast."),
+            Ps("design"),
+            Ps("$500"),
+            Ps("100"),
+            Ps("900"),
+            CurrencyIso.Usd,
+            ProposalCount.From(PlainInt.From(5)),
+            Ps("7 days"),
+            Ps("4.8"),
+            CanonicalProjectUrl.From(Ps($"https://mostaql.com/project/{siteProjectId}-build-an-app")),
+            UtcTimestamp.From(UtcInstant.From(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero))),
+            [SkillName.From(Ps("design")), SkillName.From(Ps("flutter"))]);
 
     [Fact]
     public async Task Subscriber_RoundTrips_Prefs()
@@ -77,7 +88,7 @@ public sealed class PersistenceTests : IAsyncLifetime
         Assert.NotNull(loaded);
         Assert.Equal(SubscriberState.Active, loaded.State);
         Assert.Contains(Src("mostaql"), loaded.Sources);
-        Assert.Contains("design", loaded.Categories);
+        Assert.Contains(Ne("design"), loaded.Categories);
         Assert.Equal(LanguageTag.Arabic, loaded.LanguageTag);
     }
 
@@ -111,23 +122,22 @@ public sealed class PersistenceTests : IAsyncLifetime
     [Fact]
     public async Task Ledger_EnqueueOnlyMatchingSubscribers()
     {
-        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None); // matches design+mostaql
+        await _subscribers.SaveAsync(ActiveSubscriber(1), CancellationToken.None);
         await _subscribers.SaveAsync(
             ActiveSubscriber(2) with
             {
                 Sources = new HashSet<SourceId> { Src("nafezly") },
-                Categories = new HashSet<string>(StringComparer.Ordinal) { "design" },
+                Categories = new HashSet<NonEmptyString> { Ne("design") },
             },
-            CancellationToken.None); // source mismatch
+            CancellationToken.None);
         await _subscribers.SaveAsync(
-            ActiveSubscriber(3) with { Categories = new HashSet<string>(StringComparer.Ordinal) { "writing" } },
-            CancellationToken.None); // category mismatch
+            ActiveSubscriber(3) with { Categories = new HashSet<NonEmptyString> { Ne("writing") } },
+            CancellationToken.None);
 
         await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         var enqueued = await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
         Assert.Equal(1, enqueued);
 
-        // Idempotent: second enqueue inserts nothing.
         var again = await _stores.EnqueueMatchesAsync(Project(), CancellationToken.None);
         Assert.Equal(0, again);
     }
@@ -142,13 +152,13 @@ public sealed class PersistenceTests : IAsyncLifetime
         var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Single(claimed);
         Assert.Equal(1, claimed[0].ChatId.Primitive.Value);
-        Assert.Equal("Build an app", claimed[0].Project.Title);
+        Assert.Equal("Build an app", claimed[0].Project.Title.Primitive.Value);
         Assert.Equal(LanguageTag.Arabic, claimed[0].LanguageTag);
+        Assert.Equal(1, claimed[0].AttemptCount);
 
         await _stores.MarkSentAsync(Chat(1), Src("mostaql"), "42",
             TelegramMessageId.From(PlainInt.From(555)), CancellationToken.None);
 
-        // Sent rows are no longer claimable.
         var second = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Empty(second);
     }
@@ -162,13 +172,11 @@ public sealed class PersistenceTests : IAsyncLifetime
 
         var first = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Single(first);
+        Assert.Equal(1, first[0].AttemptCount);
 
-        // Duplicate-send regression: a second cycle while the lease is active
-        // must not re-claim the in-flight row.
         var second = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Empty(second);
 
-        // Simulate lease expiry (worker crash mid-batch): push next_retry to the past.
         using (var connection = _factory.CreateConnection())
         using (var expire = connection.CreateCommand())
         {
@@ -179,7 +187,7 @@ public sealed class PersistenceTests : IAsyncLifetime
 
         var third = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Single(third);
-        Assert.Equal(1, third[0].AttemptCount); // attempts consumed before this claim
+        Assert.Equal(2, third[0].AttemptCount); // post-increment attempt count
     }
 
     [Fact]
@@ -195,7 +203,7 @@ public sealed class PersistenceTests : IAsyncLifetime
 
         var claimed = await _stores.ClaimDueAsync(10, CancellationToken.None);
         Assert.Single(claimed);
-        Assert.Equal(1, claimed[0].AttemptCount);
+        Assert.Equal(2, claimed[0].AttemptCount);
     }
 
     [Fact]
@@ -212,13 +220,15 @@ public sealed class PersistenceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Cursor_RoundTrips()
+    public async Task Cursor_RoundTrips_AndResets()
     {
         Assert.Null(await _stores.GetTokenAsync("projects", CancellationToken.None));
         await _stores.SaveTokenAsync("projects", "tok-123", CancellationToken.None);
         Assert.Equal("tok-123", await _stores.GetTokenAsync("projects", CancellationToken.None));
         await _stores.SaveTokenAsync("projects", "tok-456", CancellationToken.None);
         Assert.Equal("tok-456", await _stores.GetTokenAsync("projects", CancellationToken.None));
+        await _stores.ResetTokenAsync("projects", CancellationToken.None);
+        Assert.Null(await _stores.GetTokenAsync("projects", CancellationToken.None));
     }
 
     [Fact]
@@ -226,7 +236,7 @@ public sealed class PersistenceTests : IAsyncLifetime
     {
         await _stores.UpsertProjectsAsync([Project()], CancellationToken.None);
         var claimed = await PrepareClaimAsync();
-        Assert.Contains("flutter", claimed.Project.Skills, StringComparer.Ordinal);
+        Assert.Contains(SkillName.From(Ps("flutter")), claimed.Project.Skills);
     }
 
     [Fact]
@@ -237,7 +247,6 @@ public sealed class PersistenceTests : IAsyncLifetime
         var query = new SavedQueryRef("q1", Src("mostaql"), "category=design&sort=latest");
 
         Assert.True(await _queries.AddAsync(chat, query, CancellationToken.None));
-        // Re-add is idempotent — the (chat_id, query_id) PK absorbs the duplicate.
         Assert.False(await _queries.AddAsync(chat, query, CancellationToken.None));
 
         var listed = await _queries.ListAsync(chat, CancellationToken.None);
@@ -272,7 +281,6 @@ public sealed class PersistenceTests : IAsyncLifetime
         Assert.Contains("q1", distinct, StringComparer.Ordinal);
         Assert.Contains("q2", distinct, StringComparer.Ordinal);
 
-        // Only ACTIVE subscribers holding q1 are match candidates — the paused one is excluded.
         var holders = await _queries.ListSubscribersAsync("q1", CancellationToken.None);
         Assert.Equal(2, holders.Count);
         Assert.All(holders, h => Assert.Equal(SubscriberState.Active, h.State));

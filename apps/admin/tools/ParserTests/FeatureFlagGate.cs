@@ -142,7 +142,7 @@ internal static partial class FeatureFlagGate
         VerifyNoRawFlagLiteralBypasses(check, root);
         VerifyManifestPurity(check, root);
         VerifyWebFlagAbsence(check, root);
-        VerifyDossierParity(check, root, allKeys);
+        VerifyDossierParity(check, root, allKeys, registryText);
     }
 
     /// <summary>
@@ -227,11 +227,32 @@ internal static partial class FeatureFlagGate
     /// <c>owner</c>, <c>review_by</c>, and <c>cleanup_ticket</c> (ff_check fields the
     /// scale tier mandates).
     /// </summary>
-    private static void VerifyDossierParity(Action<string, bool, string?> check, string root, IReadOnlyList<string> allKeys)
+    private static void VerifyDossierParity(Action<string, bool, string?> check, string root, IReadOnlyList<string> allKeys, string registryText)
     {
         string ffDir = Path.Combine(root, "docs", "feature-flags");
+        var registryStatuses = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string line in registryText.Split('\n'))
+        {
+            if (!line.StartsWith("| ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string[] cols = line.Split('|');
+            if (cols.Length >= 7)
+            {
+                string rowKey = cols[1].Trim();
+                string rowStatus = cols[5].Trim();
+                if (rowKey.Contains('.', StringComparison.Ordinal) && rowStatus.Length > 0)
+                {
+                    registryStatuses[rowKey] = rowStatus;
+                }
+            }
+        }
+
         var missing = new List<string>();
         var incomplete = new List<string>();
+        var statusMismatches = new List<string>();
         foreach (string key in allKeys)
         {
             // Dossier dirs are flat: docs/feature-flags/{key}/index.md — the directory
@@ -258,6 +279,16 @@ internal static partial class FeatureFlagGate
             {
                 incomplete.Add($"{key} missing cleanup_ticket field");
             }
+
+            Match statusMatch = Regex.Match(text, @"^status:[^\S\r\n]*(\S+)", RegexOptions.Multiline);
+            if (registryStatuses.TryGetValue(key, out string? registryStatus))
+            {
+                string dossierStatus = statusMatch.Success ? statusMatch.Groups[1].Value.Trim() : "(missing)";
+                if (!string.Equals(dossierStatus, registryStatus, StringComparison.Ordinal))
+                {
+                    statusMismatches.Add($"{key}: dossier={dossierStatus}, registry={registryStatus}");
+                }
+            }
         }
 
         check("feature-flags: every catalog key has a dossier directory (G7)",
@@ -266,6 +297,9 @@ internal static partial class FeatureFlagGate
         check("feature-flags: every dossier carries owner/review_by/cleanup_ticket (G7)",
             incomplete.Count == 0,
             incomplete.Count == 0 ? null : string.Join(" | ", incomplete.Take(8)));
+        check("feature-flags: every dossier status matches docs/feature-flags/README.md (G7)",
+            statusMismatches.Count == 0,
+            statusMismatches.Count == 0 ? null : string.Join(" | ", statusMismatches));
     }
 
     private static void VerifyNoRawFlagLiteralBypasses(Action<string, bool, string?> check, string root)

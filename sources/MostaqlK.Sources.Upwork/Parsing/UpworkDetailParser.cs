@@ -3,6 +3,7 @@ using HtmlAgilityPack;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Models;
+using MostaqlK.Sources.Upwork.Persistence;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -370,17 +371,5 @@ public static class UpworkDetailParser
         return PercentageDecimal.From(PlainDecimal.From(value));
     }
 
-    private static long StableHash(string value)
-    {
-        unchecked
-        {
-            var hash = 17;
-            foreach (var c in value)
-            {
-                hash = hash * 31 + c;
-            }
-
-            return hash & 0x7FFFFFFF;
-        }
-    }
+    private static long StableHash(string value) => UpworkOwnerHash.Compute(value);
 }

@@ -67,13 +67,17 @@ public sealed class UpworkSource : ISourceDescriptor
 
     public RateLimitRpm MaxRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(6));
 
-    // Upwork prices in USD and renders "$15.00 - $35.00/hr" or "$500" — the symbol is a prefix,
-    // so CurrencySuffix stays empty and the formatter's prefix placement applies (contract §7).
+    // Upwork prices in USD and renders "$15.00 - $35.00/hr" or "$500" — the symbol is placed
+    // before the amount via CurrencyPlacement.Prefix (CurrencySuffix is NonEmptyString).
     public NonEmptyString CurrencySuffix { get; } = NonEmptyString.From(PlainString.From("$"));
 
     public CurrencyIso Currency => CurrencyIso.Usd;
 
     public UppercaseString CurrencyIsoCode => Currency.Primitive;
+
+    public CurrencyPlacement CurrencyPlacement => CurrencyPlacement.Prefix;
+
+    public LanguageTag PrimaryLanguage => LanguageTag.English;
 
     // Upwork's client card publishes the client name + country + hire-rate stats on public pages.
     public NonEmptyString? OwnerFallbackMeta => null;
@@ -216,7 +220,7 @@ public sealed class UpworkSource : ISourceDescriptor
     public NonEmptyString SettingsContainerId { get; } = NonEmptyString.From(PlainString.From("upwork"));
 
     public NonEmptyString UserAgent { get; } = NonEmptyString.From(PlainString.From(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"));
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"));
 
     public NonEmptyString AcceptHeader { get; } = NonEmptyString.From(PlainString.From(
         "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));

@@ -24,10 +24,11 @@
 
 | Input | Signal |
 | --- | --- |
-| `TR-007` (SSRF/redirect/downgrade/body-cap) | `SecurityViolation` — terminal, never retried or escalated |
+| `TR-007` / `TR-008` (SSRF/redirect/downgrade/body-cap) | `SecurityViolation` — terminal, never retried or escalated |
+| `TR-004` / `TR-009` (mandatory CFFI unavailable / budget exhausted) | Terminal — never retried |
 | `TR-005` (TLS/WAF block) | `TlsOrWafBlocked` — escalation candidate |
 | `HTTP-007` (WAF challenge / `gokuProps` / HTTP 202) | `WafTokenRequired` — mint-and-retry-once signal |
-| `HTTP-404` family / `HTTP-404`-class not-found code | `Missing` — terminal |
+| `HTTP-004` / `HTTP-404` family / not-found code | `Missing` — terminal |
 | HTTP 429 | `RateLimited429` — abort ladder, honor `Retry-After` (delta and HTTP-date) |
 | Other 4xx | `ClientError4xx` (`Is403Block` set on 403) |
 | 5xx | `ServerError5xx` — retryable only for idempotent requests |

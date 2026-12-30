@@ -125,14 +125,14 @@ internal static class ProjectionFactMapper
         string? persistedBudgetQualityStatus = isSnapshot && reader.FieldCount > 40 && !reader.IsDBNull(40) ? reader.GetString(40) : null;
 
         // Silver canonical budget shape (ADR-0023): columns 29-32 carry
-        // projects.budget_shape/budget_min/budget_max/budget_currency. When the
-        // source declared a shape, it is authoritative — 'unset' rows can never
-        // smuggle bounds into averages/medians, and numeric shapes supply their
-        // own bounds instead of re-parsing display text.
-        string? silverBudgetShape = !reader.IsDBNull(29) ? reader.GetString(29) : null;
-        decimal? silverBudgetMin = !reader.IsDBNull(30) ? (decimal)reader.GetDouble(30) : null;
-        decimal? silverBudgetMax = !reader.IsDBNull(31) ? (decimal)reader.GetDouble(31) : null;
-        string? silverBudgetCurrency = !reader.IsDBNull(32) ? reader.GetString(32) : null;
+        // projects.budget_shape/budget_min/budget_max/budget_currency for
+        // live current rows ONLY. Historical snapshots must never pull mutable
+        // current `projects` budget shape/bounds (prevents retroactive edits
+        // from rewriting immutable snapshot history).
+        string? silverBudgetShape = !isSnapshot && !reader.IsDBNull(29) ? reader.GetString(29) : null;
+        decimal? silverBudgetMin = !isSnapshot && !reader.IsDBNull(30) ? (decimal)reader.GetDouble(30) : null;
+        decimal? silverBudgetMax = !isSnapshot && !reader.IsDBNull(31) ? (decimal)reader.GetDouble(31) : null;
+        string? silverBudgetCurrency = !isSnapshot && !reader.IsDBNull(32) ? reader.GetString(32) : null;
 
         UtcInstant? discoveredAt = ParseUtc(discoveredRaw is null ? null : PlainString.From(discoveredRaw));
         UtcInstant? enrichedAt = ParseUtc(enrichedRaw is null ? null : PlainString.From(enrichedRaw));

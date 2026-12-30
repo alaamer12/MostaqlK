@@ -180,10 +180,9 @@ public static class DashboardEndpoints
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return Problem(new DomainError(
-                NonEmptyString.From(PlainString.From("analytics.audit_failed")),
-                NonEmptyString.From(PlainString.From("The export audit record could not be written.")),
-                NonEmptyString.From(PlainString.From("The export was not started because its required audit record could not be written."))));
+            await Platform.PlatformApiProblemMapper.WriteAsync(
+                context, Platform.PlatformApiErrors.AnalyticsAuditFailed()).ConfigureAwait(false);
+            return Results.Empty;
         }
 
         if (service is not IStreamingExportService streamingService)

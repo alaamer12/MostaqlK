@@ -62,6 +62,12 @@ public sealed class CookieStore
     /// <summary>True when this source's jar still accepts development cookie/env fallbacks.</summary>
     public PlainBool DevelopmentFallbacksEnabled => _cookieJar.DevelopmentFallbacksEnabled;
 
+    /// <summary>Raised on this store whenever session cookies are saved or cleared.</summary>
+    public event Action? CookiesChanged;
+
+    /// <summary>Global notification raised whenever any source saves or clears session cookies.</summary>
+    public static event Action<SourceId>? AnyCookiesChanged;
+
     /// <summary>When the stored cookie was last uploaded (UTC), or <c>null</c> if never.</summary>
     public UtcTimestamp? UpdatedAtUtc { get; private set; }
 
@@ -140,6 +146,7 @@ public sealed class CookieStore
 
         _cookieHeader = cookie;
         UpdatedAtUtc = UtcTimestamp.Now(_clock);
+        RaiseCookiesChanged();
         return Result<NonNegativeInt>.Ok(CookieCount);
     }
 
@@ -172,6 +179,20 @@ public sealed class CookieStore
         _cookieHeader = null;
         UpdatedAtUtc = null;
         _authorityBus?.Publish(new SessionCookiesInvalidated(_descriptor.Id));
+        RaiseCookiesChanged();
         return Result<PlainBool>.Ok(PlainBool.True);
+    }
+
+    private void RaiseCookiesChanged()
+    {
+        try
+        {
+            CookiesChanged?.Invoke();
+            AnyCookiesChanged?.Invoke(_descriptor.Id);
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("CookieStore.CookiesChanged"), ex);
+        }
     }
 }

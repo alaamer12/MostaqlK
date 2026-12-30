@@ -57,6 +57,16 @@ public static class PlatformApiRequestFilter
         http.Response.Headers["Vary"] = "Authorization, X-Api-Key, Accept-Language";
         http.Response.Headers["Cache-Control"] = "private, no-store";
 
+        // HPP guard: single-valued query parameters must not appear more than once.
+        foreach (var singleKey in new[] { V1ApiRoutes.Query.MaxPageSize, V1ApiRoutes.Query.PageToken, V1ApiRoutes.Query.Filter })
+        {
+            if (http.Request.Query.TryGetValue(singleKey, out var paramValues) && paramValues.Count > 1)
+            {
+                await PlatformApiProblemMapper.WriteAsync(http, PlatformApiErrors.DuplicateQueryParameter(singleKey));
+                return Results.Empty;
+            }
+        }
+
         // NFC ingress guard (contract §5.3/H1): free-text query inputs must be NFC-normalized.
         foreach (var key in new[] { V1ApiRoutes.Query.Filter, V1ApiRoutes.Query.FieldMask, V1ApiRoutes.Query.PageToken })
         {

@@ -17,6 +17,7 @@ using MostaqlK.Types.Primitives;
 using MostaqlK.UI.Chrome;
 using MostaqlK.UI.Controls;
 using MostaqlK.UI.DesignSystem;
+using MostaqlK.UI.Feedback;
 using MostaqlK.UI.PlatformComponents;
 using MostaqlK.UI.Sheets;
 using Shell = Microsoft.Maui.Controls.Shell;
@@ -47,6 +48,7 @@ public sealed class InfoPage : ContentPage
     private readonly SourcePipelineOrchestrator? _orchestrator;
     private readonly IMobileSheetService? _sheets;
     private readonly IHapticService? _haptics;
+    private readonly IToastService? _toast;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private readonly MobileBackBar _bar;
     private InfoDocumentKind _docKind = InfoDocumentKind.About;
@@ -78,6 +80,7 @@ public sealed class InfoPage : ContentPage
         _orchestrator = services?.GetService<SourcePipelineOrchestrator>();
         _sheets = services?.GetService<IMobileSheetService>();
         _haptics = services?.GetService<IHapticService>();
+        _toast = services?.GetService<IToastService>();
 
         Title = string.Empty;
         FlowDirection = FlowDirection.RightToLeft;
@@ -266,7 +269,7 @@ public sealed class InfoPage : ContentPage
         try
         {
             var activeSource = _globalStatus?.ActiveSource ?? SourceId.LegacyDefaultSource;
-
+            string syncText;
             if (_orchestrator is not null)
             {
                 try
@@ -281,35 +284,45 @@ public sealed class InfoPage : ContentPage
                     var interval = pipeline.Poll.PollIntervalSeconds.Primitive.Value;
                     var workers = pipeline.Pool.WorkerCount.Value;
                     var name = descriptor?.DisplayNameAr.Value ?? activeSource.ToString();
-                    syncLabel.Text = $"{name} — {state} · كل {interval} ث · {workers} عمال";
+                    syncText = $"{name} — {state} · كل {interval} ث · {workers} عمال";
                 }
                 catch (KeyNotFoundException)
                 {
-                    syncLabel.Text = "لا يوجد محرك نشط";
+                    syncText = "لا يوجد محرك نشط";
                 }
             }
             else
             {
-                syncLabel.Text = "غير متاح";
+                syncText = "غير متاح";
             }
 
+            string trackedText;
             if (_projects is not null)
             {
                 var counted = await _projects.CountTrackedAsync(activeSource).ConfigureAwait(false);
-                trackedLabel.Text = counted.IsOk.Value
+                trackedText = counted.IsOk.Value
                     ? counted.Value.Tracked.Value.ToString("N0", CultureInfo.InvariantCulture) + " مشروع"
                     : "تعذّر القراءة";
             }
             else
             {
-                trackedLabel.Text = "غير متاح";
+                trackedText = "غير متاح";
             }
+
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                syncLabel.Text = syncText;
+                trackedLabel.Text = trackedText;
+            }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             InteractionLogger.Fault(PlainString.From("InfoPage.RuntimeRows"), ex);
-            syncLabel.Text = "خطأ";
-            trackedLabel.Text = "خطأ";
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                syncLabel.Text = "خطأ";
+                trackedLabel.Text = "خطأ";
+            }).ConfigureAwait(false);
         }
     }
 
@@ -503,7 +516,12 @@ public sealed class InfoPage : ContentPage
             }
         }
 
-        await Clipboard.Default.SetTextAsync(string.Join('\n', lines));
+        var payload = string.Join('\n', lines);
+        await MainThread.InvokeOnMainThreadAsync(() => Clipboard.Default.SetTextAsync(payload));
+        if (_toast is not null)
+        {
+            await _toast.ShowAsync("تم نسخ ملخص التشخيص");
+        }
     }
 
     [MostaqlK.Core.ErrorOutcome(MostaqlK.Core.ErrorOutcome.Handled, Label = "InfoPage_ShareDiagnosticsAsync")]
@@ -511,10 +529,15 @@ public sealed class InfoPage : ContentPage
     {
         if (!File.Exists(AppPaths.LogFilePath))
         {
+            if (_toast is not null)
+            {
+                await _toast.ShowAsync("لا يوجد سجل تشخيص لمشاركته بعد");
+            }
             return;
         }
 
-        await Share.Default.RequestAsync(new ShareFileRequest(new ShareFile(AppPaths.LogFilePath)));
+        await MainThread.InvokeOnMainThreadAsync(() =>
+            Share.Default.RequestAsync(new ShareFileRequest(new ShareFile(AppPaths.LogFilePath))));
     }
 
     private void ShowTerms()

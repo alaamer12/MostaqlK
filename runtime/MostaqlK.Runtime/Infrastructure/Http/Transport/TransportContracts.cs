@@ -106,4 +106,12 @@ public interface IWafTokenProvider
 {
     /// <summary>Attempts to mint a fresh session token; returns the <c>Cookie</c> header value or null.</summary>
     public Task<string?> MintAsync(ISourceDescriptor descriptor, Uri url, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Drops any cached token for <paramref name="descriptor"/> so the next
+    /// <see cref="MintAsync"/> call forces a fresh mint instead of replaying a rejected token.
+    /// </summary>
+    public void Invalidate(ISourceDescriptor descriptor)
+    {
+    }
 }

@@ -1,4 +1,5 @@
 using MostaqlK.Telegram.Core;
+using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Telegram.Infrastructure.Persistence;
 
@@ -9,5 +10,6 @@ namespace MostaqlK.Telegram.Infrastructure.Persistence;
 internal static class StorageText
 {
     /// <summary>Returns <paramref name="value"/> with unpaired surrogates replaced by U+FFFD; null stays null.</summary>
-    public static string? Sanitize(string? value) => Utf16Text.Sanitize(value);
+    public static string? Sanitize(string? value) =>
+        value is null ? null : Utf16Text.Sanitize(PlainString.From(value))?.Value;
 }

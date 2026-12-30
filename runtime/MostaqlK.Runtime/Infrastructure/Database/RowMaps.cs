@@ -75,6 +75,13 @@ internal static class RowMaps
         public string url { get; set; } = string.Empty;
         public string? client_name { get; set; }
         public string? client_meta { get; set; }
+        public string? budget_shape { get; set; }
+        public double? budget_min { get; set; }
+        public double? budget_max { get; set; }
+        public string? budget_currency { get; set; }
+        public string? duration_shape { get; set; }
+        public string? client_identity_state { get; set; }
+        public string? bronze_synced_at_utc { get; set; }
         public int? publish_time_number { get; set; }
         public string? publish_time_text { get; set; }
         public int? proposal_count { get; set; }
@@ -111,6 +118,13 @@ internal static class RowMaps
         public string? enrichment_error_at { get; set; }
         public string? project_status { get; set; }
         public string? client_meta { get; set; }
+        public string? budget_shape { get; set; }
+        public double? budget_min { get; set; }
+        public double? budget_max { get; set; }
+        public string? budget_currency { get; set; }
+        public string? duration_shape { get; set; }
+        public string? client_identity_state { get; set; }
+        public string? bronze_synced_at_utc { get; set; }
         public int? publish_time_number { get; set; }
         public string? publish_time_text { get; set; }
         public int? proposal_count { get; set; }
@@ -203,6 +217,13 @@ internal static class RowMaps
         public string url { get; set; } = string.Empty;
         public string? client_name { get; set; }
         public string? client_meta { get; set; }
+        public string? budget_shape { get; set; }
+        public double? budget_min { get; set; }
+        public double? budget_max { get; set; }
+        public string? budget_currency { get; set; }
+        public string? duration_shape { get; set; }
+        public string? client_identity_state { get; set; }
+        public string? bronze_synced_at_utc { get; set; }
         public int? publish_time_number { get; set; }
         public string? publish_time_text { get; set; }
         public int? proposal_count { get; set; }
@@ -287,6 +308,27 @@ internal static class RowMaps
                 : null,
             ProjectStatus = ToProjectStatus(row.project_status),
             ClientMeta = ToClientMeta(row.client_meta),
+            BudgetShape = row.budget_shape is not null && BudgetShapeKindExtensions.TryParse(PlainString.From(row.budget_shape), out var bShape)
+                ? bShape
+                : null,
+            BudgetMin = row.budget_min is { } bMin && NonNegativeDecimal.TryFrom(PlainDecimal.From((decimal)bMin), out var decMin)
+                ? decMin
+                : null,
+            BudgetMax = row.budget_max is { } bMax && NonNegativeDecimal.TryFrom(PlainDecimal.From((decimal)bMax), out var decMax)
+                ? decMax
+                : null,
+            BudgetCurrency = row.budget_currency is not null && CurrencyIso.TryFrom(PlainString.From(row.budget_currency), out var bCur)
+                ? bCur
+                : null,
+            DurationShape = row.duration_shape is not null && DurationShapeKindExtensions.TryParse(PlainString.From(row.duration_shape), out var dShape)
+                ? dShape
+                : null,
+            ClientIdentityState = row.client_identity_state is not null && ClientIdentityStateExtensions.TryParse(PlainString.From(row.client_identity_state), out var cState)
+                ? cState
+                : null,
+            BronzeSyncedAtUtc = CanonicalTimestamp.TryParseUtc(row.bronze_synced_at_utc, out DateTimeOffset bronzeSyncedAt)
+                ? UtcTimestamp.From(UtcInstant.From(bronzeSyncedAt))
+                : null,
             ExecutorName = ToPersonName(row.executor_name),
             PublishTimeNumber = NonNegativeInt.From(PlainInt.From(Math.Max(0, row.publish_time_number ?? 0))),
             PublishTimeText = PlainString.From(row.publish_time_text),

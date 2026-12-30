@@ -47,6 +47,7 @@ internal static class Program
             TestFreshInstallHasExecutorColumn(Path.Combine(dir, "fresh2.db"));
             TestV5ToV6BacklogOutcomeUpgrade(Path.Combine(dir, "v5.db"));
             TestV13ToV14ThreeNFNormalization(Path.Combine(dir, "v13.db"));
+            TestV15ToV16MedallionUpgrade(Path.Combine(dir, "v15.db"));
             TestMedallionShapeContract(Path.Combine(dir, "medallion.db"));
             TestV3ToV4ExecutorUpgrade(Path.Combine(dir, "v3.db"));
             TestCrossSourceCollision(Path.Combine(dir, "upgrade.db"));
@@ -827,8 +828,8 @@ internal static class Program
             // v16: the rigid v14 contract/url triggers are replaced by the
             // shape-consistent medallion set; URL shape checks moved to Bronze.
             Check(SingleScalar(connection,
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_budget_bounds_ins','trg_projects_budget_bounds_upd','trg_projects_budget_bounds_order_ins','trg_projects_budget_bounds_order_upd','trg_projects_duration_bucket_ins','trg_projects_duration_bucket_upd','trg_projects_budget_shape_text_ins','trg_projects_budget_shape_text_upd','trg_projects_enriched_contract_ins','trg_projects_enriched_contract_upd');") == 10,
-                "all ten medallion projects triggers present after the rebuild");
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_budget_bounds_ins','trg_projects_budget_bounds_upd','trg_projects_budget_bounds_order_ins','trg_projects_budget_bounds_order_upd','trg_projects_duration_bucket_ins','trg_projects_duration_bucket_upd','trg_projects_duration_unset_ins','trg_projects_duration_unset_upd','trg_projects_client_identity_ins','trg_projects_client_identity_upd','trg_projects_budget_shape_text_ins','trg_projects_budget_shape_text_upd','trg_projects_enriched_contract_ins','trg_projects_enriched_contract_upd');") == 14,
+                "all fourteen medallion projects triggers present after the rebuild");
             Check(SingleScalar(connection,
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_url_shape_ins','trg_projects_url_shape_upd');") == 0,
                 "url shape triggers moved out of Core into source Bronze schemas");
@@ -860,6 +861,266 @@ internal static class Program
             }
         }
     }
+
+    /// <summary>
+    /// Builds a genuine historical v15 database (no v16 shape columns, carrying
+    /// the rigid v11/v14 enriched-contract triggers and v12 URL triggers),
+    /// seeds enriched legacy rows with the retired 'Elharefa client' and
+    /// 'Upwork client' fabrications, and proves 0016 drops the old triggers
+    /// before backfilling so the upgrade succeeds cleanly.
+    /// </summary>
+    private static void TestV15ToV16MedallionUpgrade(string dbPath)
+    {
+        Console.WriteLine("== v15 -> v16 medallion upgrade (legacy fabricated client names) ==");
+        File.Delete(dbPath);
+        using (var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString()))
+        {
+            raw.Open();
+            Exec(raw, V15SchemaSql);
+            Exec(raw, """
+                INSERT INTO projects
+                    (project_id, source_id, site_project_id, title, url, client_name,
+                     description, budget, delivery_days, renewal_period, project_status,
+                     enrichment_status, discovered_at, enriched_at)
+                VALUES
+                    (3001, 'elharefa', 3001, 'Elharefa job', 'https://www.elharefa.com/jobs/elharefa-job', 'Elharefa client',
+                     'desc', '500 - 900 EGP', 14, NULL, 'Open',
+                     'Enriched', '2026-11-01T10:00:00Z', '2026-11-01T11:00:00Z'),
+                    (4001, 'upwork', 4001, 'Upwork job', 'https://www.upwork.com/jobs/upwork-job_~024001', 'Upwork client',
+                     'desc', '$25.00 - $45.00/hr', 30, NULL, 'Open',
+                     'Enriched', '2026-11-02T10:00:00Z', '2026-11-02T11:00:00Z'),
+                    (5001, 'mostaql', 5001, 'Mostaql named', 'https://mostaql.com/project/5001-named', 'Real Client',
+                     'desc', '$100 - $250', 7, NULL, 'Open',
+                     'Enriched', '2026-11-03T10:00:00Z', '2026-11-03T11:00:00Z'),
+                    (5002, 'mostaql', 5002, 'Mostaql recurring', 'https://mostaql.com/project/5002-rec', 'Real Client',
+                     'desc', '$500', NULL, 'monthly', 'Open',
+                     'Enriched', '2026-11-04T10:00:00Z', '2026-11-04T11:00:00Z'),
+                    (5003, 'mostaql', 5003, 'Mostaql pending', 'https://mostaql.com/project/5003-pend', NULL,
+                     NULL, NULL, NULL, NULL, NULL,
+                     'Pending', '2026-11-05T10:00:00Z', NULL);
+                PRAGMA user_version = 15;
+                """);
+        }
+
+        var factory = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
+        using (var connection = factory.CreateConnection())
+        {
+            Check(GetUserVersion(connection) == CurrentSchemaVersion, "v15 database upgraded cleanly to v16");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM projects WHERE project_id = 3001 AND client_name IS NULL AND client_identity_state = 'auth_gated';") == 1,
+                "legacy 'Elharefa client' cleared to NULL with client_identity_state='auth_gated'");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM projects WHERE project_id = 4001 AND client_name IS NULL AND client_identity_state = 'anonymous';") == 1,
+                "legacy 'Upwork client' cleared to NULL with client_identity_state='anonymous'");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM projects WHERE project_id = 5001 AND client_name = 'Real Client' AND client_identity_state = 'named' AND duration_shape = 'exact_days';") == 1,
+                "real client preserved as 'named' with duration_shape='exact_days'");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM projects WHERE project_id = 5002 AND duration_shape = 'recurring';") == 1,
+                "renewal_period row backfilled to duration_shape='recurring'");
+            Check(SingleScalar(connection,
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name IN ('trg_projects_url_shape_ins','trg_projects_url_shape_upd');") == 0,
+                "v12 URL shape triggers retired from Core on v15->v16 upgrade");
+            Check(SingleScalar(connection, "PRAGMA foreign_keys;") == 1,
+                "PRAGMA foreign_keys restored to ON after v15->v16 upgrade");
+            Check(SingleScalar(connection, "SELECT COUNT(*) FROM pragma_foreign_key_check;") == 0,
+                "zero FK violations after v15->v16 upgrade");
+        }
+
+        // Idempotent re-run must remain a no-op.
+        var rerun = new SqliteConnectionFactory(FilePathBrand.From(PlainString.From(dbPath)));
+        using (var connection = rerun.CreateConnection())
+        {
+            Check(GetUserVersion(connection) == CurrentSchemaVersion, "v15->v16 upgrade is idempotent on re-run");
+        }
+    }
+
+    private const string V15SchemaSql = """
+        CREATE TABLE IF NOT EXISTS projects (
+            project_id INTEGER PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            url TEXT NOT NULL,
+            client_name TEXT,
+            client_meta TEXT,
+            publish_time_number INTEGER,
+            publish_time_text TEXT,
+            proposal_count INTEGER,
+            proposal_count_text TEXT,
+            description TEXT,
+            budget TEXT,
+            project_type TEXT,
+            renewal_period TEXT,
+            delivery_days INTEGER,
+            project_status TEXT,
+            executor_name TEXT,
+            owner_id INTEGER,
+            enrichment_status TEXT NOT NULL DEFAULT 'Pending',
+            enrichment_error TEXT,
+            enrichment_error_at TEXT,
+            discovered_at TEXT NOT NULL,
+            enriched_at TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_projects_source_site ON projects(source_id, site_project_id);
+        CREATE INDEX IF NOT EXISTS ix_projects_source_id_project_id ON projects(source_id, project_id);
+
+        CREATE TABLE IF NOT EXISTS owners (
+            source_id TEXT NOT NULL,
+            owner_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            profile_url TEXT,
+            avatar_url TEXT,
+            rating REAL,
+            completed_projects_count INTEGER,
+            hiring_rate_percent REAL,
+            registered_at TEXT,
+            open_projects_count INTEGER,
+            in_progress_projects_count INTEGER,
+            ongoing_communications_count INTEGER,
+            last_seen_at TEXT NOT NULL,
+            PRIMARY KEY (source_id, owner_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_read_state (
+            source_id TEXT NOT NULL,
+            site_project_id INTEGER NOT NULL,
+            read_at_utc TEXT NOT NULL,
+            PRIMARY KEY (source_id, site_project_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_skills (
+            project_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            url TEXT,
+            PRIMARY KEY (project_id, name),
+            FOREIGN KEY (project_id) REFERENCES projects (project_id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS assets (
+            asset_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL,
+            file_name TEXT NOT NULL,
+            url TEXT,
+            raw_url TEXT,
+            local_path TEXT,
+            size_bytes INTEGER,
+            extension TEXT,
+            requires_auth INTEGER NOT NULL DEFAULT 0,
+            size_text TEXT,
+            FOREIGN KEY (project_id) REFERENCES projects (project_id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS source_attribute_definitions (
+            source_id TEXT NOT NULL,
+            attribute_key TEXT NOT NULL,
+            section TEXT NOT NULL,
+            label TEXT,
+            value_kind TEXT NOT NULL,
+            unit TEXT,
+            PRIMARY KEY (source_id, attribute_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS project_attributes (
+            project_id INTEGER NOT NULL,
+            attribute_key TEXT NOT NULL,
+            section TEXT NOT NULL,
+            ordinal INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
+            raw_value TEXT,
+            normalized_value TEXT,
+            value_kind TEXT NOT NULL,
+            unit TEXT,
+            captured_at_utc TEXT NOT NULL,
+            PRIMARY KEY (project_id, attribute_key, ordinal),
+            FOREIGN KEY (project_id) REFERENCES projects (project_id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS owner_attributes (
+            source_id TEXT NOT NULL,
+            owner_id INTEGER NOT NULL,
+            attribute_key TEXT NOT NULL,
+            section TEXT NOT NULL,
+            ordinal INTEGER NOT NULL DEFAULT 0 CHECK (ordinal >= 0),
+            raw_value TEXT,
+            normalized_value TEXT,
+            value_kind TEXT NOT NULL,
+            unit TEXT,
+            captured_at_utc TEXT NOT NULL,
+            PRIMARY KEY (source_id, owner_id, attribute_key, ordinal),
+            FOREIGN KEY (source_id, owner_id) REFERENCES owners (source_id, owner_id) ON DELETE CASCADE,
+            FOREIGN KEY (source_id, attribute_key) REFERENCES source_attribute_definitions (source_id, attribute_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS discovery_backlog (
+            source_id TEXT NOT NULL,
+            project_id INTEGER NOT NULL,
+            discovered_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            retry_count INTEGER DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'pending',
+            last_error_code TEXT,
+            last_error_at TEXT,
+            PRIMARY KEY (source_id, project_id)
+        );
+
+        CREATE VIRTUAL TABLE IF NOT EXISTS projects_fts USING fts5(
+            project_id UNINDEXED,
+            title,
+            description,
+            skills,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+
+        CREATE TRIGGER IF NOT EXISTS trg_projects_enriched_contract_ins
+        BEFORE INSERT ON projects
+        WHEN NEW.enrichment_status = 'Enriched'
+         AND (NEW.budget IS NULL
+              OR NEW.project_status IS NULL
+              OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL)
+              OR NEW.client_name IS NULL
+              OR NEW.client_name = ''
+              OR NEW.enriched_at IS NULL)
+        BEGIN
+            SELECT RAISE(ABORT, 'projects: Enriched row violates the detail contract');
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_projects_enriched_contract_upd
+        BEFORE UPDATE ON projects
+        WHEN NEW.enrichment_status = 'Enriched'
+         AND (OLD.enrichment_status IS NOT 'Enriched'
+              OR NEW.budget IS NOT OLD.budget
+              OR NEW.project_status IS NOT OLD.project_status
+              OR NEW.delivery_days IS NOT OLD.delivery_days
+              OR NEW.renewal_period IS NOT OLD.renewal_period
+              OR NEW.client_name IS NOT OLD.client_name
+              OR NEW.enriched_at IS NOT OLD.enriched_at)
+         AND (NEW.budget IS NULL
+              OR NEW.project_status IS NULL
+              OR (NEW.delivery_days IS NULL AND NEW.renewal_period IS NULL)
+              OR NEW.client_name IS NULL
+              OR NEW.client_name = ''
+              OR NEW.enriched_at IS NULL)
+        BEGIN
+            SELECT RAISE(ABORT, 'projects: Enriched row violates the detail contract');
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_projects_url_shape_ins
+        BEFORE INSERT ON projects
+        WHEN NEW.url IS NOT NULL
+         AND ((NEW.source_id = 'mostaql' AND NEW.url NOT LIKE 'https://mostaql.com/%')
+              OR (NEW.source_id = 'nafezly' AND NEW.url NOT LIKE 'https://nafezly.com/%'))
+        BEGIN
+            SELECT RAISE(ABORT, 'projects: placeholder v12 trigger');
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS trg_projects_url_shape_upd
+        BEFORE UPDATE ON projects
+        WHEN NEW.url IS NOT NULL
+         AND ((NEW.source_id = 'mostaql' AND NEW.url NOT LIKE 'https://mostaql.com/%')
+              OR (NEW.source_id = 'nafezly' AND NEW.url NOT LIKE 'https://nafezly.com/%'))
+        BEGIN
+            SELECT RAISE(ABORT, 'projects: placeholder v12 trigger');
+        END;
+        """;
 
     /// <summary>
     /// v16 medallion contract proof (ADR-0023): the shape-consistent triggers
@@ -963,6 +1224,18 @@ internal static class Program
             budget: null, client: "Client", days: 10, renewal: null,
             bshape: "exact", bmin: 500, bmax: 500, bcur: "USD",
             dshape: "exact_days", cidentity: "named", expectSuccess: false);
+        TryInsert("anonymous client carrying client_name rejected",
+            budget: "$500 USD", client: "Fake Name", days: 10, renewal: null,
+            bshape: "qualitative", bmin: null, bmax: null, bcur: null,
+            dshape: "exact_days", cidentity: "anonymous", expectSuccess: false);
+        TryInsert("auth_gated client carrying client_name rejected",
+            budget: "$500 USD", client: "Fake Name", days: 10, renewal: null,
+            bshape: "qualitative", bmin: null, bmax: null, bcur: null,
+            dshape: "exact_days", cidentity: "auth_gated", expectSuccess: false);
+        TryInsert("unset duration carrying delivery_days rejected",
+            budget: "$500 USD", client: "Client", days: 10, renewal: null,
+            bshape: "qualitative", bmin: null, bmax: null, bcur: null,
+            dshape: "unset", cidentity: "named", expectSuccess: false);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Sources;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
+using MostaqlK.Sources.Upwork;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -23,20 +24,52 @@ internal static class CurrencyPlacementContract
         // compile if this gate reached for it directly.
         ISourceDescriptor mostaql = MostaqlSource.Instance;
         ISourceDescriptor nafezly = NafezlySource.Instance;
+        ISourceDescriptor upwork = UpworkSource.Instance;
 
         check("the site measured printing «$100.00 - $250.00» declares a prefix",
             mostaql.CurrencyPlacement == CurrencyPlacement.Prefix, mostaql.CurrencyPlacement.ToString());
         check("the site measured printing «10 - 25 $» declares a suffix",
             nafezly.CurrencyPlacement == CurrencyPlacement.Suffix, nafezly.CurrencyPlacement.ToString());
+        check("upwork declares a prefix currency placement",
+            upwork.CurrencyPlacement == CurrencyPlacement.Prefix, upwork.CurrencyPlacement.ToString());
+
+        // Elharefa is not a direct ProjectReference of ParserTests; verify via loaded assembly
+        // when present and otherwise verify ElharefaSource.cs does not override Prefix.
+        ISourceDescriptor? elharefaLoaded = BrandIconContract.ModuleTypes()
+            .Where(static t => string.Equals(t.Name, "ElharefaSource", StringComparison.Ordinal))
+            .Select(static t => t.GetProperty("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null) as ISourceDescriptor)
+            .FirstOrDefault(static d => d is not null);
+        if (elharefaLoaded is not null)
+        {
+            check("elharefa declares a suffix currency placement",
+                elharefaLoaded.CurrencyPlacement == CurrencyPlacement.Suffix,
+                elharefaLoaded.CurrencyPlacement.ToString());
+        }
+        else
+        {
+            string elharefaSourcePath = RepoPaths.SourceElharefaPath(root, "ElharefaSource.cs");
+            string elharefaText = File.Exists(elharefaSourcePath) ? File.ReadAllText(elharefaSourcePath) : string.Empty;
+            check("elharefa declares or inherits a suffix currency placement",
+                File.Exists(elharefaSourcePath)
+                && !elharefaText.Contains("CurrencyPlacement.Prefix", StringComparison.Ordinal),
+                elharefaSourcePath);
+        }
 
         // The §4.1 strings themselves, in the shape each page shows them.
         check("a prefix site's budget reads like its own page",
             BudgetFormatter.Format(PlainString.From("الميزانية $100.00 - $250.00"), mostaql.CurrencySuffix, mostaql.CurrencyPlacement).Value
             == "$ 100 - 250",
             BudgetFormatter.Format(PlainString.From("الميزانية $100.00 - $250.00"), PlainString.From("$"), CurrencyPlacement.Prefix).Value);
+        check("upwork's prefix budget keeps the currency marker before the range",
+            BudgetFormatter.Format(PlainString.From("$100.00 - $250.00"), upwork.CurrencySuffix, upwork.CurrencyPlacement).Value
+            == "$ 100 - 250",
+            BudgetFormatter.Format(PlainString.From("$100.00 - $250.00"), upwork.CurrencySuffix, upwork.CurrencyPlacement).Value);
         check("a suffix site's budget reads like its own fixture",
             BudgetFormatter.Format(PlainString.From("10 - 25 $"), nafezly.CurrencySuffix, nafezly.CurrencyPlacement).Value
             == "10 - 25 $");
+        check("elharefa's suffix budget keeps the currency marker after the range",
+            BudgetFormatter.Format(PlainString.From("100 - 250 ج.م"), PlainString.From("ج.م"), CurrencyPlacement.Suffix).Value
+            == "100 - 250 ج.م");
         check("a single amount keeps its site's placement",
             BudgetFormatter.Format(PlainString.From("$420.00"), PlainString.From("$"), CurrencyPlacement.Prefix).Value == "$ 420"
             && BudgetFormatter.Format(PlainString.From("420 $"), PlainString.From("$"), CurrencyPlacement.Suffix).Value == "420 $");
@@ -53,9 +86,13 @@ internal static class CurrencyPlacementContract
         check("the formatter names no site",
             !formatterText.Contains("\"mostaql\"", StringComparison.OrdinalIgnoreCase)
             && !formatterText.Contains("\"nafezly\"", StringComparison.OrdinalIgnoreCase)
+            && !formatterText.Contains("\"upwork\"", StringComparison.OrdinalIgnoreCase)
+            && !formatterText.Contains("\"elharefa\"", StringComparison.OrdinalIgnoreCase)
             && !formatterText.Contains("SourceId.Mostaql", StringComparison.Ordinal)
             && !formatterText.Contains("SourceId.Nafezly", StringComparison.Ordinal)
-            && !formatterText.Contains("SourceId.V3Nafezly", StringComparison.Ordinal));
+            && !formatterText.Contains("SourceId.V3Nafezly", StringComparison.Ordinal)
+            && !formatterText.Contains("SourceId.Upwork", StringComparison.Ordinal)
+            && !formatterText.Contains("SourceId.Elharefa", StringComparison.Ordinal));
 
         // And every caller must ask the descriptor, or the fix only reaches half the surfaces.
         var scanned = 0;

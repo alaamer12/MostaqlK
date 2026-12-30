@@ -1,6 +1,8 @@
+using MostaqlK.Telegram.Core;
 using MostaqlK.Types.Brands;
+using MostaqlK.Types.Primitives;
 
-namespace MostaqlK.Telegram.Core;
+namespace MostaqlK.Telegram.Localization;
 
 /// <summary>
 /// OCP copy contract: every user-visible string the bot emits, keyed by language.
@@ -15,8 +17,12 @@ public interface ITelegramCopyPack
     public string SourcePickerPrompt(LanguageTag languageTag, int sourceCount);
     public string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount);
     public string NextStep(LanguageTag languageTag);
+    public string PrevPage(LanguageTag languageTag);
+    public string NextPage(LanguageTag languageTag);
     public string ConfirmStep(LanguageTag languageTag);
     public string ConfirmPrompt(LanguageTag languageTag);
+    public string ConfirmSummary(LanguageTag languageTag, string sources, string categories);
+    public string AllOption(LanguageTag languageTag);
     public string RestartLabel(LanguageTag languageTag);
     public string WelcomeActive(LanguageTag languageTag);
     public string Paused();
@@ -49,13 +55,23 @@ public interface ITelegramCopyPack
     public string LabelDuration(LanguageTag languageTag);
     public string LabelSkills(LanguageTag languageTag);
     public string LabelSource(LanguageTag languageTag);
+    public string LabelClient(LanguageTag languageTag);
     public string OpenProject(LanguageTag languageTag);
     public string DigestHeader(LanguageTag languageTag, int count);
     public string NewProjectAlert(LanguageTag languageTag);
 
+    // --- Medallion v16 honest shape labels ---
+    public string BudgetUnset(LanguageTag languageTag);
+    public string BudgetQualitative(LanguageTag languageTag);
+    public string DurationUnset(LanguageTag languageTag);
+    public string DurationBucket(LanguageTag languageTag);
+    public string ClientAnonymous(LanguageTag languageTag);
+    public string ClientAuthGated(LanguageTag languageTag);
+
     // --- Access-vessel verdicts (ADR-0021; renderer owns the verdict→copy mapping) ---
     public string AccessUpgradePrompt(LanguageTag languageTag, string requiredPlan);
     public string AccessUpgradeLabel(LanguageTag languageTag);
+    public string AccessUpgradeRecorded(LanguageTag languageTag);
     public string AccessQuotaPrompt(LanguageTag languageTag, string metric, int used, int limit);
     public string AccessQuotaLabel(LanguageTag languageTag);
     public string AccessUnavailableSource(LanguageTag languageTag, string reason);
@@ -88,6 +104,9 @@ public static class BuiltInTelegramCopyPacks
         return English.Instance;
     }
 
+    private static string Esc(string? value) =>
+        TelegramHtmlEscaper.Escape(PlainString.From(value)).Value;
+
     private sealed class Arabic : ITelegramCopyPack
     {
         public static readonly Arabic Instance = new();
@@ -98,9 +117,14 @@ public static class BuiltInTelegramCopyPacks
         public string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount) =>
             "اختر التصنيفات التي تهمك (اتركها فارغة لتصلك كل المشاريع):";
         public string NextStep(LanguageTag languageTag) => "التالي ←";
+        public string PrevPage(LanguageTag languageTag) => "→ السابق";
+        public string NextPage(LanguageTag languageTag) => "المزيد ←";
         public string ConfirmStep(LanguageTag languageTag) => "تأكيد ✓";
         public string ConfirmPrompt(LanguageTag languageTag) =>
             "هل هذه تفضيلاتك؟ اضغط تأكيد لتفعيل التنبيهات.";
+        public string ConfirmSummary(LanguageTag languageTag, string sources, string categories) =>
+            $"هل هذه تفضيلاتك؟ اضغط تأكيد لتفعيل التنبيهات.\n\nالمنصات: {Esc(sources)}\nالتصنيفات: {Esc(categories)}";
+        public string AllOption(LanguageTag languageTag) => "الكل";
         public string RestartLabel(LanguageTag languageTag) => "البدء من جديد";
         public string WelcomeActive(LanguageTag languageTag) =>
             "تم! ستصلك تنبيهات المشاريع الجديدة المطابقة لتفضيلاتك.\n\nالأوامر: /prefs لتعديل التفضيلات · /pause للإيقاف المؤقت · /lang للغة · /stop لإلغاء الاشتراك";
@@ -112,7 +136,7 @@ public static class BuiltInTelegramCopyPacks
         public string UnknownCommand(LanguageTag languageTag) => "أمر غير معروف. /help لعرض الأوامر.";
         public string LanguagePicker(LanguageTag languageTag) => "اختر اللغة / Choose language:";
         public string LanguageSet(LanguageTag languageTag) => "تم تغيير اللغة.";
-        public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
+        public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag).Value;
         public string SignupsPaused() => "التسجيلات الجديدة متوقفة مؤقتاً. حاول مرة أخرى لاحقاً.";
         public string FilterPrompt(LanguageTag languageTag) =>
             "ألصق رابط صفحة المشاريع أو معاملات البحث (مثال: category=development&amp;sort=latest) وسأتحقق منها ثم أفعّل التنبيهات المطابقة.";
@@ -147,21 +171,31 @@ public static class BuiltInTelegramCopyPacks
         public string LabelDuration(LanguageTag languageTag) => "المدة";
         public string LabelSkills(LanguageTag languageTag) => "المهارات";
         public string LabelSource(LanguageTag languageTag) => "المنصة";
+        public string LabelClient(LanguageTag languageTag) => "العميل";
         public string OpenProject(LanguageTag languageTag) => "فتح المشروع";
         public string DigestHeader(LanguageTag languageTag, int count) => $"📋 {count} مشاريع جديدة";
         public string NewProjectAlert(LanguageTag languageTag) => "🔔 مشروع جديد";
 
+        public string BudgetUnset(LanguageTag languageTag) => "غير محددة";
+        public string BudgetQualitative(LanguageTag languageTag) => "حسب الاتفاق";
+        public string DurationUnset(LanguageTag languageTag) => "غير محددة";
+        public string DurationBucket(LanguageTag languageTag) => "نطاق زمني";
+        public string ClientAnonymous(LanguageTag languageTag) => "غير معلن";
+        public string ClientAuthGated(LanguageTag languageTag) => "يتطلب تسجيل الدخول";
+
         public string AccessUpgradePrompt(LanguageTag languageTag, string requiredPlan) =>
-            $"هذه الميزة تتطلب الباقة {requiredPlan}.";
+            $"هذه الميزة تتطلب الباقة {Esc(requiredPlan)}.";
         public string AccessUpgradeLabel(LanguageTag languageTag) => "ترقية الباقة";
+        public string AccessUpgradeRecorded(LanguageTag languageTag) =>
+            "تم تسجيل طلب الترقية بنجاح. سيتواصل معك الفريق لإكمال التفعيل.";
         public string AccessQuotaPrompt(LanguageTag languageTag, string metric, int used, int limit) =>
-            $"استنفدت حد {metric} ({used}/{limit}) لهذه الفترة.";
+            $"استنفدت حد {Esc(metric)} ({used}/{limit}) لهذه الفترة.";
         public string AccessQuotaLabel(LanguageTag languageTag) => "ترقية أو شحن";
         public string AccessUnavailableSource(LanguageTag languageTag, string reason) =>
-            $"الميزة غير متاحة على المصدر الحالي. {reason}";
+            $"الميزة غير متاحة على المصدر الحالي. {Esc(reason)}";
         public string AccessForbidden(LanguageTag languageTag) => "ليس لديك صلاحية الوصول إلى هذه الميزة.";
         public string AccessUnsupportedHost(LanguageTag languageTag, string requirement) =>
-            $"لا يمكن استخدام هذه الميزة هنا: {requirement}";
+            $"لا يمكن استخدام هذه الميزة هنا: {Esc(requirement)}";
     }
 
     private sealed class English : ITelegramCopyPack
@@ -174,9 +208,14 @@ public static class BuiltInTelegramCopyPacks
         public string CategoryPickerPrompt(LanguageTag languageTag, int categoryCount) =>
             "Pick the categories you care about (leave empty for all projects):";
         public string NextStep(LanguageTag languageTag) => "Next →";
+        public string PrevPage(LanguageTag languageTag) => "← Prev";
+        public string NextPage(LanguageTag languageTag) => "More →";
         public string ConfirmStep(LanguageTag languageTag) => "Confirm ✓";
         public string ConfirmPrompt(LanguageTag languageTag) =>
             "Are these your preferences? Tap confirm to activate alerts.";
+        public string ConfirmSummary(LanguageTag languageTag, string sources, string categories) =>
+            $"Are these your preferences? Tap confirm to activate alerts.\n\nSources: {Esc(sources)}\nCategories: {Esc(categories)}";
+        public string AllOption(LanguageTag languageTag) => "All";
         public string RestartLabel(LanguageTag languageTag) => "Start over";
         public string WelcomeActive(LanguageTag languageTag) =>
             "Done! You'll get alerts for new projects matching your preferences.\n\nCommands: /prefs to edit · /pause to pause · /lang for language · /stop to unsubscribe";
@@ -188,7 +227,7 @@ public static class BuiltInTelegramCopyPacks
         public string UnknownCommand(LanguageTag languageTag) => "Unknown command. /help for the list.";
         public string LanguagePicker(LanguageTag languageTag) => "Choose language / اختر اللغة:";
         public string LanguageSet(LanguageTag languageTag) => "Language updated.";
-        public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag);
+        public string LanguageName(LanguageTag languageTag) => TelegramLanguages.DisplayName(languageTag).Value;
         public string SignupsPaused() => "New sign-ups are paused right now. Please try again later.";
         public string FilterPrompt(LanguageTag languageTag) =>
             "Paste a projects-page URL or query parameters (e.g. category=development&amp;sort=latest) — I'll validate it, then alert you on matching projects.";
@@ -223,20 +262,30 @@ public static class BuiltInTelegramCopyPacks
         public string LabelDuration(LanguageTag languageTag) => "Duration";
         public string LabelSkills(LanguageTag languageTag) => "Skills";
         public string LabelSource(LanguageTag languageTag) => "Source";
+        public string LabelClient(LanguageTag languageTag) => "Client";
         public string OpenProject(LanguageTag languageTag) => "Open project";
         public string DigestHeader(LanguageTag languageTag, int count) => $"📋 {count} new projects";
         public string NewProjectAlert(LanguageTag languageTag) => "🔔 New project";
 
+        public string BudgetUnset(LanguageTag languageTag) => "Not specified";
+        public string BudgetQualitative(LanguageTag languageTag) => "Negotiable";
+        public string DurationUnset(LanguageTag languageTag) => "Not specified";
+        public string DurationBucket(LanguageTag languageTag) => "Estimated range";
+        public string ClientAnonymous(LanguageTag languageTag) => "Anonymous";
+        public string ClientAuthGated(LanguageTag languageTag) => "Sign-in required";
+
         public string AccessUpgradePrompt(LanguageTag languageTag, string requiredPlan) =>
-            $"This feature requires the {requiredPlan} plan.";
+            $"This feature requires the {Esc(requiredPlan)} plan.";
         public string AccessUpgradeLabel(LanguageTag languageTag) => "Upgrade plan";
+        public string AccessUpgradeRecorded(LanguageTag languageTag) =>
+            "Your upgrade request has been recorded. Our team will follow up shortly.";
         public string AccessQuotaPrompt(LanguageTag languageTag, string metric, int used, int limit) =>
-            $"You've used all {metric} quota ({used}/{limit}) for this window.";
+            $"You've used all {Esc(metric)} quota ({used}/{limit}) for this window.";
         public string AccessQuotaLabel(LanguageTag languageTag) => "Upgrade or top up";
         public string AccessUnavailableSource(LanguageTag languageTag, string reason) =>
-            $"This feature isn't available on the current source. {reason}";
+            $"This feature isn't available on the current source. {Esc(reason)}";
         public string AccessForbidden(LanguageTag languageTag) => "You don't have access to this feature.";
         public string AccessUnsupportedHost(LanguageTag languageTag, string requirement) =>
-            $"This feature can't run here: {requirement}";
+            $"This feature can't run here: {Esc(requirement)}";
     }
 }

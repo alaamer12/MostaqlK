@@ -23,15 +23,14 @@ public static class AccessHttpProblemMapper
 
     /// <summary>
     /// Writes the problem response for a non-usable verdict and returns it.
-    /// <c>QuotaExceeded</c> additionally stamps <c>Retry-After</c> from the
-    /// window reset.
+    /// <c>QuotaExceeded</c> stamps <c>Retry-After</c> from the window reset
+    /// BEFORE writing the response body so Kestrel never throws on started headers.
     /// </summary>
     /// <exception cref="InvalidOperationException">Verdict is Allowed/Degraded — not a denial.</exception>
     public static async Task<PlatformApiProblem> WriteAsync(
         HttpContext http, AccessVerdict verdict, TimeProvider clock)
     {
         var problem = ToProblem(verdict);
-        await PlatformApiProblemMapper.WriteAsync(http, problem).ConfigureAwait(false);
         if (verdict is AccessVerdict.AccessQuotaExceeded quota)
         {
             var seconds = Math.Max(1, (long)(quota.ResetAtUtc.Primitive.Value - clock.GetUtcNow()).TotalSeconds);
@@ -39,23 +38,18 @@ public static class AccessHttpProblemMapper
                 seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        await PlatformApiProblemMapper.WriteAsync(http, problem).ConfigureAwait(false);
         return problem;
     }
 
-    /// <summary>Pure verdict → problem mapping (no I/O; testable headlessly).</summary>
+    /// <summary>Pure verdict → problem mapping via exhaustive Dunet <c>.Match(...)</c> (no I/O; testable headlessly).</summary>
     /// <exception cref="InvalidOperationException">Verdict is Allowed/Degraded — not a denial.</exception>
-    public static PlatformApiProblem ToProblem(AccessVerdict verdict) => verdict switch
-    {
-        // Existence hiding: identical shape to any unknown resource.
-        AccessVerdict.AccessHidden => PlatformApiErrors.NotFound(
-            "The requested feature is not available."),
-        AccessVerdict.AccessForbidden forbidden => new PlatformApiProblem(
-            StatusCodes.Status403Forbidden,
-            "API-017",
-            "Forbidden",
-            $"Access denied by policy '{forbidden.Policy}'.",
-            null),
-        AccessVerdict.AccessRequiresUpgrade upgrade => new PlatformApiProblem(
+    public static PlatformApiProblem ToProblem(AccessVerdict verdict) => verdict.Match(
+        allowed => throw new InvalidOperationException(
+            $"Access verdict '{allowed.GetType().Name}' is not a denial; Allowed/Degraded are not problems."),
+        degraded => throw new InvalidOperationException(
+            $"Access verdict '{degraded.GetType().Name}' is not a denial; Allowed/Degraded are not problems."),
+        upgrade => new PlatformApiProblem(
             StatusCodes.Status402PaymentRequired,
             UpgradeRequiredCode,
             "Upgrade required",
@@ -69,7 +63,7 @@ public static class AccessHttpProblemMapper
                 new PlatformApiErrorInfo("upgradeActionKey", null, null,
                     upgrade.UpgradeActionKey.ToString(), null),
             ]),
-        AccessVerdict.AccessQuotaExceeded quota => new PlatformApiProblem(
+        quota => new PlatformApiProblem(
             StatusCodes.Status429TooManyRequests,
             "API-019",
             "Quota exceeded",
@@ -82,19 +76,25 @@ public static class AccessHttpProblemMapper
                 new PlatformApiErrorInfo("resetAtUtc", null, null, quota.ResetAtUtc.ToString(), null),
                 new PlatformApiErrorInfo("upgradeActionKey", null, null, quota.UpgradeActionKey.ToString(), null),
             ]),
-        AccessVerdict.AccessUnavailableBySource unavailable => new PlatformApiProblem(
+        unavailable => new PlatformApiProblem(
             StatusCodes.Status422UnprocessableEntity,
             "API-020",
             "Unavailable by source",
             unavailable.Reason.Value,
             null),
-        AccessVerdict.AccessUnsupportedOnHost unsupported => new PlatformApiProblem(
+        unsupported => new PlatformApiProblem(
             StatusCodes.Status501NotImplemented,
             "API-021",
             "Unsupported on host",
             unsupported.Requirement.Value,
             null),
-        _ => throw new InvalidOperationException(
-            $"Access verdict '{verdict.GetType().Name}' is not a denial; Allowed/Degraded are not problems."),
-    };
+        forbidden => new PlatformApiProblem(
+            StatusCodes.Status403Forbidden,
+            "API-017",
+            "Forbidden",
+            $"Access denied by policy '{forbidden.Policy}'.",
+            null),
+        // Existence hiding: identical shape to any unknown resource.
+        _ => PlatformApiErrors.NotFound(
+            "The requested feature is not available."));
 }

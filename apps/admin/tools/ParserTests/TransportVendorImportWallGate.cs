@@ -75,6 +75,16 @@ internal static partial class TransportVendorImportWallGate
             scanned >= 500 && violations.Count == 0,
             $"violations=[{string.Join(" | ", violations.Take(15))}]");
 
+        string playwrightFallback = Path.Combine(
+            root, "apps", "admin", "src", "MostaqlK.Admin", "Infrastructure", "PlaywrightElharefaBrowserFallback.cs");
+        string playwrightText = File.Exists(playwrightFallback) ? File.ReadAllText(playwrightFallback) : string.Empty;
+        check("tw-gate: PlaywrightElharefaBrowserFallback routes through ISourceTransportContribution / TransportTier.Custom (D3)",
+            File.Exists(playwrightFallback)
+            && playwrightText.Contains("ISourceTransportContribution", StringComparison.Ordinal)
+            && playwrightText.Contains("TransportTier.Custom", StringComparison.Ordinal)
+            && playwrightText.Contains("SourceTransportPipeline", StringComparison.Ordinal),
+            playwrightFallback);
+
         VerifyDetectorSelfTests(check);
     }
 

@@ -55,7 +55,7 @@ public sealed class MostaqlDiscovery : ISourceDiscovery
 
             return Result<IReadOnlyList<ProjectSummary>>.Ok(summaries);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return Result<IReadOnlyList<ProjectSummary>>.Err(
                 HttpErrors.ParseFailed(
@@ -100,7 +100,7 @@ public sealed class MostaqlEnrichment : ISourceEnrichment
             details.Url = ResolveCanonicalUrl(details, projectId.ProjectId);
             return Result<ProjectDetails>.Ok(details);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return Result<ProjectDetails>.Err(
                 HttpErrors.ParseFailed(

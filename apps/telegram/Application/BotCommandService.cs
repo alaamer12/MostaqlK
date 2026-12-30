@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using MostaqlK.Core;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.FeatureFlags;
+using MostaqlK.Telegram.Localization;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -25,23 +26,15 @@ public sealed class BotCommandService(
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
-    /// <summary>Per-subscriber cap on saved searches — bounds P2 poll lanes and picker noise.</summary>
     private const int MaxSavedQueries = 10;
-
-    /// <summary>
-    /// Admin contract vocabulary for <c>POST /queries</c>: validation runs off the request
-    /// path (the live ping can queue behind the source's request gate for minutes), so the
-    /// endpoint answers <c>202 { status: "validating" }</c> until the row flips active.
-    /// </summary>
     private const string QueryStatusValidating = "validating";
     private static readonly TimeSpan QueryValidationPollInterval = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan QueryValidationTimeout = TimeSpan.FromMinutes(5);
+    private static readonly NonEmptyString DefaultDisplayName = NonEmptyString.From(PlainString.From("user"));
+    private static readonly PositiveLong InitialRowVersion = PositiveLong.From(PlainLong.From(1));
 
-    /// <summary>
-    /// Chats with a background validation poll in flight — a second captured query from
-    /// the same chat joins the "still validating" notice instead of stacking pollers.
-    /// </summary>
     private readonly ConcurrentDictionary<long, byte> _queryValidationInFlight = new();
+
     public async Task HandleUpdateAsync(TelegramUpdate update, CancellationToken cancellationToken)
     {
         if (update.ChatId is not { } chatId)
@@ -57,8 +50,6 @@ public sealed class BotCommandService(
         var existing = await subscribers.GetAsync(chatId, cancellationToken);
         if (existing is null && !flags.AreSignupsEnabled.Value)
         {
-            // telegram.new_signups OFF: first contact gets the TG-008 notice and
-            // no subscriber row is created; existing subscribers are unaffected.
             var notice = BuiltInTelegramCopyPacks.Resolve(TelegramLanguages.NewSubscriberDefault);
             await transport.SendMessageAsync(chatId, notice.SignupsPaused(), keyboard: null, cancellationToken);
             return;
@@ -67,26 +58,21 @@ public sealed class BotCommandService(
         var snapshot = existing ?? NewSubscriber(chatId, update.DisplayName);
         var copy = BuiltInTelegramCopyPacks.Resolve(snapshot.LanguageTag);
 
-        // The Platform API catalog is only needed when the input can actually reach
-        // a picker: onboarding entry commands, picker callbacks, and Next on the
-        // sources step (which renders the categories picker). /help, /lang, plain
-        // text and confirm/restart/lang callbacks must not cost two API calls.
-        // Parse once at the boundary: the catalog decision and the state machine
-        // share the same typed values — raw tokens never enter Core.
-        var command = update.Command is { } raw ? TelegramBotCommands.Parse(raw) : (TelegramBotCommand?)null;
+        var command = update.Command is { } raw ? TelegramBotCommands.Parse(PlainString.From(raw)) : (TelegramBotCommand?)null;
         var callback = update.CallbackData is { } cb ? TelegramCallbackCodec.Parse(cb) : (BotCallback?)null;
 
-        // /filter is flag-gated: OFF maps to Unknown so the menu entry never half-works.
-        if (command == TelegramBotCommand.Filter
-            && !flags.AreSavedQueriesEnabled.Value)
+        if (command == TelegramBotCommand.Filter && !flags.AreSavedQueriesEnabled.Value)
         {
             command = TelegramBotCommand.Unknown;
         }
 
-        // pending_input capture: the NEXT plain text message is the saved-search payload.
-        // Commands/callbacks never reach here — the state machine consumes+clears pending.
-        // Flag-gated like /filter itself: a stale PendingInput.Query must not capture text
-        // while rel.telegram.queries.saved_queries is OFF.
+        // Handle ADR-0021 Upgrade button callback directly in Application via Platform API.
+        if (callback is { Kind: BotCallbackKind.Upgrade } upgradeCallback)
+        {
+            await HandleUpgradeCallbackAsync(chatId, snapshot.LanguageTag, upgradeCallback.Argument, copy, cancellationToken);
+            return;
+        }
+
         if (command is null && callback is null
             && snapshot.PendingInput == PendingInputKind.Query
             && flags.AreSavedQueriesEnabled.Value
@@ -101,17 +87,20 @@ public sealed class BotCommandService(
             || (command == TelegramBotCommand.Prefs
                 && snapshot.State is SubscriberState.Active or SubscriberState.Paused)
             || callback?.Kind is BotCallbackKind.SourceToggle
-                or BotCallbackKind.CategoryToggle or BotCallbackKind.Restart
+                or BotCallbackKind.CategoryToggle
+                or BotCallbackKind.CategoryPage
+                or BotCallbackKind.Restart
             || (callback?.Kind == BotCallbackKind.Next
-                && snapshot.OnboardingStep == OnboardingStep.Sources);
+                && snapshot.OnboardingStep is OnboardingStep.Sources or OnboardingStep.Categories);
 
-        var (sources, categories) = needsCatalog
-            ? await LoadCatalogAsync(cancellationToken)
-            : ((IReadOnlyList<SourceId>)Array.Empty<SourceId>(), (IReadOnlyList<string>)Array.Empty<string>());
+        var (sources, categories, sourceLabels, categoryLabels) = needsCatalog
+            ? await LoadCatalogAsync(snapshot.LanguageTag, cancellationToken)
+            : (Array.Empty<SourceId>(), Array.Empty<NonEmptyString>(),
+                new Dictionary<SourceId, NonEmptyString>(), new Dictionary<NonEmptyString, NonEmptyString>());
 
-        var input = new BotInput(chatId, command, callback, update.Text);
+        var input = new BotInput(chatId, command, callback, update.Text is null ? null : PlainString.From(update.Text));
         var (next, actions) = OnboardingStateMachine.Reduce(
-            snapshot, input, copy, sources, categories);
+            snapshot, input, copy, sources, categories, sourceLabels, categoryLabels);
 
         if (!next.Equals(snapshot))
         {
@@ -124,23 +113,49 @@ public sealed class BotCommandService(
         }
     }
 
+    private async Task HandleUpgradeCallbackAsync(
+        TelegramChatId chatId,
+        LanguageTag languageTag,
+        PlainString actionKeyRaw,
+        ITelegramCopyPack copy,
+        CancellationToken cancellationToken)
+    {
+        if (!UpgradeActionKey.TryFrom(actionKeyRaw, out var actionKey))
+        {
+            await transport.SendMessageAsync(chatId, copy.UnknownCommand(languageTag), keyboard: null, cancellationToken);
+            return;
+        }
+
+        var result = await platformApi.RecordUpgradeIntentAsync(
+            chatId, actionKey, $"tgu-{Guid.NewGuid():N}", cancellationToken);
+        var reply = result.Success
+            ? copy.AccessUpgradeRecorded(languageTag)
+            : copy.QueryUnavailable(languageTag);
+        await transport.SendMessageAsync(chatId, reply, keyboard: null, cancellationToken);
+    }
+
     private async Task ExecuteActionAsync(
         TelegramChatId chatId, TelegramMessageId? replyToMessageId, BotAction action, CancellationToken cancellationToken)
     {
+        var keyboard = action.Keyboard?
+            .Select(row => (IReadOnlyList<(string Label, TelegramCallbackData CallbackData)>)row
+                .Select(cell => (cell.Label.Value, cell.CallbackData))
+                .ToArray())
+            .ToArray();
+
         switch (action.Kind)
         {
             case BotActionKind.SendMessage:
-                await transport.SendMessageAsync(chatId, action.Text, action.Keyboard, cancellationToken);
+                await transport.SendMessageAsync(chatId, action.Text.Value, keyboard, cancellationToken);
                 break;
             case BotActionKind.EditMessage:
                 if (replyToMessageId is { } messageId)
                 {
-                    await transport.EditMessageAsync(chatId, messageId, action.Text, action.Keyboard, cancellationToken);
+                    await transport.EditMessageAsync(chatId, messageId, action.Text.Value, keyboard, cancellationToken);
                 }
                 else
                 {
-                    // Callback without a message (inline-mode) — nothing to edit; send instead.
-                    await transport.SendMessageAsync(chatId, action.Text, action.Keyboard, cancellationToken);
+                    await transport.SendMessageAsync(chatId, action.Text.Value, keyboard, cancellationToken);
                 }
 
                 break;
@@ -149,21 +164,17 @@ public sealed class BotCommandService(
 
     private static SubscriberSnapshot NewSubscriber(TelegramChatId chatId, string? displayName) =>
         new(chatId,
-            string.IsNullOrWhiteSpace(displayName) ? "user" : displayName,
+            NonEmptyString.TryFrom(PlainString.From(displayName ?? string.Empty).Trim(), out var parsedName)
+                ? parsedName
+                : DefaultDisplayName,
             TelegramLanguages.NewSubscriberDefault,
             SubscriberState.Onboarding,
             OnboardingStep.Sources,
             new HashSet<SourceId>(),
-            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<NonEmptyString>(),
             PendingInputKind.None,
-            1);
+            InitialRowVersion);
 
-    /// <summary>
-    /// Handles the pending-input capture: registers the pasted URL/query on the Platform API
-    /// (single validation ping admin-side), links it locally, bumps the global subscriber
-    /// count only when the link is new, and always consumes the pending state — retries go
-    /// through /filter again.
-    /// </summary>
     private async Task HandleQueryInputAsync(
         TelegramChatId chatId,
         SubscriberSnapshot snapshot,
@@ -188,10 +199,6 @@ public sealed class BotCommandService(
 
         if (registration.Success && registration.Value is { Status: QueryStatusValidating })
         {
-            // The admin validates off-request (live ping behind the rate gate can take
-            // minutes). Tell the user once, then hand the re-poll to a background
-            // tracker — awaiting it here would stall the single update loop for every
-            // other subscriber (F1: one /filter must never become a bot-wide DoS).
             await transport.SendMessageAsync(
                 chatId, copy.QueryValidating(snapshot.LanguageTag), keyboard: null, cancellationToken);
             TrackQueryValidation(chatId, snapshot.LanguageTag, text, cancellationToken);
@@ -201,12 +208,6 @@ public sealed class BotCommandService(
         await CompleteQueryRegistrationAsync(chatId, snapshot.LanguageTag, registration, cancellationToken);
     }
 
-    /// <summary>
-    /// Finishes a query registration once validation settled: maps the outcome onto the
-    /// localized notice, links the query locally, bumps the global subscriber count only
-    /// for a genuinely new link, and rolls the link back if the count bump fails.
-    /// Shared by the synchronous path and the background validation tracker.
-    /// </summary>
     private async Task CompleteQueryRegistrationAsync(
         TelegramChatId chatId,
         LanguageTag languageTag,
@@ -239,13 +240,10 @@ public sealed class BotCommandService(
             chatId, new SavedQueryRef(query.QueryId, sourceId, query.Query), cancellationToken);
         if (added)
         {
-            // The global count drives the P2 poll scheduler — only a genuinely new link bumps it.
             var adjusted = await platformApi.AdjustQuerySubscribersAsync(
                 query.QueryId, delta: 1, cancellationToken);
             if (!adjusted.Success)
             {
-                // Roll the local link back: an uncounted query would never be polled — better
-                // to fail visibly and let the user retry (validation is now cached admin-side).
                 await subscriberQueries.RemoveAsync(chatId, query.QueryId, cancellationToken);
                 await transport.SendMessageAsync(
                     chatId, copy.QueryUnavailable(languageTag), keyboard: null, cancellationToken);
@@ -258,11 +256,6 @@ public sealed class BotCommandService(
             keyboard: null, cancellationToken);
     }
 
-    /// <summary>
-    /// Runs the validation re-poll off the update loop, then delivers the outcome message.
-    /// Deduped per chat; failures degrade to the unavailable notice. The poller's own
-    /// deadline bounds the task's lifetime even if the host never shuts down.
-    /// </summary>
     [ErrorOutcome(ErrorOutcome.Handled, Label = "background-query-validation-tracker")]
     private void TrackQueryValidation(
         TelegramChatId chatId, LanguageTag languageTag, string text, CancellationToken cancellationToken)
@@ -282,24 +275,11 @@ public sealed class BotCommandService(
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // Host shutdown mid-poll — the query simply stays unregistered; the user
-                // can retry via /filter (admin-side validation is cached by text).
+                // Host shutdown mid-poll — the user can retry via /filter.
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                try
-                {
-                    var copy = BuiltInTelegramCopyPacks.Resolve(languageTag);
-                    await transport.SendMessageAsync(
-                        chatId, copy.QueryUnavailable(languageTag), keyboard: null,
-                        CancellationToken.None);
-                }
-#pragma warning disable RCS1075 // Deliberate fail-safe: the fallback notice is best-effort only.
-                catch (Exception)
-                {
-                    // Best-effort notice only — never let the tracker fault the host.
-                }
-#pragma warning restore RCS1075
+                await TrySendUnavailableNoticeAsync(chatId, languageTag);
             }
             finally
             {
@@ -308,14 +288,22 @@ public sealed class BotCommandService(
         }, CancellationToken.None);
     }
 
-    /// <summary>
-    /// Re-POSTs the same query text until validation settles: a non-<c>validating</c> success
-    /// (the row is active), a terminal refusal (rejected/invalid/disabled — polling cannot
-    /// change those), or <see cref="QueryValidationTimeout"/>. Transient transport/API
-    /// failures keep polling — they are the expected shape while the admin is busy.
-    /// Each attempt carries a fresh Idempotency-Key because the admin caches 2xx responses
-    /// per key and would otherwise replay the first 202 indefinitely.
-    /// </summary>
+    [ErrorOutcome(ErrorOutcome.Ignored, Label = "best-effort-validation-fallback-notice")]
+    private async Task TrySendUnavailableNoticeAsync(TelegramChatId chatId, LanguageTag languageTag)
+    {
+        try
+        {
+            var copy = BuiltInTelegramCopyPacks.Resolve(languageTag);
+            await transport.SendMessageAsync(
+                chatId, copy.QueryUnavailable(languageTag), keyboard: null,
+                CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Best-effort notice only — never let the tracker fault the host.
+        }
+    }
+
     private async Task<PlatformApiResult<SavedQueryRegistration>> PollQueryValidationAsync(
         string text, CancellationToken cancellationToken)
     {
@@ -346,19 +334,54 @@ public sealed class BotCommandService(
         }
     }
 
-    private async Task<(IReadOnlyList<SourceId> Sources, IReadOnlyList<string> Categories)> LoadCatalogAsync(
+    private async Task<(
+        IReadOnlyList<SourceId> Sources,
+        IReadOnlyList<NonEmptyString> Categories,
+        IReadOnlyDictionary<SourceId, NonEmptyString> SourceLabels,
+        IReadOnlyDictionary<NonEmptyString, NonEmptyString> CategoryLabels)> LoadCatalogAsync(
+        LanguageTag languageTag,
         CancellationToken cancellationToken)
     {
         var sourcesTask = platformApi.FetchSourcesAsync(cancellationToken);
         var categoriesTask = platformApi.FetchCategoriesAsync(cancellationToken);
         await Task.WhenAll(sourcesTask, categoriesTask);
 
-        var sources = await sourcesTask is { Success: true, Value: { } sourceList }
-            ? sourceList.Sources.Select(s => s.SourceId).ToArray()
-            : Array.Empty<SourceId>();
-        var categories = await categoriesTask is { Success: true, Value: { } categoryList }
-            ? categoryList.Categories.Select(c => c.Slug).ToArray()
-            : Array.Empty<string>();
-        return (sources, categories);
+        var isArabic = languageTag == LanguageTag.Arabic || languageTag.Parent == LanguageTag.Arabic;
+        var sourceLabels = new Dictionary<SourceId, NonEmptyString>();
+        var sources = Array.Empty<SourceId>();
+        if (await sourcesTask is { Success: true, Value: { } sourceList })
+        {
+            sources = sourceList.Sources.Select(s => s.SourceId).ToArray();
+            foreach (var descriptor in sourceList.Sources)
+            {
+                var label = isArabic
+                    ? descriptor.DisplayName
+                    : NonEmptyString.TryFrom(descriptor.DisplayNameEn ?? PlainString.Empty, out var en)
+                        ? en
+                        : descriptor.DisplayName;
+                sourceLabels[descriptor.SourceId] = label;
+            }
+        }
+
+        var categoryLabels = new Dictionary<NonEmptyString, NonEmptyString>();
+        var categories = new List<NonEmptyString>();
+        if (await categoriesTask is { Success: true, Value: { } categoryList })
+        {
+            foreach (var category in categoryList.Categories)
+            {
+                if (!NonEmptyString.TryFrom(PlainString.From(category.Slug), out var slug))
+                {
+                    continue;
+                }
+
+                categories.Add(slug);
+                var labelRaw = isArabic ? category.LabelAr : category.LabelEn;
+                categoryLabels[slug] = NonEmptyString.TryFrom(PlainString.From(labelRaw), out var label)
+                    ? label
+                    : slug;
+            }
+        }
+
+        return (sources, categories, sourceLabels, categoryLabels);
     }
 }

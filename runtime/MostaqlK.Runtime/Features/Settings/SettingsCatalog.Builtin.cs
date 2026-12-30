@@ -87,7 +87,7 @@ public static partial class SettingsCatalog
             Max = Pos(16),
             Value = SettingsValueKind.Int,
             Validation = SettingsValidationKind.IntRange,
-            ErrorAr = NE("عدد التوازي يجب أن يكون رقمًا أكبر من صفر."),
+            ErrorAr = NE("عدد التوازي يجب أن يكون رقمًا بين {0} و {1}."),
             // The untouched-install value is what the view-model has always read; the pool starts at
             // that same count through the shared constant, so an install that never opened Settings
             // keeps the same behavior and the row cannot advertise a number nothing uses.
@@ -227,7 +227,7 @@ public static partial class SettingsCatalog
             Max = Pos(300),
             Value = SettingsValueKind.Int,
             Validation = SettingsValidationKind.IntRange,
-            ErrorAr = NE("الحد الأقصى للطلبات يجب أن يكون رقمًا أكبر من صفر."),
+            ErrorAr = NE("الحد الأقصى للطلبات يجب أن يكون رقمًا بين {0} و {1}."),
             DefaultFrom = DefaultFact.RequestsPerMinute,
             BareEditor = PlainBool.True,
             SecondaryLabelAr = NE("تغيير"),

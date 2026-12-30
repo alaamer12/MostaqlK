@@ -38,7 +38,8 @@ public sealed class FeatureFlagSoul : IAccessSoul
             return SoulStepOutcome.Pass;
         }
 
-        return _flags.IsEnabled(key).Value
+        var evaluation = _flags.Evaluate(key);
+        return evaluation.IsEnabled.Value
             ? SoulStepOutcome.Pass
             : SoulStepOutcome.Decide(new AccessVerdict.AccessHidden());
     }
@@ -133,7 +134,8 @@ public sealed class SourceCapabilitySoul : IAccessSoul
                     BuildReason(evaluation),
                     evaluation.SuggestedSourcesToAdd.Select(s => s.Id).ToList(),
                     AccessAuditTrail.Empty)),
-            _ => SoulStepOutcome.Pass,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(evaluation), evaluation.CoverageMode, "Unhandled CapabilityCoverageMode."),
         };
     }
 
@@ -167,9 +169,21 @@ public sealed class EntitlementPlanSoul : IAccessSoul
     /// <inheritdoc />
     public SoulStepOutcome Evaluate(AccessContext context)
     {
-        if (context.Entitlement is null || _policy.RequirementFor(context.Feature) is not { } requirement)
+        // Policy check runs FIRST: a commercially gated feature with a missing
+        // entitlement snapshot MUST fail closed to AccessRequiresUpgrade (never pass open).
+        if (_policy.RequirementFor(context.Feature) is not { } requirement)
         {
             return SoulStepOutcome.Pass;
+        }
+
+        if (context.Entitlement is null)
+        {
+            return SoulStepOutcome.Decide(new AccessVerdict.AccessRequiresUpgrade(
+                requirement.RequiredPlan,
+                requirement.Presentation,
+                requirement.UpgradeActionKey,
+                requirement.Message,
+                AccessAuditTrail.Empty));
         }
 
         // A snapshot materialized for a different subject carries no authority for this
@@ -186,7 +200,7 @@ public sealed class EntitlementPlanSoul : IAccessSoul
                 requirement.RequiredPlan,
                 requirement.Presentation,
                 requirement.UpgradeActionKey,
-                null,
+                requirement.Message,
                 AccessAuditTrail.Empty));
     }
 }

@@ -17,6 +17,9 @@ tags:
   - name: categories
   - name: skills
   - name: queries
+  - name: flags
+  - name: access
+  - name: transports
 paths:
   /projects:
     get:
@@ -324,6 +327,105 @@ paths:
     post:
       responses:
         "405": { $ref: "#/components/responses/Problem" }
+  /flags/evaluate:
+    get:
+      tags: [flags]
+      operationId: evaluateFlags
+      summary: Evaluate consumer-visible feature flags for the authenticated surface
+      parameters:
+        - name: source
+          in: query
+          schema: { type: string }
+        - name: capability
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Evaluated flag snapshot.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "304": { description: Not modified. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /access/evaluate:
+    get:
+      tags: [access]
+      operationId: evaluateAccess
+      summary: Evaluate 6-soul access verdict for a feature and optional source
+      parameters:
+        - name: feature
+          in: query
+          required: true
+          schema: { type: string }
+        - name: source
+          in: query
+          schema: { type: string }
+        - name: includeBounds
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Access verdict envelope.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /access/upgrade-intents:
+    post:
+      tags: [access]
+      operationId: recordUpgradeIntent
+      summary: Record a subject upgrade intent triggered from an access gate
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string, maxLength: 255 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [actionKey]
+              properties:
+                actionKey: { type: string }
+                surface: { type: string }
+      responses:
+        "200":
+          description: Upgrade intent recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /admin/transports:
+    get:
+      tags: [transports]
+      operationId: listTransports
+      summary: Operator view of per-source transport ladder state and escalation telemetry
+      responses:
+        "200":
+          description: Transport state snapshot.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     ApiConsumerKey:
@@ -365,40 +467,46 @@ components:
           description: Source-native project id; >2^53 values travel as strings.
         title: { type: string }
         url: { type: string, format: uri }
+        canonicalUrlPattern:
+          type: ["string", "null"]
+          description: Regex source defining the source's canonical project URL shape.
         description:
-          type: string
-          nullable: true
+          type: ["string", "null"]
         categorySlug:
-          type: string
-          nullable: true
+          type: ["string", "null"]
         budgetText:
-          type: string
-          nullable: true
+          type: ["string", "null"]
           description: Source-native budget label.
         budgetMin:
-          type: string
-          nullable: true
+          type: ["string", "null"]
           description: Exact decimal as string.
         budgetMax:
-          type: string
-          nullable: true
+          type: ["string", "null"]
           description: Exact decimal as string.
+        budgetShape:
+          type: ["string", "null"]
+          enum: [exact, range, hourly_range, qualitative, unset, unknown, null]
+          description: Polymorphic Silver budget shape (ADR-0023).
         currencyIso: { type: string, example: "USD" }
         currencyPlacement:
           type: string
           enum: [prefix, suffix]
         proposalCount:
-          type: integer
-          nullable: true
+          type: ["integer", "null"]
         proposalCountText:
-          type: string
-          nullable: true
+          type: ["string", "null"]
         durationText:
-          type: string
-          nullable: true
+          type: ["string", "null"]
+        durationShape:
+          type: ["string", "null"]
+          enum: [exact_days, range_days, recurring, bucket, unset, unknown, null]
+          description: Polymorphic Silver duration shape (ADR-0023).
+        clientIdentityState:
+          type: ["string", "null"]
+          enum: [named, anonymous, auth_gated, unknown, null]
+          description: Honest client identity state (ADR-0023).
         ownerRating:
-          type: string
-          nullable: true
+          type: ["string", "null"]
         skills:
           type: array
           items: { type: string }
@@ -407,23 +515,22 @@ components:
           format: date-time
           description: ISO-8601 "O" instant.
         firstEnrichedAtUtc:
-          type: string
+          type: ["string", "null"]
           format: date-time
-          nullable: true
     ProjectDetail:
       allOf:
         - $ref: "#/components/schemas/ProjectSummary"
         - type: object
-          additionalProperties: false
           properties:
-            clientName: { type: string, nullable: true }
-            projectStatus: { type: string, nullable: true }
-            projectType: { type: string, nullable: true }
-            renewalPeriod: { type: string, nullable: true }
-            deliveryDays: { type: integer, nullable: true }
-            executorName: { type: string, nullable: true }
+            clientName: { type: ["string", "null"] }
+            projectStatus: { type: ["string", "null"] }
+            projectType: { type: ["string", "null"] }
+            renewalPeriod: { type: ["string", "null"] }
+            deliveryDays: { type: ["integer", "null"] }
+            executorName: { type: ["string", "null"] }
             discoveredAtUtc: { type: string, format: date-time }
-            enrichedAtUtc: { type: string, format: date-time, nullable: true }
+            enrichedAtUtc: { type: ["string", "null"], format: date-time }
+      unevaluatedProperties: false
     SourceList:
       type: object
       additionalProperties: false
@@ -440,23 +547,39 @@ components:
       properties:
         sourceId: { type: string }
         displayName: { type: string }
+        displayNameEn: { type: string }
         currencyIso: { type: string }
         currencyPlacement:
           type: string
           enum: [prefix, suffix]
+        canonicalUrlPattern:
+          type: string
+          description: Regex source defining the source's canonical project URL shape.
         capabilities:
           type: object
           description: Full /fc CapabilityManifest (capabilityId -> Full|Partial|Unavailable).
           additionalProperties:
             type: string
             enum: [Full, Partial, Unavailable]
+        capabilityReasons:
+          type: object
+          description: Optional reason strings for Unavailable capabilities.
+          additionalProperties: { type: string }
         lexicon:
           type: object
           additionalProperties: false
           required: [ar, en]
           properties:
-            ar: { type: object, additionalProperties: { type: string } }
-            en: { type: object, additionalProperties: { type: string } }
+            ar: { type: object, additionalProperties: { $ref: "#/components/schemas/LexiconEntry" } }
+            en: { type: object, additionalProperties: { $ref: "#/components/schemas/LexiconEntry" } }
+            resolved: { type: object, additionalProperties: { $ref: "#/components/schemas/LexiconEntry" } }
+    LexiconEntry:
+      type: object
+      additionalProperties: false
+      required: [singular, plural]
+      properties:
+        singular: { type: string }
+        plural: { type: string }
     CategoryList:
       type: object
       additionalProperties: false

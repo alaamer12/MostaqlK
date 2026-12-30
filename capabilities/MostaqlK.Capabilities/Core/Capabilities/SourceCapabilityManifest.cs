@@ -81,11 +81,13 @@ public sealed class SourceCapabilityManifest
         _byId.GetValueOrDefault(id);
 
     /// <summary>
-    /// Resolves <paramref name="id"/> through the ancestor walk: exact declaration wins; otherwise
-    /// the nearest declared ancestor supplies the verdict (an <see cref="CapabilityAvailability.Unsupported"/>
-    /// ancestor is a restrictive ceiling — descendants inherit it unless an intermediate node
-    /// explicitly overrides). Undeclared everywhere resolves fail-closed to
-    /// <see cref="CapabilityAvailability.Unsupported"/> (FC-001 baseline).
+    /// Resolves <paramref name="id"/> enforcing top-down ancestor ceilings: an
+    /// <see cref="CapabilityAvailability.Unsupported"/> ancestor caps every descendant
+    /// (children can never widen a blocked ancestor), and a
+    /// <see cref="CapabilityAvailability.Partial"/> ancestor prevents descendants from
+    /// promoting to <see cref="CapabilityAvailability.Public"/> or
+    /// <see cref="CapabilityAvailability.Exclusive"/>. Undeclared everywhere resolves
+    /// fail-closed to <see cref="CapabilityAvailability.Unsupported"/> (FC-001 baseline).
     /// </summary>
     public CapabilityResolution Resolve(CapabilityId id)
     {
@@ -94,8 +96,58 @@ public sealed class SourceCapabilityManifest
             throw new ArgumentException("CapabilityId must be initialized.", nameof(id));
         }
 
+        // Collect declared ancestors from root down to immediate parent.
+        var ancestorsTopDown = new List<(CapabilityId Id, CapabilityDeclaration Declaration)>();
+        for (CapabilityId? ancestor = id.Parent; ancestor is { } node; ancestor = node.Parent)
+        {
+            if (_byId.TryGetValue(node, out CapabilityDeclaration? ancestorDecl))
+            {
+                ancestorsTopDown.Add((node, ancestorDecl));
+            }
+        }
+
+        ancestorsTopDown.Reverse();
+
         if (_byId.TryGetValue(id, out CapabilityDeclaration? exact))
         {
+            if (exact.Availability == CapabilityAvailability.Unsupported)
+            {
+                return new CapabilityResolution(
+                    id,
+                    CapabilityAvailability.Unsupported,
+                    exact,
+                    id,
+                    IsExactMatch: PlainBool.True,
+                    IsInherited: PlainBool.False);
+            }
+
+            // Enforce top-down ceiling from any stricter ancestor.
+            foreach (var (ancestorId, ancestorDecl) in ancestorsTopDown)
+            {
+                if (ancestorDecl.Availability == CapabilityAvailability.Unsupported)
+                {
+                    return new CapabilityResolution(
+                        id,
+                        CapabilityAvailability.Unsupported,
+                        ancestorDecl,
+                        ancestorId,
+                        IsExactMatch: PlainBool.False,
+                        IsInherited: PlainBool.True);
+                }
+
+                if (ancestorDecl.Availability == CapabilityAvailability.Partial
+                    && exact.Availability is CapabilityAvailability.Public or CapabilityAvailability.Exclusive)
+                {
+                    return new CapabilityResolution(
+                        id,
+                        CapabilityAvailability.Partial,
+                        ancestorDecl,
+                        ancestorId,
+                        IsExactMatch: PlainBool.False,
+                        IsInherited: PlainBool.True);
+                }
+            }
+
             return new CapabilityResolution(
                 id,
                 exact.Availability,
@@ -105,18 +157,44 @@ public sealed class SourceCapabilityManifest
                 IsInherited: PlainBool.False);
         }
 
-        for (CapabilityId? ancestor = id.Parent; ancestor is { } node; ancestor = node.Parent)
+        if (ancestorsTopDown.Count > 0)
         {
-            if (_byId.TryGetValue(node, out CapabilityDeclaration? inherited))
+            // Nearest declared ancestor provides the baseline identity, while any higher
+            // stricter ancestor still applies its ceiling.
+            var (nearestId, nearestDecl) = ancestorsTopDown[^1];
+            foreach (var (ancestorId, ancestorDecl) in ancestorsTopDown)
             {
-                return new CapabilityResolution(
-                    id,
-                    inherited.Availability,
-                    inherited,
-                    node,
-                    IsExactMatch: PlainBool.False,
-                    IsInherited: PlainBool.True);
+                if (ancestorDecl.Availability == CapabilityAvailability.Unsupported)
+                {
+                    return new CapabilityResolution(
+                        id,
+                        CapabilityAvailability.Unsupported,
+                        nearestDecl.Availability == CapabilityAvailability.Unsupported ? nearestDecl : ancestorDecl,
+                        nearestDecl.Availability == CapabilityAvailability.Unsupported ? nearestId : ancestorId,
+                        IsExactMatch: PlainBool.False,
+                        IsInherited: PlainBool.True);
+                }
+
+                if (ancestorDecl.Availability == CapabilityAvailability.Partial
+                    && nearestDecl.Availability is CapabilityAvailability.Public or CapabilityAvailability.Exclusive)
+                {
+                    return new CapabilityResolution(
+                        id,
+                        CapabilityAvailability.Partial,
+                        ancestorDecl,
+                        ancestorId,
+                        IsExactMatch: PlainBool.False,
+                        IsInherited: PlainBool.True);
+                }
             }
+
+            return new CapabilityResolution(
+                id,
+                nearestDecl.Availability,
+                nearestDecl,
+                nearestId,
+                IsExactMatch: PlainBool.False,
+                IsInherited: PlainBool.True);
         }
 
         return new CapabilityResolution(

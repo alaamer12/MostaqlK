@@ -4,6 +4,19 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Core.Access;
 
 /// <summary>
+/// One scoped plan config-bound row carried inside an <see cref="EntitlementSnapshot"/>.
+/// Nullable <see cref="Surface"/> and <see cref="Source"/> act as wildcards.
+/// </summary>
+public sealed record PlanConfigBound(
+    SettingKey Key,
+    MostaqlK.Core.Configuration.NumericBound Bound,
+    FeatureSurface? Surface = null,
+    SourceId? Source = null,
+    PlanTierId? RequiredPlan = null,
+    UpgradeActionKey? UpgradeActionKey = null,
+    NonEmptyString? Message = null);
+
+/// <summary>
 /// Materialized plan entitlement for one subject, produced by an
 /// <see cref="IEntitlementSnapshotSource"/> and consumed by the Tier-50 soul.
 /// Immutable; refreshed out-of-band — never fetched synchronously inside
@@ -12,14 +25,16 @@ namespace MostaqlK.Core.Access;
 /// <param name="Subject">Account/install the snapshot belongs to.</param>
 /// <param name="Plan">Resolved plan tier.</param>
 /// <param name="FeatureGrants">Feature ids the plan grants (absence = denied).</param>
-/// <param name="ConfigBounds">Per-setting numeric bounds the plan imposes (consumed by the bounds engine).</param>
+/// <param name="ConfigBounds">Plan-global per-setting numeric bounds (consumed by the bounds engine).</param>
 /// <param name="CapturedAtUtc">When the snapshot was materialized.</param>
+/// <param name="ScopedConfigBounds">Optional scoped plan config-bound entries (including surface/source scopes and upgrade metadata).</param>
 public sealed record EntitlementSnapshot(
     BucketSubjectKey Subject,
     PlanTierId Plan,
     IReadOnlySet<FeatureId> FeatureGrants,
     IReadOnlyDictionary<SettingKey, MostaqlK.Core.Configuration.NumericBound> ConfigBounds,
-    UtcTimestamp CapturedAtUtc)
+    UtcTimestamp CapturedAtUtc,
+    IReadOnlyList<PlanConfigBound>? ScopedConfigBounds = null)
 {
     /// <summary>Grants nothing — the fail-closed commercial posture for unknown plans.</summary>
     public static EntitlementSnapshot Empty(BucketSubjectKey subject, PlanTierId plan, UtcTimestamp capturedAtUtc) =>

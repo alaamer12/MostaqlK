@@ -21,7 +21,7 @@ internal static class Program
 {
     private static readonly string[] DefaultExcludes =
     {
-        "bin", "obj", "MostaqlK.UITests", "tools", ".git", ".debugging"
+        "bin", "obj", "MostaqlK.UITests", "tools", "tests", ".git", ".debugging"
     };
 
     private static int Main(string[] args)
@@ -276,7 +276,13 @@ internal static class RuleB
             var text = block.ToString();
 
             var rethrows = block.DescendantNodes().OfType<ThrowStatementSyntax>().Any();
-            var logs = text.Contains("InteractionLogger", StringComparison.Ordinal);
+            var logs = text.Contains("InteractionLogger", StringComparison.Ordinal) ||
+                       text.Contains(".LogWarning(", StringComparison.Ordinal) ||
+                       text.Contains(".LogError(", StringComparison.Ordinal) ||
+                       text.Contains(".LogCritical(", StringComparison.Ordinal) ||
+                       text.Contains(".LogInformation(", StringComparison.Ordinal) ||
+                       text.Contains(".LogDebug(", StringComparison.Ordinal) ||
+                       text.Contains(".LogTrace(", StringComparison.Ordinal);
             var propagatesMessage = text.Contains(".ExternalMessage", StringComparison.Ordinal) ||
                                      text.Contains(".FixMessage", StringComparison.Ordinal);
             // A `return ...Result<T>.Err(...)` hands the DomainError to the caller (which is

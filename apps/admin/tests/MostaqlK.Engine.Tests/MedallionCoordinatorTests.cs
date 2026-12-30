@@ -6,8 +6,8 @@ using MostaqlK.Infrastructure.Database.Schema;
 using MostaqlK.Models;
 using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Elharefa.Persistence;
-using MostaqlK.Types.Brands;
 using MostaqlK.TestSupport.Generators;
+using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Engine.Tests;

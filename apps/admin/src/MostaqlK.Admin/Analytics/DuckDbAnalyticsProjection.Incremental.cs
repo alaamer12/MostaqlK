@@ -298,7 +298,7 @@ public sealed partial class DuckDbAnalyticsProjection
 #pragma warning disable S2077 // SQL interpolation splices only generated placeholders, column lists, or constant identifiers; every value stays a bound parameter.
         command.CommandText = $"""
             SELECT {SnapshotProjectionColumns},
-                   p.budget_shape, p.budget_min, p.budget_max, p.budget_currency,
+                   NULL, NULL, NULL, NULL,
                    'snapshot:' || CAST(s.snapshot_id AS TEXT), s.observed_at_utc, s.content_hash,
                    s.snapshot_id,
                    s.budget_shape, s.budget_currency_iso, s.budget_billing_unit, s.budget_quality_status
@@ -545,7 +545,7 @@ public sealed partial class DuckDbAnalyticsProjection
                    CAST(COUNT(*) AS BIGINT) AS observation_count,
                    CAST(COUNT(DISTINCT project_key) AS BIGINT) AS project_count,
                    CAST(MEDIAN(proposal_count) AS DOUBLE) AS median_proposals,
-                   CAST(MEDIAN(budget_mid) AS DOUBLE) AS median_budget_mid
+                   CAST(MEDIAN(budget_mid) FILTER (WHERE budget_shape IN ('exact', 'range')) AS DOUBLE) AS median_budget_mid
             FROM analytics_observations
             WHERE CAST(observed_at AS DATE) IN (SELECT observed_date FROM changed_rollup_dates)
             GROUP BY source_id, CAST(observed_at AS DATE);

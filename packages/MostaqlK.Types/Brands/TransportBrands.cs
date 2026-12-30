@@ -590,6 +590,56 @@ public sealed class TransportCostUnitsJsonConverter : JsonConverter<TransportCos
 }
 
 /// <summary>
+/// Tier 2 non-negative accumulated transport cost spent across a ladder run, built on
+/// <see cref="NonNegativeInt"/>. Distinct from <see cref="TransportCostUnits"/> (which is
+/// strictly positive per rung) so zero-attempt exhaustion (e.g. <c>TR-004</c>) represents
+/// zero spent cost cleanly without throwing.
+/// </summary>
+[JsonConverter(typeof(SpentTransportCostJsonConverter))]
+public readonly record struct SpentTransportCost
+{
+    private readonly NonNegativeInt _primitive;
+    private SpentTransportCost(NonNegativeInt primitive) => _primitive = primitive;
+
+    /// <summary>Zero spent transport cost (no rung dispatched).</summary>
+    public static SpentTransportCost Zero { get; } = new(NonNegativeInt.Zero);
+
+    /// <summary>Underlying Tier 1 <see cref="NonNegativeInt"/> primitive.</summary>
+    public NonNegativeInt Primitive => _primitive;
+
+    /// <summary>Creation point from <see cref="PlainInt"/>.</summary>
+    public static SpentTransportCost From(PlainInt input) => new(NonNegativeInt.From(input));
+
+    /// <summary>Attempts to create a <see cref="SpentTransportCost"/> from <paramref name="input"/>.</summary>
+    public static bool TryFrom(PlainInt input, out SpentTransportCost cost)
+    {
+        if (!NonNegativeInt.TryFrom(input, out NonNegativeInt parsed))
+        {
+            cost = default;
+            return false;
+        }
+
+        cost = new SpentTransportCost(parsed);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public override string ToString() => _primitive.ToString();
+}
+
+/// <summary><see cref="JsonConverter{T}"/> serializing <see cref="SpentTransportCost"/> as a JSON integer.</summary>
+public sealed class SpentTransportCostJsonConverter : JsonConverter<SpentTransportCost>
+{
+    /// <inheritdoc />
+    public override SpentTransportCost Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        SpentTransportCost.From(PlainInt.From(reader.GetInt32()));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, SpentTransportCost value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value.Primitive.Value);
+}
+
+/// <summary>
 /// Tier 2 bounded sliced deadline budget in milliseconds (<c>[100, 120000]</c>) built on
 /// <see cref="PositiveInt"/> — prevents <c>N × timeout</c> stacking across rungs.
 /// </summary>

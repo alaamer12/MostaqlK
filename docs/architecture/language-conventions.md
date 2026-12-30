@@ -14,7 +14,7 @@
 ### 1.1 SDK, Central Packages & Analyzer Stack
 
 - **SDK & Test Runner:** Root [`global.json`](../../global.json) pins
-  `.NET 11.0.302` (`rollForward: latestFeature`) and
+  `.NET 11.0.101` (`rollForward: latestFeature`) and
   `Microsoft.Testing.Platform`.
 - **Central Package Management (CPM):** Root
   [`Directory.Build.props`](../../Directory.Build.props) enforces

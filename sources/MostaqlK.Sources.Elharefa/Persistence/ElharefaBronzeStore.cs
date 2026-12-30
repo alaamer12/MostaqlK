@@ -26,6 +26,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
     public SourceId Source => ElharefaSource.Instance.Id;
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze summary upsert failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> UpsertSummaryAsync(
         ProjectSummary summary,
         DbWriteContext context,
@@ -77,6 +78,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
     }
 
     /// <inheritdoc />
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "Bronze details upsert failure surfaced as Result.Err")]
     public async Task<Result<PlainBool>> UpsertDetailsAsync(
         ProjectDetails details,
         DbWriteContext context,
@@ -237,14 +239,22 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
         command.Parameters.AddWithValue("@budget_state", details.BudgetShape?.ToWire().Value ?? "unknown");
         command.Parameters.AddWithValue("@budget_from", details.BudgetMin is null ? DBNull.Value : details.BudgetMin.Value.Value);
         command.Parameters.AddWithValue("@budget_to", details.BudgetMax is null ? DBNull.Value : details.BudgetMax.Value.Value);
-        command.Parameters.AddWithValue("@currency_code", details.BudgetCurrency is null ? DBNull.Value : CurrencyCodeFor(details.BudgetCurrency.Value));
+        // Bronze preserves raw upstream currency_code losslessly even when Silver
+        // BudgetCurrency is NULL (e.g. 0/0 unset budgets).
+        int? rawCurrencyCode = IntAttr(details, "currency")
+            ?? (details.BudgetCurrency is { } bc ? CurrencyCodeFor(bc) : null);
+        command.Parameters.AddWithValue("@currency_code", rawCurrencyCode ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@job_type_code", IntAttr(details, "job_type") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@category_code", IntAttr(details, "category") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@experience_code", IntAttr(details, "experience") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@commitment_code", IntAttr(details, "commitment") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@duration_code", IntAttr(details, "duration") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@status_code", IntAttr(details, "status") ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("@total_proposals", IntAttr(details, "total_proposals") ?? (object)DBNull.Value);
+        // Prefer explicit attribute when present; otherwise mirror canonical ProposalCount
+        // when the API reported a value (ProposalCountText is non-empty).
+        int? rawTotalProposals = IntAttr(details, "total_proposals")
+            ?? (details.ProposalCountText.IsNullOrWhiteSpace ? null : details.ProposalCount.Primitive.Value);
+        command.Parameters.AddWithValue("@total_proposals", rawTotalProposals ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@deadline_at_utc", Attr(details, "deadline") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@created_at_utc", Attr(details, "created") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("@last_modified_at_utc", Attr(details, "last_modified") ?? (object)DBNull.Value);
@@ -271,7 +281,7 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
             ? CanonicalTimestamp.FormatUtc(details.DiscoveredAt.Primitive)
             : CanonicalTimestamp.NowUtcIso());
         command.Parameters.AddWithValue("@enriched_at_utc", details.EnrichedAt is null ? DBNull.Value : CanonicalTimestamp.FormatUtc(details.EnrichedAt.Value.Primitive));
-        command.Parameters.AddWithValue("@payload_hash", details.BronzeSyncedAtUtc is null ? DBNull.Value : PayloadHash(details, siteId));
+        command.Parameters.AddWithValue("@payload_hash", PayloadHash(details, siteId));
     }
 
     private static async Task ReplaceChildrenAsync(
@@ -397,13 +407,19 @@ public sealed class ElharefaBronzeStore : ISourceBronzeStore
 
     private static int? CurrencyCodeFor(CurrencyIso currency) => currency.AsPlain().Value switch
     {
-        "EGP" => 1, "USD" => 2, "SAR" => 3, "AED" => 4, _ => null,
+        "EGP" => 1,
+        "USD" => 2,
+        "SAR" => 3,
+        "AED" => 4,
+        _ => null,
     };
 
     private static string PayloadHash(ProjectDetails details, long siteId)
     {
+        var skills = string.Join(",", details.Skills.Select(s => s.Name.Primitive.Value));
+        var attachments = string.Join(",", details.Attachments.Select(a => a.FileName.Value));
         var raw = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{siteId}|{details.Title.Primitive.Value}|{details.Url.Primitive.Value}|{details.BronzeSyncedAtUtc}");
+            $"{siteId}|{details.Title.Primitive.Value}|{details.Url.Primitive.Value}|{details.Description.Value}|{details.Budget?.Primitive.Value}|{details.ProjectType?.Primitive.Value}|{details.ProjectStatus?.Primitive.Value}|{details.DeliveryDays?.Primitive.Value}|{details.RenewalPeriod?.Primitive.Value}|{details.ProposalCount.Primitive.Value}|{Attr(details, "currency")}|{skills}|{attachments}");
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant();
     }

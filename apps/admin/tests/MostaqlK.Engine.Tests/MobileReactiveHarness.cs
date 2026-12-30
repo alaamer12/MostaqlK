@@ -9,6 +9,7 @@ using MostaqlK.Models;
 using MostaqlK.Runtime.Authority;
 using MostaqlK.Services;
 using MostaqlK.Services.Pipeline;
+using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Mostaql;
 using MostaqlK.Sources.Nafezly;
 using MostaqlK.TestSupport;
@@ -20,7 +21,7 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Engine.Tests;
 
 /// <summary>
-/// The RX-suite app stack: real SQLite (TestDatabase v13), real pipeline factory +
+/// The RX-suite app stack: real SQLite (TestDatabase v16), real pipeline factory +
 /// orchestrator + poll/worker loops, real feed store + bridge + authority bus +
 /// notification dispatcher. Fakes exist only at unmanaged ports. Poll loops are
 /// parked (paused + 1h cadence) so tests drive <see cref="IPollService.PollOnceAsync"/>
@@ -53,6 +54,8 @@ internal sealed class MobileReactiveHarness : IDisposable
         FakeSourceEnrichment mostaqlEnrichment,
         FakeSourceDiscovery nafezlyDiscovery,
         FakeSourceEnrichment nafezlyEnrichment,
+        FakeSourceDiscovery elharefaDiscovery,
+        FakeSourceEnrichment elharefaEnrichment,
         List<ProjectSummary> searchResults,
         NotificationGrouper grouper,
         RecordingNotificationSender sender)
@@ -77,6 +80,8 @@ internal sealed class MobileReactiveHarness : IDisposable
         MostaqlEnrichment = mostaqlEnrichment;
         NafezlyDiscovery = nafezlyDiscovery;
         NafezlyEnrichment = nafezlyEnrichment;
+        ElharefaDiscovery = elharefaDiscovery;
+        ElharefaEnrichment = elharefaEnrichment;
         SearchResults = searchResults;
         _grouper = grouper;
         _sender = sender;
@@ -102,6 +107,8 @@ internal sealed class MobileReactiveHarness : IDisposable
     public FakeSourceEnrichment MostaqlEnrichment { get; }
     public FakeSourceDiscovery NafezlyDiscovery { get; }
     public FakeSourceEnrichment NafezlyEnrichment { get; }
+    public FakeSourceDiscovery ElharefaDiscovery { get; }
+    public FakeSourceEnrichment ElharefaEnrichment { get; }
 
     /// <summary>Scriptable result set behind the feed store's FTS search slot (RX-04).</summary>
     public List<ProjectSummary> SearchResults { get; }
@@ -115,15 +122,17 @@ internal sealed class MobileReactiveHarness : IDisposable
     public static MobileReactiveHarness CreateStack(bool includeProfileRead = false)
     {
         var db = TestDatabase.Core();
-        var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance]);
+        var registry = new SourceRegistry([MostaqlSource.Instance, NafezlySource.Instance, ElharefaSource.Instance]);
         var mostaql = SourceId.Mostaql;
         var nafezly = NafezlySource.Instance.Id;
+        var elharefa = ElharefaSource.Instance.Id;
 
         var settings = new MemorySettingsRepository();
         // Unthrottled test pacing: production defaults (2-6 rpm + 1s safe spacing) would take
         // minutes to drain a 25-project burst; the RX suite asserts propagation, not pacing.
         settings.Set(mostaql, SettingsKeys.MaxRequestsPerMinute, 6000);
         settings.Set(nafezly, SettingsKeys.MaxRequestsPerMinute, 6000);
+        settings.Set(elharefa, SettingsKeys.MaxRequestsPerMinute, 6000);
         settings.SetGlobal(SettingsKeys.SafeRequests, false);
         var bus = new InProcessAuthorityBus();
         var enablement = new PlatformEnablement(settings, registry, bus);
@@ -185,8 +194,10 @@ internal sealed class MobileReactiveHarness : IDisposable
 
         var mostaqlDiscovery = new FakeSourceDiscovery(mostaql);
         var nafezlyDiscovery = new FakeSourceDiscovery(nafezly);
+        var elharefaDiscovery = new FakeSourceDiscovery(elharefa);
         var mostaqlEnrichment = new FakeSourceEnrichment(mostaql);
         var nafezlyEnrichment = new FakeSourceEnrichment(nafezly);
+        var elharefaEnrichment = new FakeSourceEnrichment(elharefa);
 
         var orchestrator = new SourcePipelineOrchestrator(
             pipelineFactory,
@@ -194,8 +205,8 @@ internal sealed class MobileReactiveHarness : IDisposable
             globalStatus,
             settings,
             enablement,
-            [mostaqlDiscovery, nafezlyDiscovery],
-            [mostaqlEnrichment, nafezlyEnrichment],
+            [mostaqlDiscovery, nafezlyDiscovery, elharefaDiscovery],
+            [mostaqlEnrichment, nafezlyEnrichment, elharefaEnrichment],
             bus);
 
         var bridge = new PipelineStoreBridge(
@@ -206,6 +217,7 @@ internal sealed class MobileReactiveHarness : IDisposable
             projects, owners, bidders, snapshots, savedProjects, saved, dispatcher,
             feedStore, orchestrator, bridge,
             mostaqlDiscovery, mostaqlEnrichment, nafezlyDiscovery, nafezlyEnrichment,
+            elharefaDiscovery, elharefaEnrichment,
             searchResults, grouper, sender);
         harness.StartLoops();
         return harness;

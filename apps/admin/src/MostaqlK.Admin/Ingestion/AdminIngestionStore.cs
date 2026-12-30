@@ -656,12 +656,11 @@ public sealed class AdminIngestionStore
         ExtractionPath extractionPath = details.FieldProvenance.TryGetValue(FieldKey.Budget, out var budgetProvenance)
             ? budgetProvenance.Source
             : ExtractionPath.Structural;
-        var normalizedBudget = NormalizeBudget(
+        var normalizedBudget = ResolveNormalizedBudget(
             key,
-            details.Budget?.Primitive.Value,
-            details.ProjectType?.Primitive.Value,
-            details.RenewalPeriod?.Primitive.Value,
-            extractionPath);
+            details,
+            extractionPath,
+            UtcTimestamp.From(UtcInstant.From(now)));
         if (enrichmentFailed)
         {
             await MarkProjectEnrichmentFailedAsync(writeContext, key, IngestionErrors.DetailsIncomplete(), terminal: true, cancellationToken);
@@ -676,10 +675,11 @@ public sealed class AdminIngestionStore
 
             // Medallion Bronze upsert inside the same lease-guarded transaction
             // (ADR-0023): Silver projection follows in UpsertDetailsProjectAsync.
+            // bronze_synced_at_utc is owned strictly by projectors/coordinators
+            // and is never stamped here.
             if (_medallion is not null
                 && _medallion.TryGetBinding(details.Source, out var binding))
             {
-                details.BronzeSyncedAtUtc = UtcTimestamp.Now();
                 var bronzeResult = await binding.Store.UpsertDetailsAsync(details, writeContext, cancellationToken).ConfigureAwait(false);
                 EnsureOk(bronzeResult);
             }
@@ -1663,6 +1663,74 @@ public sealed class AdminIngestionStore
         command.Parameters.AddWithValue("$budgetMin", (object?)budgetMin ?? DBNull.Value);
         command.Parameters.AddWithValue("$budgetMax", (object?)budgetMax ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Prefers structured Medallion Silver shape/bounds/currency (ADR-0023)
+    /// when present; falls back to raw display-text parsing only for legacy
+    /// rows whose <see cref="ProjectDetails.BudgetShape"/> is absent or
+    /// <see cref="BudgetShapeKind.Unknown"/>.
+    /// </summary>
+    private NormalizedField<CanonicalMoney> ResolveNormalizedBudget(
+        SourceProjectId key,
+        ProjectDetails details,
+        ExtractionPath extractionPath,
+        UtcTimestamp observedAtUtc)
+    {
+        if (details.BudgetShape is not { } shape || shape == BudgetShapeKind.Unknown)
+        {
+            return NormalizeBudget(
+                key,
+                details.Budget?.Primitive.Value,
+                details.ProjectType?.Primitive.Value,
+                details.RenewalPeriod?.Primitive.Value,
+                extractionPath);
+        }
+
+        MoneyShape moneyShape = shape switch
+        {
+            BudgetShapeKind.Exact => MoneyShape.Exact,
+            BudgetShapeKind.Range => MoneyShape.Range,
+            BudgetShapeKind.HourlyRange => MoneyShape.HourlyRange,
+            BudgetShapeKind.Qualitative => MoneyShape.Qualitative,
+            _ => MoneyShape.Unset,
+        };
+        BillingUnit billingUnit = shape switch
+        {
+            BudgetShapeKind.HourlyRange => BillingUnit.Hourly,
+            BudgetShapeKind.Exact or BudgetShapeKind.Range => BillingUnit.Fixed,
+            _ => BillingUnit.Unknown,
+        };
+
+        NonNegativeDecimal? min = shape.HasNumericBounds().Value ? details.BudgetMin : null;
+        NonNegativeDecimal? max = shape.HasNumericBounds().Value ? details.BudgetMax : null;
+        NonNegativeDecimal? mid = min is { } lo && max is { } hi
+            && NonNegativeDecimal.TryFrom(PlainDecimal.From((lo.Value + hi.Value) / 2m), out var parsedMid)
+                ? parsedMid
+                : min ?? max;
+        CurrencyIso? currency = shape.HasNumericBounds().Value ? details.BudgetCurrency : null;
+        NonEmptyString? rawText = details.Budget?.Primitive;
+
+        ISourceDescriptor descriptor = _registry.Get(key.Source);
+        var observedShape = NonEmptyString.From(PlainString.From(shape.ToWire().Value));
+        var expectedShape = NonEmptyString.From(PlainString.From(descriptor.ExpectedBudgetShape.Value));
+        var lineage = new FieldLineage(
+            key.Source,
+            key.ProjectId,
+            FieldKey.Budget,
+            expectedShape,
+            observedShape,
+            extractionPath,
+            VersionTag.From(PlainString.From("medallion-v1")),
+            shape == BudgetShapeKind.Unset ? FieldQualityStatus.Absent : FieldQualityStatus.Valid,
+            TypedFailureCode: null,
+            Note: null,
+            RawSnippet: rawText is null ? null : FieldLineage.SanitizeSnippet(rawText.Value),
+            observedAtUtc);
+
+        return new NormalizedField<CanonicalMoney>(
+            new CanonicalMoney(moneyShape, min, max, mid, currency, billingUnit, rawText),
+            lineage);
     }
 
     /// <summary>

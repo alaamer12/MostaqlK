@@ -1,5 +1,7 @@
 using Microsoft.Maui.Controls;
+using MostaqlK.Core;
 using MostaqlK.Core.Access;
+using MostaqlK.Services.Diagnostics;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 using MostaqlK.UI.DesignSystem;
@@ -10,8 +12,8 @@ namespace MostaqlK.UI.Access;
 /// <summary>
 /// ADR-0021 access gate: renders the gated content only when the
 /// <see cref="AccessVerdict"/> allows it, and renders the verdict-appropriate
-/// surface otherwise. The verdict is interpreted exhaustively — hosts never
-/// re-derive precedence and never see souls.
+/// surface otherwise. The verdict is interpreted exhaustively via Dunet
+/// <c>.Match(...)</c> — hosts never re-derive precedence and never see souls.
 /// <para>
 /// Paywall discipline is structural, not cosmetic:
 /// <see cref="AccessVerdict.AccessHidden"/> renders an empty view (zero-leak);
@@ -79,40 +81,42 @@ public sealed class AccessGateView : ContentView
     private void Rebuild()
     {
         _hardRedirectFired = false;
-        Content = Verdict switch
-        {
-            null => null,
-            AccessVerdict.AccessHidden => null, // zero-leak: indistinguishable from absent
-            AccessVerdict.AccessAllowed => GatedContent,
-            AccessVerdict.AccessDegraded degraded => WrapDegraded(degraded),
-            AccessVerdict.AccessRequiresUpgrade upgrade => RenderRequiresUpgrade(upgrade),
-            AccessVerdict.AccessQuotaExceeded quota => RenderQuotaExceeded(quota),
-            AccessVerdict.AccessUnavailableBySource unavailable => RenderUnavailableBySource(unavailable),
-            AccessVerdict.AccessUnsupportedOnHost unsupported => Panel(
-                unsupported.Requirement.ToString(), body: string.Empty, tone: ThemeTokens.TextSecondary),
-            AccessVerdict.AccessForbidden forbidden => Panel(
-                $"تم رفض الوصول ({forbidden.Policy}). {forbidden.Remediation}",
-                body: string.Empty, tone: ThemeTokens.TextSecondary),
-            _ => throw new InvalidOperationException($"Unhandled AccessVerdict variant: {Verdict?.GetType().Name}"),
-        };
+        Content = Verdict is null
+            ? null
+            : Verdict.Match<View?>(
+                _ => GatedContent,
+                WrapDegraded,
+                RenderRequiresUpgrade,
+                RenderQuotaExceeded,
+                RenderUnavailableBySource,
+                unsupported => Panel(
+                    unsupported.Requirement.ToString(),
+                    body: string.Empty,
+                    toneKey: ThemeTokenKeys.TextSecondary),
+                forbidden => Panel(
+                    $"تم رفض الوصول ({forbidden.Policy}). {RemediationLabel(forbidden.Remediation)}",
+                    body: string.Empty,
+                    toneKey: ThemeTokenKeys.TextSecondary),
+                _ => null); // zero-leak: indistinguishable from absent
     }
 
     private View WrapDegraded(AccessVerdict.AccessDegraded degraded)
     {
         if (GatedContent is null)
         {
-            return GatedContent ?? new ContentView();
+            return new ContentView();
         }
 
         var caveats = new VerticalStackLayout { Spacing = DesignTokens.Spacing.XS };
         foreach (var caveat in degraded.Caveats)
         {
-            caveats.Children.Add(new Label
+            var label = new Label
             {
                 Text = caveat.Message.ToString(),
                 FontSize = 12,
-                TextColor = ThemeTokens.TextSecondary,
-            });
+            };
+            label.SetDynamicResource(Label.TextColorProperty, ThemeTokenKeys.TextSecondary);
+            caveats.Children.Add(label);
         }
 
         return new VerticalStackLayout
@@ -127,7 +131,7 @@ public sealed class AccessGateView : ContentView
         var panel = Panel(
             title: verdict.Message?.ToString() ?? "هذه الميزة تتطلب باقة أعلى.",
             body: $"الباقة المطلوبة: {verdict.RequiredPlan}",
-            tone: ThemeTokens.Warning);
+            toneKey: ThemeTokenKeys.Warning);
 
         switch (verdict.Presentation)
         {
@@ -143,14 +147,12 @@ public sealed class AccessGateView : ContentView
                     Children =
                     {
                         GatedContent,
-                        BadgeStrip("ميزة الباقة", ThemeTokens.Warning,
-                            onTap: () => _ = FireUpgrade(verdict)),
+                        BadgeStrip("ميزة الباقة", ThemeTokenKeys.Warning,
+                            onTap: () => FireUpgradeSafe(verdict)),
                     },
                 };
 
             case UpgradePresentationMode.InteractivePreview:
-                // Content renders; the upgrade affordance sits alongside — hosts
-                // wrap interactive actions through IAccessUpgradeHandler themselves.
                 return GatedContent is null
                     ? panel
                     : new VerticalStackLayout
@@ -160,34 +162,43 @@ public sealed class AccessGateView : ContentView
                     };
 
             case UpgradePresentationMode.BlurredOverlay:
-                // Scrim approximation of the blur: content stays mounted but is
-                // covered by a translucent panel carrying the CTA.
+                var overlay = new Grid
+                {
+                    Children =
+                    {
+                        new VerticalStackLayout
+                        {
+                            Spacing = DesignTokens.Spacing.S,
+                            VerticalOptions = LayoutOptions.Center,
+                            HorizontalOptions = LayoutOptions.Center,
+                            Padding = new Thickness(DesignTokens.Spacing.M),
+                            Children = { panel, UpgradeButton(verdict) },
+                        },
+                    },
+                };
+                overlay.SetDynamicResource(BackgroundColorProperty, "Scrim");
+
                 return new Grid
                 {
                     Children =
                     {
                         GatedContent ?? new ContentView(),
-                        new Grid
-                        {
-                            BackgroundColor = ThemeTokens.Scrim,
-                            Children = { panel },
-                        },
+                        overlay,
                     },
                 };
 
             case UpgradePresentationMode.HardRedirect:
-                // Navigate once per verdict instance; the host handler owns the
-                // actual paywall surface.
                 if (!_hardRedirectFired)
                 {
                     _hardRedirectFired = true;
-                    _ = FireUpgrade(verdict);
+                    FireUpgradeSafe(verdict);
                 }
 
                 return panel;
 
             default:
-                throw new InvalidOperationException($"Unhandled UpgradePresentationMode: {verdict.Presentation}");
+                throw new ArgumentOutOfRangeException(
+                    nameof(verdict), verdict.Presentation, "Unhandled UpgradePresentationMode.");
         }
     }
 
@@ -195,22 +206,16 @@ public sealed class AccessGateView : ContentView
     {
         var panel = Panel(
             title: "تم استنفاد حد الاستخدام",
-            body: $"المقاس {verdict.Metric}: {verdict.Used.Value}/{verdict.Limit.Value} — يتجدد في {verdict.ResetAtUtc}.",
-            tone: ThemeTokens.Danger);
+            body: $"المؤشر {verdict.Metric}: {verdict.Used.Value}/{verdict.Limit.Value} — يتجدد في \u2066{verdict.ResetAtUtc}\u2069.",
+            toneKey: ThemeTokenKeys.Danger);
 
         var upgrade = new PressableButton
         {
             Text = "ترقية أو شحن الرصيد",
-            BackgroundColor = ThemeTokens.Accent,
-            TextColor = ThemeTokens.Background,
         };
-        upgrade.Clicked += async (_, _) =>
-        {
-            if (UpgradeHandler is not null)
-            {
-                await UpgradeHandler.HandleQuotaAsync(verdict).ConfigureAwait(false);
-            }
-        };
+        upgrade.SetDynamicResource(Button.BackgroundColorProperty, ThemeTokenKeys.Brand);
+        upgrade.SetDynamicResource(Button.TextColorProperty, ThemeTokenKeys.OnBrand);
+        upgrade.Clicked += (_, _) => FireQuotaSafe(verdict);
 
         return new VerticalStackLayout
         {
@@ -223,16 +228,16 @@ public sealed class AccessGateView : ContentView
     {
         var stack = new VerticalStackLayout { Spacing = DesignTokens.Spacing.S };
         stack.Children.Add(Panel(
-            verdict.Reason.ToString(), body: string.Empty, tone: ThemeTokens.TextSecondary));
+            verdict.Reason.ToString(), body: string.Empty, toneKey: ThemeTokenKeys.TextSecondary));
 
         foreach (var source in verdict.SuggestedSources)
         {
             var suggestion = new PressableButton
             {
                 Text = $"جرّب {source}",
-                BackgroundColor = ThemeTokens.AccentSoft,
-                TextColor = ThemeTokens.Accent,
             };
+            suggestion.SetDynamicResource(Button.BackgroundColorProperty, ThemeTokenKeys.BrandSoft);
+            suggestion.SetDynamicResource(Button.TextColorProperty, ThemeTokenKeys.Brand);
             var picked = source;
             suggestion.Clicked += (_, _) => SuggestedSourceSelectedCommand?.Execute(picked);
             stack.Children.Add(suggestion);
@@ -241,37 +246,44 @@ public sealed class AccessGateView : ContentView
         return stack;
     }
 
-    private static View Panel(string title, string body, Color tone) => new Border
+    private static View Panel(string title, string body, string toneKey)
     {
-        Stroke = tone,
-        StrokeThickness = 1,
-        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle
-        {
-            CornerRadius = new CornerRadius(DesignTokens.CornerRadius.Default),
-        },
-        Padding = new Thickness(DesignTokens.Spacing.M),
-        Content = new VerticalStackLayout
-        {
-            Spacing = DesignTokens.Spacing.XS,
-            Children =
-            {
-                new Label { Text = title, FontAttributes = FontAttributes.Bold, TextColor = ThemeTokens.TextPrimary },
-                new Label
-                {
-                    Text = body,
-                    FontSize = 12,
-                    TextColor = ThemeTokens.TextSecondary,
-                    IsVisible = body.Length > 0,
-                },
-            },
-        },
-    };
+        var titleLabel = new Label { Text = title, FontAttributes = FontAttributes.Bold };
+        titleLabel.SetDynamicResource(Label.TextColorProperty, ThemeTokenKeys.TextPrimary);
 
-    private static View BadgeStrip(string text, Color tone, Action onTap)
+        var bodyLabel = new Label
+        {
+            Text = body,
+            FontSize = 12,
+            IsVisible = body.Length > 0,
+        };
+        bodyLabel.SetDynamicResource(Label.TextColorProperty, ThemeTokenKeys.TextSecondary);
+
+        var border = new Border
+        {
+            StrokeThickness = 1,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle
+            {
+                CornerRadius = new CornerRadius(DesignTokens.CornerRadius.Default),
+            },
+            Padding = new Thickness(DesignTokens.Spacing.M),
+            Content = new VerticalStackLayout
+            {
+                Spacing = DesignTokens.Spacing.XS,
+                Children = { titleLabel, bodyLabel },
+            },
+        };
+        border.SetDynamicResource(Border.StrokeProperty, toneKey);
+        return border;
+    }
+
+    private static View BadgeStrip(string text, string toneKey, Action onTap)
     {
+        var label = new Label { Text = text, FontSize = 11 };
+        label.SetDynamicResource(Label.TextColorProperty, toneKey);
+
         var badge = new Border
         {
-            Stroke = tone,
             StrokeThickness = 1,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle
             {
@@ -280,8 +292,9 @@ public sealed class AccessGateView : ContentView
             Padding = new Thickness(DesignTokens.Spacing.XS, 2),
             HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.End,
-            Content = new Label { Text = text, FontSize = 11, TextColor = tone },
+            Content = label,
         };
+        badge.SetDynamicResource(Border.StrokeProperty, toneKey);
         badge.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(onTap) });
         return badge;
     }
@@ -291,18 +304,67 @@ public sealed class AccessGateView : ContentView
         var button = new PressableButton
         {
             Text = "الترقية لفتح الميزة",
-            BackgroundColor = ThemeTokens.Accent,
-            TextColor = ThemeTokens.Background,
         };
-        button.Clicked += async (_, _) => await FireUpgrade(verdict).ConfigureAwait(false);
+        button.SetDynamicResource(Button.BackgroundColorProperty, ThemeTokenKeys.Brand);
+        button.SetDynamicResource(Button.TextColorProperty, ThemeTokenKeys.OnBrand);
+        button.Clicked += (_, _) => FireUpgradeSafe(verdict);
         return button;
     }
 
-    private async Task FireUpgrade(AccessVerdict.AccessRequiresUpgrade verdict)
+    private void FireUpgradeSafe(AccessVerdict.AccessRequiresUpgrade verdict)
     {
-        if (UpgradeHandler is not null)
+        _ = RunUpgradeAsync(verdict);
+    }
+
+    private void FireQuotaSafe(AccessVerdict.AccessQuotaExceeded verdict)
+    {
+        _ = RunQuotaAsync(verdict);
+    }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "upgrade handler failure logged without crashing UI")]
+    private async Task RunUpgradeAsync(AccessVerdict.AccessRequiresUpgrade verdict)
+    {
+        if (UpgradeHandler is not { } handler)
         {
-            await UpgradeHandler.HandleUpgradeAsync(verdict).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await handler.HandleUpgradeAsync(verdict).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            InteractionLogger.Fault(PlainString.From("AccessGateView.HandleUpgrade"), ex);
         }
     }
+
+    [ErrorOutcome(ErrorOutcome.Handled, Label = "quota upgrade handler failure logged without crashing UI")]
+    private async Task RunQuotaAsync(AccessVerdict.AccessQuotaExceeded verdict)
+    {
+        if (UpgradeHandler is not { } handler)
+        {
+            return;
+        }
+
+        try
+        {
+            await handler.HandleQuotaAsync(verdict).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            InteractionLogger.Fault(PlainString.From("AccessGateView.HandleQuota"), ex);
+        }
+    }
+
+    private static string RemediationLabel(RemediationAction remediation) => remediation switch
+    {
+        RemediationAction.ContactAdmin => "تواصل مع المسؤول.",
+        RemediationAction.VerifyAccount => "تحقّق من حسابك.",
+        RemediationAction.SuggestSources => "جرّب مصدرًا آخر.",
+        RemediationAction.TriggerUpgrade => "يتطلب ترقية الباقة.",
+        RemediationAction.ShowQuotaUpgrade => "يتطلب ترقية أو شحن الرصيد.",
+        RemediationAction.None => string.Empty,
+        _ => string.Empty,
+    };
 }

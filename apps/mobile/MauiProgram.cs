@@ -6,6 +6,7 @@ using Microsoft.Maui.Handlers;
 using MostaqlK.Core.Access;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.ConfigBounds;
+using MostaqlK.Core.Configuration;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
@@ -33,6 +34,7 @@ using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Infrastructure.Security;
 using MostaqlK.Runtime.Authority;
+using MostaqlK.Runtime.Features.Access;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
@@ -167,6 +169,7 @@ public static class MauiProgram
             schemaModules: new MostaqlK.Infrastructure.Database.Schema.ISchemaModule[]
             {
                 new MostaqlK.Infrastructure.Database.Schema.CoreSchemaModule(),
+                new MostaqlK.Infrastructure.Database.Schema.TransportStateSchemaModule(),
                 new MostaqlK.Sources.Elharefa.Persistence.ElharefaBronzeSchemaModule(),
                 new MostaqlK.Sources.Mostaql.Persistence.MostaqlBronzeSchemaModule(),
                 new MostaqlK.Sources.Nafezly.Persistence.NafezlyBronzeSchemaModule(),
@@ -205,11 +208,19 @@ public static class MauiProgram
         // platform types cross the seam. Unknown TFMs keep the honest Unavailable fallback.
 #if ANDROID
         builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
-            static () => new Xamarin.Android.Net.AndroidMessageHandler(),
+            static () => new Xamarin.Android.Net.AndroidMessageHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+            },
             (ImpersonationProfile[])[ImpersonationProfile.ChromeLatest]));
 #elif IOS
         builder.Services.AddSingleton<ICffiHttpEngine>(new HandlerBackedCffiHttpEngine(
-            static () => new System.Net.Http.NSUrlSessionHandler(),
+            static () => new System.Net.Http.NSUrlSessionHandler
+            {
+                AllowAutoRedirect = false,
+                DisableCaching = true,
+            },
             (ImpersonationProfile[])[ImpersonationProfile.SafariIos]));
 #else
         builder.Services.AddSingleton<ICffiHttpEngine>(UnavailableCffiHttpEngine.Instance);
@@ -241,12 +252,38 @@ public static class MauiProgram
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<FeatureGates>();
-        // ADR-0021 access vessel: flag + host-capability souls only until a remote
-        // entitlement/quota snapshot source lands — absent probes pass, never fail open.
-        builder.Services.AddSingleton<IAccessVerdictFacade>(sp => new AccessVerdictFacade(
-            AccessPipelineComposition.Create(
-                flags: sp.GetRequiredService<IFeatureFlagEvaluator>(),
-                flagResolver: _ => null)));
+        // ADR-0021: single composition point for the six-layer config-bounds resolver.
+        builder.Services.AddSingleton(sp => ConfigBoundsComposition.Create(sp.GetRequiredService<SourceRegistry>()));
+        builder.Services.AddSingleton<IHostCapabilityProbe>(sp => new TransportHostCapabilityProbe(
+            sp.GetRequiredService<ICffiHttpEngine>(),
+            sp.GetRequiredService<SourceRegistry>()));
+        // ADR-0021 access vessel: Tier 10 (/ff) + Tier 30 (host capability if registered) + Tier 40 (/fc)
+        // souls wired live; remote entitlement/quota sync stays deferred (D6) until billing ships.
+        builder.Services.AddSingleton<IAccessVerdictFacade>(sp =>
+        {
+            var registry = sp.GetRequiredService<SourceRegistry>();
+            var flags = sp.GetRequiredService<IFeatureFlagEvaluator>();
+            return new AccessVerdictFacade(AccessPipelineComposition.Create(
+                flags: flags,
+                flagResolver: static ctx =>
+                    FeatureFlagKey.TryFrom(ctx.Feature.AsPlain(), out var key) ? key : null,
+                hostProbe: sp.GetService<IHostCapabilityProbe>(),
+                capabilityEvaluator: ctx =>
+                {
+                    if (!CapabilityId.TryFrom(ctx.Feature.AsPlain(), out var capId))
+                    {
+                        return new MostaqlK.Core.Capabilities.CapabilityEvaluation(
+                            CapabilityId.From(PlainString.From("cap.unknown")),
+                            MostaqlK.Core.Capabilities.CapabilityCoverageMode.Full,
+                            registry.All, [], []);
+                    }
+
+                    var selected = ctx.Source is { } srcId
+                        ? registry.All.Where(d => d.Id == srcId).ToArray()
+                        : registry.All;
+                    return MostaqlK.Core.Capabilities.CapabilityEvaluator.EvaluateEffective(selected, capId, registry.All, flags);
+                }));
+        });
         builder.Services.AddSingleton<ISourcesFeatureFacade, SourcesFeatureFacade>();
         builder.Services.AddSingleton<IPersonalizationFeatureFacade, PersonalizationFeatureFacade>();
         builder.Services.AddSingleton<IAnalyticsFeatureFacade, AnalyticsFeatureFacade>();
@@ -276,7 +313,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<MostaqlK.Services.Background.INotificationPermissionService, MostaqlK.Platforms.Android.AndroidNotificationPermissionService>();
         builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.Android.Background.AndroidBackgroundPollController>();
 #elif IOS
-        builder.Services.AddSingleton<INotificationSender, MostaqlK.Platforms.iOS.IosNotificationSender>();
+        builder.Services.AddSingleton<MostaqlK.Platforms.iOS.IosNotificationSender>();
+        builder.Services.AddSingleton<INotificationSender>(sp => sp.GetRequiredService<MostaqlK.Platforms.iOS.IosNotificationSender>());
         builder.Services.AddSingleton<MostaqlK.Services.Background.INotificationPermissionService, MostaqlK.Platforms.iOS.IosNotificationPermissionService>();
         builder.Services.AddSingleton<MostaqlK.Services.Background.IMobileBackgroundPollController, MostaqlK.Platforms.iOS.Background.IosBackgroundPollController>();
 #else
@@ -413,7 +451,7 @@ public static class MauiProgram
             () => AppPaths.PurgeOldLogs(AppPaths.DefaultLogRetentionDays),
             sp.GetService<IFeatureFlagEvaluator>(),
             sp.GetService<IAuthorityBus>(),
-            ConfigBoundsComposition.Create(registry),
+            sp.GetRequiredService<EffectiveConfigResolver>(),
             CurrentPlatform.Current == AppPlatform.iOS ? FeatureSurface.MauiIos : FeatureSurface.MauiAndroid,
             sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>());
         });
