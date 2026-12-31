@@ -40,8 +40,12 @@ public sealed class EnrichmentWorker
     private readonly SourcePipelineStatus _status;
     private readonly INotificationDispatcher _notificationDispatcher;
     private readonly IFeatureFlagEvaluator? _featureFlags;
+    private readonly Func<CancellationToken, Task>? _waitUntilEnabledAsync;
+    private readonly Func<SourceProjectId, PositiveInt, UtcInstant, PlainBool>? _scheduleRetry;
+    private readonly Func<SourceProjectId, PositiveInt>? _takeAttempt;
+    private readonly TimeProvider _clock;
 
-    private readonly record struct EnrichmentOutcome(bool Success, DomainError? Error = null, bool Terminal = false);
+    private readonly record struct EnrichmentOutcome(bool Success, DomainError? Error = null, bool Terminal = false, bool DeferredToRetryWheel = false);
 
     /// <summary>True while this pipeline's platform is switched off in Settings.</summary>
     private readonly Func<PlainBool> _platformSuspended;
@@ -60,7 +64,11 @@ public sealed class EnrichmentWorker
         CancellationToken dequeueToken,
         CancellationToken processingToken,
         IFeatureFlagEvaluator? featureFlags = null,
-        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null,
+        Func<CancellationToken, Task>? waitUntilEnabledAsync = null,
+        Func<SourceProjectId, PositiveInt, UtcInstant, PlainBool>? scheduleRetry = null,
+        Func<SourceProjectId, PositiveInt>? takeAttempt = null,
+        TimeProvider? clock = null)
     {
         _workerId = workerId;
         _discoveryQueue = discoveryQueue;
@@ -74,18 +82,28 @@ public sealed class EnrichmentWorker
         _platformSuspended = platformSuspended;
         _featureFlags = featureFlags;
         _medallionCoordinator = medallionCoordinator;
+        _waitUntilEnabledAsync = waitUntilEnabledAsync;
+        _scheduleRetry = scheduleRetry;
+        _takeAttempt = takeAttempt;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>
-    /// Holds a switched-off platform's work instead of dropping it: the item waits here (no request,
-    /// no radar activity, nothing removed from the persistent backlog), and the queue behind it stays
-    /// intact, so re-enabling the platform resumes exactly where it stopped.
+    /// Holds a switched-off platform's work instead of dropping it: the item waits on an
+    /// event-driven signal (no network work, no radar activity, no busy-poll delay, nothing
+    /// removed from the persistent backlog), so re-enabling resumes immediately.
     /// </summary>
     private async Task WaitForPlatformEnabledAsync(CancellationToken cancellationToken)
     {
-        while (_platformSuspended().Value)
+        if (_waitUntilEnabledAsync is not null)
         {
-            await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+            await _waitUntilEnabledAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (_platformSuspended().Value)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -97,6 +115,7 @@ public sealed class EnrichmentWorker
             {
                 var projectId = item.Project;
                 NonNegativeLong assignmentToken = NonNegativeLong.Zero;
+                var inFlightTransferredToRetry = false;
                 try
                 {
                     // Phase 6 split the queue element into (project, kind) so bidder-batch resolution
@@ -129,6 +148,26 @@ public sealed class EnrichmentWorker
                         {
                             throw new InvalidOperationException(removed.Error.InternalMessage.Value, removed.Error.Cause);
                         }
+
+                        _status.UpdateWorkerState(_workerId, WorkerState.Completed);
+                        _status.NotifyProjectEnrichmentFinished(projectId, PlainBool.True);
+                    }
+                    else if (outcome.DeferredToRetryWheel)
+                    {
+                        // Worker slot is released immediately while the retry wheel holds this
+                        // project's in-flight ownership until its backoff expires.
+                        inFlightTransferredToRetry = true;
+                        var marked = await _projectRepository.MarkBacklogFailedAsync(
+                            projectId,
+                            outcome.Error!,
+                            FailureDisposition.Retryable,
+                            processingToken).ConfigureAwait(false);
+                        if (marked.IsError.Value)
+                        {
+                            InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkBacklogFailed"), marked.Error, new { projectId });
+                        }
+
+                        _status.UpdateWorkerState(_workerId, WorkerState.Error);
                     }
                     else
                     {
@@ -141,9 +180,10 @@ public sealed class EnrichmentWorker
                         {
                             InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MarkBacklogFailed"), marked.Error, new { projectId });
                         }
+
+                        _status.UpdateWorkerState(_workerId, WorkerState.Error);
+                        _status.NotifyProjectEnrichmentFinished(projectId, PlainBool.False);
                     }
-                    _status.UpdateWorkerState(_workerId, outcome.Success ? WorkerState.Completed : WorkerState.Error);
-                    _status.NotifyProjectEnrichmentFinished(projectId, PlainBool.From(outcome.Success));
                 }
                 catch (OperationCanceledException)
                 {
@@ -179,12 +219,15 @@ public sealed class EnrichmentWorker
                         {
                             InteractionLogger.Fault(PlainString.From("EnrichmentWorker.IdleReset"), ex);
                         }
-                    }, CancellationToken.None, TaskContinuationOptions.NotOnCanceled, TaskScheduler.Default);
+                    }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
 
                     _status.UpdateQueueCount(_discoveryQueue.Count);
-                    // Hard rule per In-Flight Tracker spec: always released, success or failure,
-                    // so no ID can get stuck permanently in-flight.
-                    _inFlightTracker.MarkComplete(projectId);
+                    if (!inFlightTransferredToRetry)
+                    {
+                        // Hard rule per In-Flight Tracker spec: released on completion/failure,
+                        // or transferred cleanly to the retry wheel which releases it on drop/stop.
+                        _inFlightTracker.MarkComplete(projectId);
+                    }
                 }
             }
         }
@@ -264,48 +307,54 @@ public sealed class EnrichmentWorker
     [ErrorOutcome(ErrorOutcome.Handled, Label = "Per-project enrichment and persistence failures returned as durable backlog outcomes")]
     private async Task<EnrichmentOutcome> ProcessAsync(SourceProjectId projectId, CancellationToken cancellationToken)
     {
-        DomainError? lastError = null;
-        ProjectDetails? details = null;
-
-        for (var attempt = 1; attempt <= RetryDelays.Length; attempt++)
+        var attempt = _takeAttempt?.Invoke(projectId).Value ?? 1;
+        InteractionLogger.Mark(PlainString.From("EnrichmentWorker.AttemptStart"), PlainString.From("D"), new { projectId, attempt });
+        var result = await _enrichmentService.EnrichAsync(projectId, cancellationToken).ConfigureAwait(false);
+        ProjectDetails details;
+        if (result.IsOk.Value)
         {
-            InteractionLogger.Mark(PlainString.From("EnrichmentWorker.AttemptStart"), PlainString.From("D"), new { projectId, attempt });
-            var result = await _enrichmentService.EnrichAsync(projectId, cancellationToken).ConfigureAwait(false);
-            if (result.IsOk.Value)
-            {
-                details = result.Value;
-                InteractionLogger.Mark(PlainString.From("EnrichmentWorker.FetchSuccess"), PlainString.From("D"), new { projectId, title = details.Title });
-                break;
-            }
-
-            lastError = result.Error;
+            details = result.Value;
+            InteractionLogger.Mark(PlainString.From("EnrichmentWorker.FetchSuccess"), PlainString.From("D"), new { projectId, title = details.Title });
+        }
+        else
+        {
+            var lastError = result.Error;
             InteractionLogger.Failure(PlainString.From("EnrichmentWorker.Attempt"), lastError, new { WorkerId = _workerId, ProjectId = projectId, Attempt = attempt });
 
-            // Smart retries (transport plan §4.2): terminal transport signals stop the loop
+            // Smart retries (transport plan §4.2): terminal transport signals stop retrying
             // immediately instead of burning the full backoff schedule on a doomed fetch —
             // 404/410, SSRF/security violations, exhausted WAF mints, and real 4xx statuses are
-            // never auto-retriable; 429/5xx/transient keep the existing 1m→15m backoff.
+            // never auto-retriable; 429/5xx/transient requeue onto the non-blocking retry wheel.
             if (IsTerminalTransportError(lastError))
             {
                 InteractionLogger.Mark(PlainString.From("EnrichmentWorker.TerminalSignal"), PlainString.From("S"),
                     new { projectId, attempt, code = lastError.Code.Value });
-                return new(false, lastError, true);
+                return new(false, lastError, Terminal: true);
             }
 
             if (attempt < RetryDelays.Length)
             {
-                await Task.Delay(RetryDelays[attempt - 1], cancellationToken).ConfigureAwait(false);
-            }
-        }
+                if (_scheduleRetry is not null)
+                {
+                    var retryAtUtc = UtcInstant.From(_clock.GetUtcNow().Add(RetryDelays[attempt - 1]));
+                    if (_scheduleRetry(projectId, PositiveInt.From(PlainInt.From(attempt + 1)), retryAtUtc).Value)
+                    {
+                        InteractionLogger.Mark(PlainString.From("EnrichmentWorker.RetryDeferred"), PlainString.From("D"),
+                            new { projectId, attempt, nextAttempt = attempt + 1, retryAtUtc });
+                        return new(false, lastError, DeferredToRetryWheel: true);
+                    }
+                }
 
-        if (details is null)
-        {
+                // Wheel full or no scheduler wired: release slot and keep backlog row retryable.
+                return new(false, lastError, Terminal: false);
+            }
+
             var exhausted = EnrichErrors.MaxAttemptsExhausted(
                 projectId,
                 PositiveInt.From(PlainInt.From(RetryDelays.Length)),
-                lastError!);
+                lastError);
             InteractionLogger.Failure(PlainString.From("EnrichmentWorker.MaxAttemptsExhausted"), exhausted, new { WorkerId = _workerId.Value, ProjectId = projectId });
-            return new(false, exhausted, true);
+            return new(false, exhausted, Terminal: true);
         }
 
         // The detail page is the authoritative title, and for a project rehydrated from the

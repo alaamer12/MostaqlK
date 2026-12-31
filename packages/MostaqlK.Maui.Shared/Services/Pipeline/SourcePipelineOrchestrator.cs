@@ -1,4 +1,6 @@
 using MostaqlK.Core.Authority;
+using MostaqlK.Core.Configuration;
+using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -17,7 +19,8 @@ public sealed class SourcePipelineOrchestrator : IDisposable
     private readonly Dictionary<SourceId, SourcePipeline> _bySource = new();
     private readonly ISettingsRepository _settings;
     private readonly PlatformEnablement _enablement;
-    private readonly IDisposable? _enablementSubscription;
+    private readonly EffectiveConfigResolver? _boundsResolver;
+    private readonly List<IDisposable> _subscriptions = [];
 
     public SourcePipelineOrchestrator(
         SourcePipelineFactory factory,
@@ -27,10 +30,12 @@ public sealed class SourcePipelineOrchestrator : IDisposable
         PlatformEnablement enablement,
         IEnumerable<ISourceDiscovery> discoveries,
         IEnumerable<ISourceEnrichment> enrichments,
-        IAuthorityBus? authorityBus = null)
+        IAuthorityBus? authorityBus = null,
+        EffectiveConfigResolver? boundsResolver = null)
     {
         _settings = settings;
         _enablement = enablement;
+        _boundsResolver = boundsResolver;
 
         var discoveryBySource = new Dictionary<SourceId, ISourceDiscovery>();
         foreach (var discovery in discoveries)
@@ -65,9 +70,110 @@ public sealed class SourcePipelineOrchestrator : IDisposable
 
         if (authorityBus is not null)
         {
-            _enablementSubscription = authorityBus.Subscribe<SourceEnablementChanged>(OnSourceEnablementChanged);
+            _subscriptions.Add(authorityBus.Subscribe<SourceEnablementChanged>(OnSourceEnablementChanged));
+            _subscriptions.Add(authorityBus.Subscribe<FlowPolicyChanged>(OnFlowPolicyChanged));
+            _subscriptions.Add(authorityBus.Subscribe<MobileSyncModeChanged>(OnMobileSyncModeChanged));
         }
     }
+
+    private void OnFlowPolicyChanged(AuthorityEnvelope<FlowPolicyChanged> envelope)
+    {
+        var signal = envelope.Signal;
+        IEnumerable<SourcePipeline> targets = signal.Source is { } single
+            ? (_bySource.TryGetValue(single, out var found) ? [found] : [])
+            : _bySource.Values;
+
+        foreach (var pipeline in targets)
+        {
+            if (signal.RequestedRpm is { } requestedRpm)
+            {
+                var safe = signal.SafeRequests
+                    ?? PlainBool.From(_settings.GetGlobal(SettingsKeys.SafeRequests, true));
+                var effectiveRpm = ResolveEffectiveRpm(pipeline, requestedRpm.Primitive.Value);
+                pipeline.Limiter.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, effectiveRpm))), safe);
+            }
+            else if (signal.SafeRequests is { } safeOnly)
+            {
+                var storedRpm = _settings.Get(
+                    pipeline.Source,
+                    SettingsKeys.MaxRequestsPerMinute,
+                    pipeline.Descriptor.DefaultRequestsPerMinute.Primitive.Value);
+                var effectiveRpm = ResolveEffectiveRpm(pipeline, storedRpm);
+                pipeline.Limiter.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, effectiveRpm))), safeOnly);
+            }
+
+            if (signal.RequestedConcurrency is { } requestedConcurrency)
+            {
+                var effectiveFetches = ResolveEffectiveConcurrency(pipeline, requestedConcurrency.Primitive.Value);
+                pipeline.Pool.Reconfigure(PositiveInt.From(PlainInt.From(Math.Max(1, effectiveFetches))));
+            }
+        }
+    }
+
+    private void OnMobileSyncModeChanged(AuthorityEnvelope<MobileSyncModeChanged> envelope)
+    {
+        if (envelope.Signal.Next == MobileSyncMode.CloudPush)
+        {
+            // CloudPush delegates scraping to Admin: silence local scraping pipelines (0 RPM).
+            foreach (var pipeline in _bySource.Values)
+            {
+                pipeline.Poll.SetPaused(PlainBool.True);
+            }
+        }
+        else
+        {
+            var isPollingActive = _settings.GetGlobal(SettingsKeys.IsPollingActive, false);
+            foreach (var pipeline in _bySource.Values)
+            {
+                pipeline.Poll.SetPaused(PlainBool.From(!isPollingActive));
+            }
+        }
+    }
+
+    private int ResolveEffectiveRpm(SourcePipeline pipeline, int requestedRpm)
+    {
+        var clampedInput = Math.Max(1, requestedRpm);
+        if (_boundsResolver is null)
+        {
+            return pipeline.Descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(clampedInput))).Primitive.Value;
+        }
+
+        return _boundsResolver.Resolve(new ConfigResolutionRequest(
+            SettingsKeys.MaxRequestsPerMinute,
+            PlainInt.From(clampedInput),
+            ResolveSurface(),
+            ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
+            MostaqlK.Core.Environment.EnvironmentContext.Mode,
+            pipeline.Source,
+            Entitlement: null,
+            ConfigBoundDirection.LowerIsSafer)).Effective.Value;
+    }
+
+    private int ResolveEffectiveConcurrency(SourcePipeline pipeline, int requestedFetches)
+    {
+        var clampedInput = Math.Max(1, requestedFetches);
+        if (_boundsResolver is null)
+        {
+            return clampedInput;
+        }
+
+        return _boundsResolver.Resolve(new ConfigResolutionRequest(
+            SettingsKeys.MaxConcurrentDetailFetches,
+            PlainInt.From(clampedInput),
+            ResolveSurface(),
+            ChannelIdentity.IsCanary ? ReleaseChannel.Canary : ReleaseChannel.Stable,
+            MostaqlK.Core.Environment.EnvironmentContext.Mode,
+            pipeline.Source,
+            Entitlement: null,
+            ConfigBoundDirection.LowerIsSafer)).Effective.Value;
+    }
+
+    private static MostaqlK.Types.Brands.FeatureSurface ResolveSurface() => CurrentPlatform.Current switch
+    {
+        AppPlatform.Android => MostaqlK.Types.Brands.FeatureSurface.MauiAndroid,
+        AppPlatform.iOS => MostaqlK.Types.Brands.FeatureSurface.MauiIos,
+        _ => MostaqlK.Types.Brands.FeatureSurface.MauiDesktop,
+    };
 
     private void OnSourceEnablementChanged(AuthorityEnvelope<SourceEnablementChanged> envelope)
     {
@@ -89,7 +195,15 @@ public sealed class SourcePipelineOrchestrator : IDisposable
     }
 
     /// <summary>Disposes active authority bus subscriptions held by the orchestrator.</summary>
-    public void Dispose() => _enablementSubscription?.Dispose();
+    public void Dispose()
+    {
+        foreach (var subscription in _subscriptions)
+        {
+            subscription.Dispose();
+        }
+
+        _subscriptions.Clear();
+    }
 
     /// <summary>The pipeline whose telemetry the UI projection follows (single source today).</summary>
     public SourcePipeline Active { get; }

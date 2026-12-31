@@ -39,7 +39,13 @@ public interface IHttpClientPolicyFactory
     /// <c>SourceRegistry.Get(LegacyDefaultSource)</c> — when no concrete source is
     /// guaranteed to be registered, so an unmounted source cannot crash startup.
     /// </summary>
-    public HttpClient CreateNeutral() => new HttpClient();
+    public HttpClient CreateNeutral() => SharedNeutralClient.Value;
+
+    private static readonly Lazy<HttpClient> SharedNeutralClient = new(
+        () => new HttpClient(HttpClientPolicyFactory.CreateHardenedSocketsHandler(
+            allowAutoRedirect: true,
+            rejectPrivateDestinations: false)),
+        LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>Registers the Admin runtime's per-source request gate. Desktop hosts leave this unset.</summary>
     public void RegisterRequestGate(SourceId source, ISourceRequestGate gate) { }
@@ -55,15 +61,36 @@ public interface IHttpClientPolicyFactory
 /// <inheritdoc cref="IHttpClientPolicyFactory"/>
 public sealed class HttpClientPolicyFactory : IHttpClientPolicyFactory
 {
+    /// <summary>Default max HTTP connections per server on hardened pooled handlers.</summary>
+    public const int DefaultMaxConnectionsPerServer = 16;
+
+    private static readonly TimeSpan DefaultPooledConnectionLifetime = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan DefaultPooledConnectionIdleTimeout = TimeSpan.FromMinutes(2);
+
     private readonly ConcurrentDictionary<SourceId, ISourceRequestGate> _requestGates = new();
     private readonly AsyncLocal<RequestScope?> _currentRequest = new();
 
-    public HttpClient Create(ISourceDescriptor descriptor) => Create(descriptor, new SourceHttpClientOptions());
-
-    public HttpClient Create(ISourceDescriptor descriptor, SourceHttpClientOptions options)
+    /// <summary>
+    /// Creates the canonical hardened <see cref="SocketsHttpHandler"/> shared by policy clients
+    /// and <c>RequestsTransportPlugin</c>: multiple HTTP/2 connections, bounded connection lifetime
+    /// and idle timeout, automatic decompression, and optional socket-level SSRF protection.
+    /// </summary>
+    public static SocketsHttpHandler CreateHardenedSocketsHandler(
+        bool allowAutoRedirect,
+        bool rejectPrivateDestinations,
+        int maxConnectionsPerServer = DefaultMaxConnectionsPerServer)
     {
-        var handler = new SocketsHttpHandler { AllowAutoRedirect = options.EffectiveAllowAutoRedirect.Value };
-        if (options.RejectPrivateDestinations.Value)
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = allowAutoRedirect,
+            AutomaticDecompression = DecompressionMethods.All,
+            EnableMultipleHttp2Connections = true,
+            PooledConnectionLifetime = DefaultPooledConnectionLifetime,
+            PooledConnectionIdleTimeout = DefaultPooledConnectionIdleTimeout,
+            MaxConnectionsPerServer = Math.Max(1, maxConnectionsPerServer),
+        };
+
+        if (rejectPrivateDestinations)
         {
             handler.ConnectCallback = async (context, cancellationToken) =>
             {
@@ -87,6 +114,17 @@ public sealed class HttpClientPolicyFactory : IHttpClientPolicyFactory
                 }
             };
         }
+
+        return handler;
+    }
+
+    public HttpClient Create(ISourceDescriptor descriptor) => Create(descriptor, new SourceHttpClientOptions());
+
+    public HttpClient Create(ISourceDescriptor descriptor, SourceHttpClientOptions options)
+    {
+        var handler = CreateHardenedSocketsHandler(
+            options.EffectiveAllowAutoRedirect.Value,
+            options.RejectPrivateDestinations.Value);
 
         var http = new HttpClient(handler);
         if (options.Timeout is { } timeout)

@@ -1,9 +1,11 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using MostaqlK.Core;
 using MostaqlK.Core.Business;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Transport;
 using MostaqlK.Infrastructure.Http;
@@ -20,7 +22,9 @@ public sealed record TransportSendOptions(
     TransportCostUnits MaxCostUnits,
     NonNegativeInt MaxTotalAttempts,
     PlainBool EscalationEnabled,
-    Func<Uri, bool>? AdditionalUriApproval = null);
+    Func<Uri, bool>? AdditionalUriApproval = null,
+    IReadOnlySet<NonEmptyString>? AllowedTransportTiers = null,
+    NonEmptyString? SurfaceName = null);
 
 /// <summary>Persisted hysteresis read model consumed by the pure Auto policy (store-owned).</summary>
 public interface ITransportLadderStateStore
@@ -87,9 +91,8 @@ public sealed class SourceTransportPipeline
     private readonly IHttpClientPolicyFactory _requestPolicies;
     private readonly IWafTokenProvider? _wafTokenProvider;
     private readonly TimeProvider _clock;
-    private readonly Queue<bool> _recentOutcomes = new();
-    private readonly object _retryBudgetLock = new();
-    private int _recentRetries;
+    private readonly Action<SourceId, SourceRequestKind, NonNegativeLong, TransportSignalKind, UtcInstant?>? _onOutcome;
+    private readonly ConcurrentDictionary<SourceId, RetryBudgetWindow> _retryBudgets = new();
 
     public SourceTransportPipeline(
         TransportPluginRegistry registry,
@@ -97,7 +100,8 @@ public sealed class SourceTransportPipeline
         IHttpClientPolicyFactory requestPolicies,
         ITransportLadderStateStore? stateStore = null,
         IWafTokenProvider? wafTokenProvider = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Action<SourceId, SourceRequestKind, NonNegativeLong, TransportSignalKind, UtcInstant?>? onOutcome = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _cffiEngine = cffiEngine ?? throw new ArgumentNullException(nameof(cffiEngine));
@@ -105,6 +109,7 @@ public sealed class SourceTransportPipeline
         _stateStore = stateStore;
         _wafTokenProvider = wafTokenProvider;
         _clock = clock ?? TimeProvider.System;
+        _onOutcome = onOutcome;
     }
 
     /// <summary>
@@ -132,7 +137,7 @@ public sealed class SourceTransportPipeline
             ? null
             : await _stateStore.GetAsync(descriptor.Id, cancellationToken).ConfigureAwait(false);
 
-        var (rungs, probeActive, startError) = ResolveRungs(descriptor, requirement, persisted);
+        var (rungs, probeActive, startError) = ResolveRungs(descriptor, requirement, persisted, options);
         if (startError is not null)
         {
             return new TransportAttemptOutcome.Exhausted(
@@ -173,7 +178,7 @@ public sealed class SourceTransportPipeline
                 totalAttempts++;
                 rungAttempts++;
                 spentCost += plugin.CostUnits.Primitive.Value;
-                RecordAttemptOutcome(isRetry: totalAttempts > 1);
+                RecordAttemptOutcome(descriptor.Id, isRetry: totalAttempts > 1);
 
                 // ---- Tier 1 + Tier 2 pre-attempt guards (Signal = null → only sec/budget/start rules can match)
                 var preFacts = await BuildFactsAsync(
@@ -192,8 +197,11 @@ public sealed class SourceTransportPipeline
                 }
 
                 // ---- Attempt: send with the approved-redirect loop (≤3 hops, all guards re-run per hop)
+                var attemptStartedAt = _clock.GetUtcNow();
                 var send = await SendWithRedirectsAsync(
                     descriptor, plugin, request, options, dnsCache, deadline, cancellationToken).ConfigureAwait(false);
+                var attemptLatencyMs = NonNegativeLong.From(PlainLong.From(
+                    Math.Max(0L, (long)(_clock.GetUtcNow() - attemptStartedAt).TotalMilliseconds)));
                 lastRedirectCount = send.RedirectCount;
                 lastTlsDowngradeBlocked = send.TlsDowngradeBlocked;
 
@@ -211,6 +219,7 @@ public sealed class SourceTransportPipeline
                     if (status is >= 200 and < 300 && !isChallenge)
                     {
                         lastSignal = TransportSignalKind.Clean;
+                        EmitOutcomeTelemetry(descriptor.Id, attemptLatencyMs, TransportSignalKind.Clean, response);
                         witnesses.Add(Witness(plugin, LadderRuleId.From(PlainString.From("win.clean")),
                             RungOutcomeKind.Won, TransportSignalKind.Clean));
                         await PersistOutcomeAsync(descriptor, plugin.Tier, TransportSignalKind.Clean, PlainBool.From(probeActive), cancellationToken).ConfigureAwait(false);
@@ -230,6 +239,7 @@ public sealed class SourceTransportPipeline
                 var assessment = HttpFailurePolicy.ClassifyTransport(send.Error!);
                 lastSignal = assessment.Signal;
                 lastError = send.Error;
+                EmitOutcomeTelemetry(descriptor.Id, attemptLatencyMs, assessment.Signal, lastResponse);
 
                 var postFacts = await BuildFactsAsync(
                     descriptor, request, options, persisted, dnsCache,
@@ -299,8 +309,17 @@ public sealed class SourceTransportPipeline
     private (IReadOnlyList<ITransportPlugin> Rungs, bool ProbeActive, DomainError? Error) ResolveRungs(
         ISourceDescriptor descriptor,
         TransportRequirement requirement,
-        PersistedTransportLadderState? persisted)
+        PersistedTransportLadderState? persisted,
+        TransportSendOptions options)
     {
+        var allowedTiers = options.AllowedTransportTiers;
+        var surfaceName = options.SurfaceName ?? NonEmptyString.From(PlainString.From("default"));
+
+        if (allowedTiers is { Count: 0 })
+        {
+            return ([], false, FlowControlErrors.TransportDisallowed(requirement.Tier, surfaceName));
+        }
+
         var start = AutoTransportLadderPolicy.DecideStart(
             requirement, persisted, UtcInstant.From(_clock.GetUtcNow()), _cffiEngine.IsAvailable);
         if (start.IsError.Value)
@@ -321,11 +340,26 @@ public sealed class SourceTransportPipeline
         if (decision.Kind == AutoStartKind.Custom || requirement.Tier != TransportTier.Auto)
         {
             // Fixed tiers and Custom dispatch resolve exactly one rung — no ladder, no escalation.
-            return ([_registry.Resolve(descriptor, requirement)], false, null);
+            var single = _registry.Resolve(descriptor, requirement);
+            if (allowedTiers is not null && !allowedTiers.Contains(single.Tier.ToWire().AsNonEmpty()))
+            {
+                return ([], false, FlowControlErrors.TransportDisallowed(requirement.Tier, surfaceName));
+            }
+
+            return ([single], false, null);
         }
 
-        return (AutoTransportPlugin.BuildRungs(_registry, descriptor, decision, _cffiEngine),
-            decision.IsProbe.Value, null);
+        var rungs = AutoTransportPlugin.BuildRungs(_registry, descriptor, decision, _cffiEngine);
+        if (allowedTiers is not null)
+        {
+            rungs = rungs.Where(r => allowedTiers.Contains(r.Tier.ToWire().AsNonEmpty())).ToArray();
+            if (rungs.Count == 0)
+            {
+                return ([], false, FlowControlErrors.TransportDisallowed(requirement.Tier, surfaceName));
+            }
+        }
+
+        return (rungs, decision.IsProbe.Value, null);
     }
 
     private async Task<TransportLadderFacts> BuildFactsAsync(
@@ -374,7 +408,7 @@ public sealed class SourceTransportPipeline
             // precedes outcome rules) instead of silently exhausting remaining rungs.
             RetryBudgetOk: signal is null
                 ? PlainBool.True
-                : PlainBool.From(totalAttempts < options.MaxTotalAttempts.Value && IsRetryBudgetAvailable()),
+                : PlainBool.From(totalAttempts < options.MaxTotalAttempts.Value && IsRetryBudgetAvailable(descriptor.Id)),
             // The request gate paces via WaitAsync and never denies — a granted permit is the
             // only reachable state here, so the fact is honestly always true.
             RatePermitOk: PlainBool.True,
@@ -714,31 +748,70 @@ public sealed class SourceTransportPipeline
             PlainDouble.From(RetryJitterFraction));
     }
 
-    private void RecordAttemptOutcome(bool isRetry)
+    private void EmitOutcomeTelemetry(
+        SourceId source,
+        NonNegativeLong latencyMs,
+        TransportSignalKind signal,
+        TransportSendResponse? response)
     {
-        lock (_retryBudgetLock)
+        if (_onOutcome is null)
         {
-            if (_recentOutcomes.Count >= RetryBudgetWindowSize)
-            {
-                if (_recentOutcomes.Dequeue())
-                {
-                    _recentRetries--;
-                }
-            }
-
-            _recentOutcomes.Enqueue(isRetry);
-            if (isRetry)
-            {
-                _recentRetries++;
-            }
+            return;
         }
+
+        UtcInstant? retryAfterUntilUtc = null;
+        if (response is not null
+            && response.Status.Primitive.Value is 429 or 503
+            && RetryAfterParser.TryParseDelay(response.Header("Retry-After"), TimeSpan.FromHours(1), out var retryDelay, _clock))
+        {
+            retryAfterUntilUtc = UtcInstant.From(_clock.GetUtcNow() + retryDelay);
+        }
+
+        var kind = _requestPolicies.GetCurrentRequestKind(source);
+        _onOutcome(source, kind, latencyMs, signal, retryAfterUntilUtc);
     }
 
-    private bool IsRetryBudgetAvailable()
+    private void RecordAttemptOutcome(SourceId source, bool isRetry)
     {
-        lock (_retryBudgetLock)
+        var window = _retryBudgets.GetOrAdd(source, static _ => new RetryBudgetWindow());
+        window.Record(isRetry);
+    }
+
+    private bool IsRetryBudgetAvailable(SourceId source) =>
+        !_retryBudgets.TryGetValue(source, out var window) || window.IsAvailable();
+
+    private sealed class RetryBudgetWindow
+    {
+        private readonly Lock _gate = new();
+        private readonly Queue<bool> _recentOutcomes = new();
+        private int _recentRetries;
+
+        public void Record(bool isRetry)
         {
-            return _recentOutcomes.Count < RetryBudgetMaxRetries || _recentRetries < RetryBudgetMaxRetries;
+            lock (_gate)
+            {
+                if (_recentOutcomes.Count >= RetryBudgetWindowSize)
+                {
+                    if (_recentOutcomes.Dequeue())
+                    {
+                        _recentRetries--;
+                    }
+                }
+
+                _recentOutcomes.Enqueue(isRetry);
+                if (isRetry)
+                {
+                    _recentRetries++;
+                }
+            }
+        }
+
+        public bool IsAvailable()
+        {
+            lock (_gate)
+            {
+                return _recentOutcomes.Count < RetryBudgetMaxRetries || _recentRetries < RetryBudgetMaxRetries;
+            }
         }
     }
 

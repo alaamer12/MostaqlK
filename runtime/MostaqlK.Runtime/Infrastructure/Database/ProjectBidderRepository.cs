@@ -60,12 +60,17 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
     {
         try
         {
-            using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
-            using SqliteTransaction? ownedTransaction = ownedConnection is null
-                ? null
-                : (SqliteTransaction?)await ownedConnection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            SqliteConnection connection = context?.Connection ?? ownedConnection!;
-            SqliteTransaction? tx = context?.Transaction ?? ownedTransaction;
+            if (context is null)
+            {
+                return await _connectionFactory.GetWriteBarrier()
+                    .ExecuteImmediateAsync(
+                        (writeContext, ct) => ReplaceForProjectAsync(source, siteProjectId, bidders, observedAtUtc, writeContext, ct),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            SqliteConnection connection = context.Value.Connection;
+            SqliteTransaction? tx = context.Value.Transaction;
 
             // One transaction, one source, one project. The DELETE is scoped by BOTH, so re-crawling
             // project X on one source can never clear project X's rows on another, and an empty set is
@@ -120,11 +125,6 @@ public sealed class ProjectBidderRepository : IProjectBidderRepository
                     text = b.BidText?.Value,
                     seen_at = seenAt,
                 }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            }
-
-            if (ownedTransaction is not null)
-            {
-                await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(bidders.Count)));

@@ -200,6 +200,37 @@ public static partial class SettingsCatalog
             AutomationId = P("Settings_RememberCloseBehaviorToggle"),
             OnlyForSurface = AppSurface.Desktop,
         },
+        new(SettingsKeys.MobileSyncMode, SettingsShape.EnumPicker, SettingsScope.Global,
+            NE("نمط مزامنة الجوال"), NE("system"), NN(115))
+        {
+            HintAr = NE("فحص محلي على الجهاز أو توصيل سحابي متواصل 24/7 — CloudPush يتطلب تفعيل الميزة"),
+            Options =
+            [
+                Opt("LocalStandalone", "فحص محلي"),
+                Opt("CloudPush", "توصيل سحابي"),
+            ],
+            Value = SettingsValueKind.Enum,
+            Validation = SettingsValidationKind.EnumIndex,
+            ErrorAr = NE("اختر نمط مزامنة معروفًا."),
+            DefaultLiteral = P("LocalStandalone"),
+            AutomationIdMobile = NE("Settings_Mobile_SyncModePicker"),
+            OnlyForSurface = AppSurface.Mobile,
+        },
+        new(SettingsKeys.AdminIngestionIoConcurrency, SettingsShape.NumericBounded, SettingsScope.Global,
+            NE("تزامن جلب الخادم"), NE("system"), NN(120))
+        {
+            HintAr = NE("عدد طلبات الجلب المتزامنة على الخادم — منفصل عن عمال Hangfire"),
+            Min = NN(1),
+            Max = Pos(16),
+            Value = SettingsValueKind.Int,
+            Validation = SettingsValidationKind.IntRange,
+            ErrorAr = NE("تزامن جلب الخادم يجب أن يكون بين {0} و {1}."),
+            DefaultLiteral = P("8"),
+            BareEditor = PlainBool.True,
+            AutomationId = P("Settings_AdminIngestionConcurrencyInput"),
+            IsLtr = PlainBool.True,
+            OnlyForSurface = AppSurface.Admin,
+        },
 
         // ── Band: platform (المنصة) — a property of ONE site, stored in that site's container ─
         // A SectionHeader's Order is its band's RANK in the page (SettingsCatalog reads it; the header

@@ -62,12 +62,11 @@ public sealed class UserProfileRepository : IUserProfileRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            // One transaction for this source only: the profile row and its tag rows land together or
-            // not at all, and the DELETE is scoped to this source so another source's profile is never
-            // touched (§1 I3 — a Mostaql write cannot blank a Nafezly profile).
-            using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            const string upsert = """
+            return await _connectionFactory.GetWriteBarrier().ExecuteImmediateAsync(async (ctx, ct) =>
+            {
+                var connection = ctx.Connection;
+                var tx = ctx.Transaction;
+                const string upsert = """
                 INSERT INTO user_profile (source_id, username, display_name, headline, bio, target_band, availability, usual_speed_days, updated_at)
                 VALUES (@source, @username, @display_name, @headline, @bio, @band, @avail, @speed, @updated_at)
                 ON CONFLICT(source_id) DO UPDATE SET
@@ -80,47 +79,48 @@ public sealed class UserProfileRepository : IUserProfileRepository
                     usual_speed_days = excluded.usual_speed_days,
                     updated_at = excluded.updated_at;
                 """;
-            await connection.ExecuteAsync(new CommandDefinition(upsert, new
-            {
-                source = profile.Source.ToString(),
-                username = profile.Username?.Value,
-                display_name = profile.DisplayName?.Value,
-                headline = profile.Headline?.Value,
-                bio = profile.Bio?.Value,
-                band = profile.TargetBand?.Value,
-                avail = profile.Availability?.Value,
-                speed = profile.UsualSpeedDays?.Primitive.Value,
-                updated_at = CanonicalTimestamp.NowUtcIso(),
-            }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                await connection.ExecuteAsync(new CommandDefinition(upsert, new
+                {
+                    source = profile.Source.ToString(),
+                    username = profile.Username?.Value,
+                    display_name = profile.DisplayName?.Value,
+                    headline = profile.Headline?.Value,
+                    bio = profile.Bio?.Value,
+                    band = profile.TargetBand?.Value,
+                    avail = profile.Availability?.Value,
+                    speed = profile.UsualSpeedDays?.Primitive.Value,
+                    updated_at = CanonicalTimestamp.NowUtcIso(),
+                }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
 
-            // v14 1NF: completeness-missing keys are child rows replaced atomically with the profile.
-            await connection.ExecuteAsync(
-                new CommandDefinition("DELETE FROM user_profile_missing_fields WHERE source_id = @source;",
-                    new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            foreach (var key in profile.CompletenessMissing)
-            {
-                await connection.ExecuteAsync(new CommandDefinition(
-                    "INSERT OR IGNORE INTO user_profile_missing_fields (source_id, field_key) VALUES (@source, @key);",
-                    new { source = profile.Source.ToString(), key = key.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            }
+                // v14 1NF: completeness-missing keys are child rows replaced atomically with the profile.
+                await connection.ExecuteAsync(
+                    new CommandDefinition("DELETE FROM user_profile_missing_fields WHERE source_id = @source;",
+                        new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+                foreach (var key in profile.CompletenessMissing)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(
+                        "INSERT OR IGNORE INTO user_profile_missing_fields (source_id, field_key) VALUES (@source, @key);",
+                        new { source = profile.Source.ToString(), key = key.ToString() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+                }
 
-            await connection.ExecuteAsync(
-                new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
-                    new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                await connection.ExecuteAsync(
+                    new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
+                        new { source = profile.Source.ToString() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
 
-            const string insertTag = "INSERT INTO user_profile_tags (source_id, kind, slug, name) VALUES (@source, @kind, @slug, @name);";
-            foreach (var t in profile.Skills)
-            {
-                await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.ToString(), kind = "skill", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            }
-            foreach (var t in profile.Interests)
-            {
-                await connection.ExecuteAsync(new CommandDefinition(insertTag,
-                    new { source = profile.Source.ToString(), kind = "interest", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            }
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+                const string insertTag = "INSERT INTO user_profile_tags (source_id, kind, slug, name) VALUES (@source, @kind, @slug, @name);";
+                foreach (var t in profile.Skills)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(insertTag,
+                        new { source = profile.Source.ToString(), kind = "skill", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+                }
+                foreach (var t in profile.Interests)
+                {
+                    await connection.ExecuteAsync(new CommandDefinition(insertTag,
+                        new { source = profile.Source.ToString(), kind = "interest", slug = t.Slug.Value, name = t.Name.Value }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+                }
+
+                return Result<PlainBool>.Ok(PlainBool.True);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -138,19 +138,21 @@ public sealed class UserProfileRepository : IUserProfileRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            await connection.ExecuteAsync(
-                new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
-                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            await connection.ExecuteAsync(
-                new CommandDefinition("DELETE FROM user_profile_missing_fields WHERE source_id = @source;",
-                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            await connection.ExecuteAsync(
-                new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
-                    new { source = source.ToString() }, transaction: tx, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+            return await _connectionFactory.GetWriteBarrier().ExecuteImmediateAsync(async (ctx, ct) =>
+            {
+                var connection = ctx.Connection;
+                var tx = ctx.Transaction;
+                await connection.ExecuteAsync(
+                    new CommandDefinition("DELETE FROM user_profile_tags WHERE source_id = @source;",
+                        new { source = source.ToString() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+                await connection.ExecuteAsync(
+                    new CommandDefinition("DELETE FROM user_profile_missing_fields WHERE source_id = @source;",
+                        new { source = source.ToString() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+                await connection.ExecuteAsync(
+                    new CommandDefinition("DELETE FROM user_profile WHERE source_id = @source;",
+                        new { source = source.ToString() }, transaction: tx, cancellationToken: ct)).ConfigureAwait(false);
+                return Result<PlainBool>.Ok(PlainBool.True);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {

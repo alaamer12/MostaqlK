@@ -91,6 +91,12 @@ public static class SettingsKeys
     /// <summary>Global: true when the user explicitly tapped Stop on the mobile persistent polling notification.</summary>
     public static readonly SettingKey MobileBackgroundUserStopped = Key("mobile_background_user_stopped");
 
+    /// <summary>Global (Mobile only): orthogonal data-delivery mode (<c>LocalStandalone</c> / <c>CloudPush</c>).</summary>
+    public static readonly SettingKey MobileSyncMode = Key("settings_mobile_sync_mode");
+
+    /// <summary>Global (Admin only): decoupled ingestion I/O concurrency ceiling (<c>1..16</c>, default <c>8</c>; ADR-0024 Q2).</summary>
+    public static readonly SettingKey AdminIngestionIoConcurrency = Key("settings_admin_ingestion_concurrency");
+
     /// <summary>
     /// Global: newline-joined list of the last 8 search terms (mobile SearchPage recents). Internal
     /// key — deliberately absent from <c>SettingsCatalog.Builtin</c> like the other app-internal keys

@@ -1,8 +1,9 @@
+using System.Buffers;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Sockets;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Buffers;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -10,26 +11,40 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Infrastructure.Http.Transport;
 
 /// <summary>
-/// The managed-HTTP baseline rung: one pooled <see cref="HttpClient"/> per source built on a
+/// The managed-HTTP baseline rung: one pooled <see cref="HttpMessageInvoker"/> per source built on a
 /// hardened <see cref="SocketsHttpHandler"/> — HTTP/2 preferred (ALPN-negotiated, HTTP/1.1
-/// fallback), <see cref="DecompressionMethods.All"/>, 5-minute pooled connection lifetime,
-/// redirects NEVER followed (the pipeline owns the ≤3-hop approved-redirect ladder), and the
-/// source descriptor's browser headers plus <c>Sec-CH-UA*</c>/<c>Sec-Fetch-*</c> hints so the
-/// wire shape matches a real navigation. Errors are values (<see cref="Result{T}.Err"/>),
+/// fallback, multiple HTTP/2 connections), <see cref="DecompressionMethods.All"/>, 5-minute pooled
+/// connection lifetime, 2-minute idle timeout, max 16 connections per server, socket-level SSRF
+/// <c>ConnectCallback</c>, redirects NEVER followed (the pipeline owns the ≤3-hop approved-redirect
+/// ladder), and the source descriptor's browser headers plus <c>Sec-CH-UA*</c>/<c>Sec-Fetch-*</c>
+/// hints so the wire shape matches a real navigation. Errors are values (<see cref="Result{T}.Err"/>),
 /// never thrown across the plugin boundary except cancellation.
 /// </summary>
 public sealed class RequestsTransportPlugin : ITransportPlugin, IDisposable
 {
+    private const int DefaultMaxConnectionsPerServer = 16;
     private static readonly Version Http2 = new(2, 0);
 
     private readonly ISourceDescriptor _descriptor;
-    private readonly Lazy<HttpClient> _client;
+    private readonly Lazy<HttpMessageInvoker> _invoker;
     private readonly HttpMessageHandler? _handlerOverride;
+    private readonly bool _rejectPrivateDestinations = true;
 
     public RequestsTransportPlugin(ISourceDescriptor descriptor)
     {
         _descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
-        _client = new Lazy<HttpClient>(CreateClient, LazyThreadSafetyMode.ExecutionAndPublication);
+        _invoker = new Lazy<HttpMessageInvoker>(CreateInvoker, LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>
+    /// Test seam (InternalsVisibleTo): allows loopback contract tests to exercise the real
+    /// <see cref="SocketsHttpHandler"/> while production always enforces SSRF rejection.
+    /// </summary>
+    internal RequestsTransportPlugin(ISourceDescriptor descriptor, PlainBool rejectPrivateDestinations)
+    {
+        _descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
+        _rejectPrivateDestinations = rejectPrivateDestinations.Value;
+        _invoker = new Lazy<HttpMessageInvoker>(CreateInvoker, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>
@@ -41,7 +56,7 @@ public sealed class RequestsTransportPlugin : ITransportPlugin, IDisposable
     {
         _descriptor = descriptor ?? throw new ArgumentNullException(nameof(descriptor));
         _handlerOverride = handler ?? throw new ArgumentNullException(nameof(handler));
-        _client = new Lazy<HttpClient>(CreateClient, LazyThreadSafetyMode.ExecutionAndPublication);
+        _invoker = new Lazy<HttpMessageInvoker>(CreateInvoker, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <inheritdoc />
@@ -77,12 +92,12 @@ public sealed class RequestsTransportPlugin : ITransportPlugin, IDisposable
                 message.Content = new ByteArrayContent(body);
             }
 
-            ApplyHeaders(message, request);
+            ApplyHeaders(message, request, _descriptor);
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(request.Timeout);
-            using var response = await _client.Value
-                .SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token)
+            using var response = await _invoker.Value
+                .SendAsync(message, timeoutCts.Token)
                 .ConfigureAwait(false);
 
             var headers = response.Headers
@@ -134,51 +149,52 @@ public sealed class RequestsTransportPlugin : ITransportPlugin, IDisposable
     {
         // The stream is owned by the response content — disposed with `using var response` upstream.
         var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        using var output = PooledStreamFactory.GetStream("transport.requests.read");
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
         {
-            total += read;
-            if (total > maximumBytes.Value)
+            long total = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
             {
-                return Result<byte[]>.Err(TransportErrors.ResponseTooLarge(
-                    HttpUrl.From(PlainString.From(requestUrl.AbsoluteUri)),
-                    ByteSize.From(PlainLong.From(total))));
+                total += read;
+                if (total > maximumBytes.Value)
+                {
+                    return Result<byte[]>.Err(TransportErrors.ResponseTooLarge(
+                        HttpUrl.From(PlainString.From(requestUrl.AbsoluteUri)),
+                        ByteSize.From(PlainLong.From(total))));
+                }
+
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             }
 
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            return Result<byte[]>.Ok(output.ToArray());
         }
-
-        return Result<byte[]>.Ok(output.ToArray());
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_client.IsValueCreated)
+        if (_invoker.IsValueCreated)
         {
-            _client.Value.Dispose();
+            _invoker.Value.Dispose();
         }
     }
 
-    private HttpClient CreateClient()
+    private HttpMessageInvoker CreateInvoker()
     {
-        var handler = _handlerOverride ?? new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            AutomaticDecompression = DecompressionMethods.All,
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        };
-        var client = new HttpClient(handler);
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(_descriptor.UserAgent.Value);
-        client.DefaultRequestHeaders.Accept.ParseAdd(_descriptor.AcceptHeader.Value);
-        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(_descriptor.AcceptLanguageHeader.Value);
-        return client;
+        var handler = _handlerOverride ?? HttpClientPolicyFactory.CreateHardenedSocketsHandler(
+            allowAutoRedirect: false,
+            rejectPrivateDestinations: _rejectPrivateDestinations,
+            maxConnectionsPerServer: DefaultMaxConnectionsPerServer);
+        return new HttpMessageInvoker(handler, disposeHandler: true);
     }
 
-    private static void ApplyHeaders(HttpRequestMessage message, TransportSendRequest request)
+    private static void ApplyHeaders(HttpRequestMessage message, TransportSendRequest request, ISourceDescriptor descriptor)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in request.Headers)
@@ -192,6 +208,10 @@ public sealed class RequestsTransportPlugin : ITransportPlugin, IDisposable
                 message.Content?.Headers.TryAddWithoutValidation(pair.Key, pair.Value);
             }
         }
+
+        AddIfAbsent(message, seen, "User-Agent", descriptor.UserAgent.Value);
+        AddIfAbsent(message, seen, "Accept", descriptor.AcceptHeader.Value);
+        AddIfAbsent(message, seen, "Accept-Language", descriptor.AcceptLanguageHeader.Value);
 
         // Browser navigation hints — added only when the caller did not supply them, so fetchers
         // keep full control while bare pipeline sends still look like a real document request.

@@ -1,6 +1,8 @@
+using System.Buffers;
 using System.Net;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Buffers;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -12,6 +14,8 @@ namespace MostaqlK.Infrastructure.Http.Transport;
 /// <see cref="HttpMessageHandler"/> factory — the iOS/macOS
 /// <c>NSUrlSessionHandler</c> (authentic WebKit TLS &amp; HTTP/2) and Android
 /// <c>AndroidMessageHandler</c> (Conscrypt/BoringSSL) strategy from ADR §4.
+/// Pools one long-lived <see cref="HttpMessageInvoker"/> per engine instance so TCP/TLS
+/// sessions and HTTP/2 connections are reused across requests (<c>FLW-W10</c>).
 /// Runtime stays platform-neutral: the handler type never appears here, only
 /// the factory the host's <c>Platforms/</c> folder supplies.
 /// <para>
@@ -26,8 +30,10 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
 {
     private readonly Func<HttpMessageHandler> _handlerFactory;
     private readonly IReadOnlyList<ImpersonationProfile> _supported;
+    private readonly Lazy<HttpMessageInvoker> _invoker;
+    private int _disposed;
 
-    /// <param name="handlerFactory">Builds one handler per exchange; the platform TLS stack is stateless per call.</param>
+    /// <param name="handlerFactory">Builds the pooled platform TLS handler once per engine instance.</param>
     /// <param name="supported">The impersonation profiles this platform's TLS stack authentically serves.</param>
     public HandlerBackedCffiHttpEngine(
         Func<HttpMessageHandler> handlerFactory,
@@ -35,6 +41,7 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
     {
         _handlerFactory = handlerFactory ?? throw new ArgumentNullException(nameof(handlerFactory));
         _supported = supported ?? throw new ArgumentNullException(nameof(supported));
+        _invoker = new Lazy<HttpMessageInvoker>(CreateInvoker, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <inheritdoc />
@@ -52,6 +59,7 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(request);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         if (!_supported.Contains(profile))
         {
@@ -63,24 +71,6 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
 
         try
         {
-            using var handler = _handlerFactory();
-            // Never let managed handlers silently follow redirects around Ladder-A guards.
-            if (handler is HttpClientHandler clientHandler)
-            {
-                clientHandler.AllowAutoRedirect = false;
-                clientHandler.UseCookies = false;
-            }
-            else if (handler is SocketsHttpHandler socketsHandler)
-            {
-                socketsHandler.AllowAutoRedirect = false;
-                socketsHandler.UseCookies = false;
-            }
-
-            using var client = new HttpClient(handler, disposeHandler: true)
-            {
-                Timeout = Timeout.InfiniteTimeSpan,
-            };
-
             using var message = new HttpRequestMessage(request.Method, request.Url);
             if (request.Body is { Length: > 0 } body)
             {
@@ -97,8 +87,7 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(request.Timeout);
-            using var response = await client.SendAsync(
-                message, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
+            using var response = await _invoker.Value.SendAsync(message, timeoutCts.Token).ConfigureAwait(false);
 
             var headers = response.Headers
                 .SelectMany(pair => pair.Value.Select(value => new KeyValuePair<string, string>(pair.Key, value)))
@@ -142,6 +131,24 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
         }
     }
 
+    private HttpMessageInvoker CreateInvoker()
+    {
+        var handler = _handlerFactory();
+        // Never let managed handlers silently follow redirects around Ladder-A guards.
+        if (handler is HttpClientHandler clientHandler)
+        {
+            clientHandler.AllowAutoRedirect = false;
+            clientHandler.UseCookies = false;
+        }
+        else if (handler is SocketsHttpHandler socketsHandler)
+        {
+            socketsHandler.AllowAutoRedirect = false;
+            socketsHandler.UseCookies = false;
+        }
+
+        return new HttpMessageInvoker(handler, disposeHandler: true);
+    }
+
     private static async Task<Result<byte[]>> ReadBoundedAsync(
         HttpResponseMessage response,
         TransportSendRequest request,
@@ -150,24 +157,31 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
         var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var buffer = new MemoryStream();
-            var chunk = new byte[64 * 1024];
-            long total = 0;
-            int read;
-            while ((read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), cancellationToken).ConfigureAwait(false)) > 0)
+            using var buffer = PooledStreamFactory.GetStream("transport.cffi.read");
+            var chunk = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            try
             {
-                total += read;
-                if (total > request.MaxBodyBytes.Value)
+                long total = 0;
+                int read;
+                while ((read = await stream.ReadAsync(chunk.AsMemory(0, chunk.Length), cancellationToken).ConfigureAwait(false)) > 0)
                 {
-                    return Result<byte[]>.Err(TransportErrors.ResponseTooLarge(
-                        HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
-                        ByteSize.From(PlainLong.From(total))));
+                    total += read;
+                    if (total > request.MaxBodyBytes.Value)
+                    {
+                        return Result<byte[]>.Err(TransportErrors.ResponseTooLarge(
+                            HttpUrl.From(PlainString.From(request.Url.AbsoluteUri)),
+                            ByteSize.From(PlainLong.From(total))));
+                    }
+
+                    await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 }
 
-                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                return Result<byte[]>.Ok(buffer.ToArray());
             }
-
-            return Result<byte[]>.Ok(buffer.ToArray());
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(chunk);
+            }
         }
         finally
         {
@@ -176,5 +190,13 @@ public sealed class HandlerBackedCffiHttpEngine : ICffiHttpEngine
     }
 
     /// <inheritdoc />
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0 && _invoker.IsValueCreated)
+        {
+            _invoker.Value.Dispose();
+        }
+
+        return ValueTask.CompletedTask;
+    }
 }

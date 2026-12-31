@@ -21,7 +21,7 @@ public static class SurfaceConfigEnvelopes
             new NumericBound(PlainInt.From(min), PlainInt.From(max)),
             BoundReasonCode.From(PlainString.From(reason)));
 
-    /// <summary>Admin surface: RPM 1..120, detail fetches 1..8, Hangfire workers 1..8.</summary>
+    /// <summary>Admin surface: RPM 1..120, detail fetches 1..8, Hangfire workers 1..8, ingestion I/O concurrency 1..16.</summary>
     public static ISurfaceConfigEnvelope Admin { get; } = new SurfaceConfigEnvelope(
         ConfigEnvelopeId.From(PlainString.From("admin")),
         FeatureSurface.AdminWeb,
@@ -29,6 +29,7 @@ public static class SurfaceConfigEnvelopes
             Row(SettingsKeys.MaxRequestsPerMinute, 1, 120, "surface_envelope"),
             Row(SettingsKeys.MaxConcurrentDetailFetches, 1, 8, "surface_envelope"),
             Row(AdminWorkerCountKey, 1, 8, "surface_envelope"),
+            Row(AdminIngestionConcurrencyKey, 1, 16, "surface_envelope"),
         ],
         TransportTierNames.All);
 
@@ -48,19 +49,19 @@ public static class SurfaceConfigEnvelopes
         Row(SettingsKeys.MaxConcurrentDetailFetches, 1, 2, "surface_envelope"),
     ];
 
-    /// <summary>Mobile-Android surface: RPM 1..10, detail fetches 1..2 (battery/data frugality).</summary>
+    /// <summary>Mobile-Android surface: RPM 1..10, detail fetches 1..2; permits Requests + Auto via native OS TLS handlers (Q1).</summary>
     public static ISurfaceConfigEnvelope MobileAndroid { get; } = new SurfaceConfigEnvelope(
         ConfigEnvelopeId.From(PlainString.From("mobile_android")),
         FeatureSurface.MauiAndroid,
         MobileBounds,
-        TransportTierNames.RequestsOnly);
+        TransportTierNames.RequestsAndAuto);
 
-    /// <summary>Mobile-iOS surface: identical bounds to Android (shared mobile policy).</summary>
+    /// <summary>Mobile-iOS surface: identical bounds to Android (shared mobile policy); permits Requests + Auto via native OS TLS handlers (Q1).</summary>
     public static ISurfaceConfigEnvelope MobileIos { get; } = new SurfaceConfigEnvelope(
         ConfigEnvelopeId.From(PlainString.From("mobile_ios")),
         FeatureSurface.MauiIos,
         MobileBounds,
-        TransportTierNames.RequestsOnly);
+        TransportTierNames.RequestsAndAuto);
 
     /// <summary>Telegram surface: consumes the Platform API only — zero direct scraping.</summary>
     public static ISurfaceConfigEnvelope Telegram { get; } = new SurfaceConfigEnvelope(
@@ -78,6 +79,9 @@ public static class SurfaceConfigEnvelopes
     /// <summary>Setting key for the Admin Hangfire worker count bound row.</summary>
     public static SettingKey AdminWorkerCountKey { get; } =
         SettingKey.From(PlainString.From("settings_admin_worker_count"));
+
+    /// <summary>Setting key for the decoupled Admin ingestion I/O concurrency bound row (1..16, default 8; ADR-0024 Q2).</summary>
+    public static SettingKey AdminIngestionConcurrencyKey => SettingsKeys.AdminIngestionIoConcurrency;
 }
 
 /// <summary>
@@ -97,6 +101,12 @@ public static class TransportTierNames
     public static IReadOnlySet<NonEmptyString> RequestsOnly { get; } =
         new HashSet<NonEmptyString> { TransportTier.Requests.ToWire().AsNonEmpty() };
 
+    /// <summary>Managed HTTP and adaptive Auto tiers (Mobile LocalStandalone via native OS TLS handlers, zero Loxifi).</summary>
+    public static IReadOnlySet<NonEmptyString> RequestsAndAuto { get; } = new[]
+    {
+        TransportTier.Requests, TransportTier.Auto,
+    }.Select(t => t.ToWire().AsNonEmpty()).ToHashSet();
+
     /// <summary>No direct transport (API-consuming surfaces).</summary>
     public static IReadOnlySet<NonEmptyString> None { get; } = new HashSet<NonEmptyString>();
 }
@@ -115,6 +125,7 @@ public sealed class SystemConfigBoundsContributor : IConfigBoundsContributor
             [SettingsKeys.PollIntervalSeconds] = new(PlainInt.From(10), PlainInt.From(3600)),
             [SettingsKeys.MaxConcurrentDetailFetches] = new(PlainInt.From(1), PlainInt.From(16)),
             [SurfaceConfigEnvelopes.AdminWorkerCountKey] = new(PlainInt.From(1), PlainInt.From(16)),
+            [SurfaceConfigEnvelopes.AdminIngestionConcurrencyKey] = new(PlainInt.From(1), PlainInt.From(16)),
         };
 
     /// <inheritdoc />

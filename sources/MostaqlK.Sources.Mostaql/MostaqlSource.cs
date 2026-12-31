@@ -1,4 +1,5 @@
 using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
@@ -60,6 +61,20 @@ public sealed class MostaqlSource : ISourceDescriptor
     /// the surface envelope and plan layer.
     /// </summary>
     public RateLimitRpm MaxRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(60));
+
+    /// <summary>
+    /// ADR-0024 v2.1 per-source traffic-shaping profile for Mostaql.
+    /// </summary>
+    public SourceTrafficProfile TrafficProfile { get; } = new(
+        defaultConcurrency: ConcurrencyPermitCount.From(PlainInt.From(2)),
+        maxConcurrency: ConcurrencyPermitCount.From(PlainInt.From(4)),
+        minWireSpacingAdminMs: SpacingMilliseconds.From(PlainInt.From(1500)),
+        minWireSpacingClientMs: SpacingMilliseconds.From(PlainInt.From(1000)),
+        burstAllowance: PositiveInt.From(PlainInt.From(2)),
+        discoveryReserveRpm: NonNegativeInt.From(PlainInt.From(1)),
+        minWorkRpmFloor: NonNegativeDouble.From(PlainDouble.From(0.5)),
+        initialWeight: TributaryWeight.From(PlainInt.From(3)),
+        retryBudgetPercent: NonNegativeInt.From(PlainInt.From(10)));
 
     public NonEmptyString CurrencySuffix { get; } = NonEmptyString.From(PlainString.From("$"));
 

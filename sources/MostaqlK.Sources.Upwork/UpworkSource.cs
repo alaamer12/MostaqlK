@@ -1,5 +1,6 @@
 using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Environment;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Formatting;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
@@ -66,6 +67,20 @@ public sealed class UpworkSource : ISourceDescriptor
     public RateLimitRpm DefaultRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(6));
 
     public RateLimitRpm MaxRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(6));
+
+    /// <summary>
+    /// ADR-0024 v2.1 per-source traffic-shaping profile for Upwork.
+    /// </summary>
+    public SourceTrafficProfile TrafficProfile { get; } = new(
+        defaultConcurrency: ConcurrencyPermitCount.From(PlainInt.From(1)),
+        maxConcurrency: ConcurrencyPermitCount.From(PlainInt.From(2)),
+        minWireSpacingAdminMs: SpacingMilliseconds.From(PlainInt.From(3000)),
+        minWireSpacingClientMs: SpacingMilliseconds.From(PlainInt.From(3000)),
+        burstAllowance: PositiveInt.From(PlainInt.From(1)),
+        discoveryReserveRpm: NonNegativeInt.From(PlainInt.From(1)),
+        minWorkRpmFloor: NonNegativeDouble.From(PlainDouble.From(1.0)),
+        initialWeight: TributaryWeight.From(PlainInt.From(2)),
+        retryBudgetPercent: NonNegativeInt.From(PlainInt.From(10)));
 
     // Upwork prices in USD and renders "$15.00 - $35.00/hr" or "$500" — the symbol is placed
     // before the amount via CurrencyPlacement.Prefix (CurrencySuffix is NonEmptyString).

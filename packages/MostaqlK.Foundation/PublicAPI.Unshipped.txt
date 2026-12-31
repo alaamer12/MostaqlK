@@ -2298,6 +2298,7 @@ static readonly MostaqlK.Core.Diagnostics.WatchdogPolicy.WatchdogArg -> MostaqlK
 static readonly MostaqlK.Core.Layers.LayerKey.Base -> MostaqlK.Core.Layers.LayerKey!
 static readonly MostaqlK.Core.Platform.ChannelIdentity.BuildSuffix -> string!
 static readonly MostaqlK.Core.Sources.SettingsKeys.ActiveSource -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.AdminIngestionIoConcurrency -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.CloseBehaviorAction -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.CloseBehaviorRemembered -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.DisabledPlatforms -> MostaqlK.Types.Brands.SettingKey
@@ -2311,6 +2312,7 @@ static readonly MostaqlK.Core.Sources.SettingsKeys.MaxConcurrentDetailFetches ->
 static readonly MostaqlK.Core.Sources.SettingsKeys.MaxRequestsPerMinute -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.MobileBackgroundMode -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.MobileBackgroundUserStopped -> MostaqlK.Types.Brands.SettingKey
+static readonly MostaqlK.Core.Sources.SettingsKeys.MobileSyncMode -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.NotificationGroupingEnabled -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.PollIntervalSeconds -> MostaqlK.Types.Brands.SettingKey
 static readonly MostaqlK.Core.Sources.SettingsKeys.QueryParams -> MostaqlK.Types.Brands.SettingKey
@@ -2459,3 +2461,577 @@ override MostaqlK.Core.Access.AccessVerdict.AccessAllowed.IsUsable.get -> Mostaq
 override MostaqlK.Core.Access.AccessVerdict.AccessDegraded.IsUsable.get -> MostaqlK.Types.Primitives.PlainBool
 static MostaqlK.Core.Configuration.NumericBound.Fixed(MostaqlK.Types.Primitives.PlainInt value) -> MostaqlK.Core.Configuration.NumericBound!
 virtual MostaqlK.Core.Access.AccessVerdict.IsUsable.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.Authority.FlowPolicyChanged
+MostaqlK.Core.Authority.FlowPolicyChanged.Deconstruct(out MostaqlK.Types.Brands.SourceId? Source, out MostaqlK.Types.Brands.RateLimitRpm? RequestedRpm, out MostaqlK.Types.Brands.ConcurrencyPermitCount? RequestedConcurrency, out MostaqlK.Types.Primitives.PlainBool? SafeRequests) -> void
+MostaqlK.Core.Authority.FlowPolicyChanged.Equals(MostaqlK.Core.Authority.FlowPolicyChanged other) -> bool
+MostaqlK.Core.Authority.FlowPolicyChanged.FlowPolicyChanged() -> void
+MostaqlK.Core.Authority.FlowPolicyChanged.FlowPolicyChanged(MostaqlK.Types.Brands.SourceId? Source, MostaqlK.Types.Brands.RateLimitRpm? RequestedRpm, MostaqlK.Types.Brands.ConcurrencyPermitCount? RequestedConcurrency, MostaqlK.Types.Primitives.PlainBool? SafeRequests) -> void
+MostaqlK.Core.Authority.FlowPolicyChanged.RequestedConcurrency.get -> MostaqlK.Types.Brands.ConcurrencyPermitCount?
+MostaqlK.Core.Authority.FlowPolicyChanged.RequestedConcurrency.init -> void
+MostaqlK.Core.Authority.FlowPolicyChanged.RequestedRpm.get -> MostaqlK.Types.Brands.RateLimitRpm?
+MostaqlK.Core.Authority.FlowPolicyChanged.RequestedRpm.init -> void
+MostaqlK.Core.Authority.FlowPolicyChanged.SafeRequests.get -> MostaqlK.Types.Primitives.PlainBool?
+MostaqlK.Core.Authority.FlowPolicyChanged.SafeRequests.init -> void
+MostaqlK.Core.Authority.FlowPolicyChanged.Source.get -> MostaqlK.Types.Brands.SourceId?
+MostaqlK.Core.Authority.FlowPolicyChanged.Source.init -> void
+MostaqlK.Core.Authority.MobileSyncModeChanged
+MostaqlK.Core.Authority.MobileSyncModeChanged.ChangedAtUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.Authority.MobileSyncModeChanged.ChangedAtUtc.init -> void
+MostaqlK.Core.Authority.MobileSyncModeChanged.Deconstruct(out MostaqlK.Types.Brands.MobileSyncMode Previous, out MostaqlK.Types.Brands.MobileSyncMode Next, out MostaqlK.Types.Primitives.UtcInstant ChangedAtUtc) -> void
+MostaqlK.Core.Authority.MobileSyncModeChanged.Equals(MostaqlK.Core.Authority.MobileSyncModeChanged other) -> bool
+MostaqlK.Core.Authority.MobileSyncModeChanged.MobileSyncModeChanged() -> void
+MostaqlK.Core.Authority.MobileSyncModeChanged.MobileSyncModeChanged(MostaqlK.Types.Brands.MobileSyncMode Previous, MostaqlK.Types.Brands.MobileSyncMode Next, MostaqlK.Types.Primitives.UtcInstant ChangedAtUtc) -> void
+MostaqlK.Core.Authority.MobileSyncModeChanged.Next.get -> MostaqlK.Types.Brands.MobileSyncMode
+MostaqlK.Core.Authority.MobileSyncModeChanged.Next.init -> void
+MostaqlK.Core.Authority.MobileSyncModeChanged.Previous.get -> MostaqlK.Types.Brands.MobileSyncMode
+MostaqlK.Core.Authority.MobileSyncModeChanged.Previous.init -> void
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.<Clone>$() -> MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot!
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.AdaptiveDecisionSnapshot(MostaqlK.Types.Primitives.NonNegativeDouble EffectiveWorkRpm, MostaqlK.Types.Brands.ConcurrencyPermitCount EffectiveConcurrency, MostaqlK.Types.Primitives.NonNegativeDouble RttGradient, MostaqlK.Types.Brands.FlowReasonCode Reason, MostaqlK.Types.Primitives.UtcInstant? BackoffUntilUtc) -> void
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.BackoffUntilUtc.get -> MostaqlK.Types.Primitives.UtcInstant?
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.BackoffUntilUtc.init -> void
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.Deconstruct(out MostaqlK.Types.Primitives.NonNegativeDouble EffectiveWorkRpm, out MostaqlK.Types.Brands.ConcurrencyPermitCount EffectiveConcurrency, out MostaqlK.Types.Primitives.NonNegativeDouble RttGradient, out MostaqlK.Types.Brands.FlowReasonCode Reason, out MostaqlK.Types.Primitives.UtcInstant? BackoffUntilUtc) -> void
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.EffectiveConcurrency.get -> MostaqlK.Types.Brands.ConcurrencyPermitCount
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.EffectiveConcurrency.init -> void
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.EffectiveWorkRpm.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.EffectiveWorkRpm.init -> void
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.Equals(MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot? other) -> bool
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.Reason.get -> MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.Reason.init -> void
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.RttGradient.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.RttGradient.init -> void
+MostaqlK.Core.FlowControl.CoDelQueueGuard
+MostaqlK.Core.FlowControl.CoDelQueueGuard.CoDelQueueGuard(System.TimeSpan? target = null, System.TimeSpan? interval = null) -> void
+MostaqlK.Core.FlowControl.CoDelQueueGuard.ShouldShed(MostaqlK.Types.Brands.WorkLane lane, MostaqlK.Types.Primitives.UtcInstant enqueuedAtUtc, MostaqlK.Types.Primitives.UtcInstant nowUtc) -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FlowControl.CreditToken
+MostaqlK.Core.FlowControl.CreditToken.CreditToken() -> void
+MostaqlK.Core.FlowControl.CreditToken.CreditToken(MostaqlK.Types.Primitives.PlainLong SequenceId, MostaqlK.Types.Primitives.PlainInt ExclusiveConsumed, MostaqlK.Types.Primitives.PlainInt FloatingConsumed) -> void
+MostaqlK.Core.FlowControl.CreditToken.Deconstruct(out MostaqlK.Types.Primitives.PlainLong SequenceId, out MostaqlK.Types.Primitives.PlainInt ExclusiveConsumed, out MostaqlK.Types.Primitives.PlainInt FloatingConsumed) -> void
+MostaqlK.Core.FlowControl.CreditToken.Equals(MostaqlK.Core.FlowControl.CreditToken other) -> bool
+MostaqlK.Core.FlowControl.CreditToken.ExclusiveConsumed.get -> MostaqlK.Types.Primitives.PlainInt
+MostaqlK.Core.FlowControl.CreditToken.ExclusiveConsumed.init -> void
+MostaqlK.Core.FlowControl.CreditToken.FloatingConsumed.get -> MostaqlK.Types.Primitives.PlainInt
+MostaqlK.Core.FlowControl.CreditToken.FloatingConsumed.init -> void
+MostaqlK.Core.FlowControl.CreditToken.SequenceId.get -> MostaqlK.Types.Primitives.PlainLong
+MostaqlK.Core.FlowControl.CreditToken.SequenceId.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.CreditsReserved.get -> MostaqlK.Types.Brands.FlowCreditCount
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.CreditsReserved.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Deconstruct(out TKey Key, out MostaqlK.Types.Brands.WorkLane Lane, out MostaqlK.Types.Brands.FlowCreditCount CreditsReserved, out MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Dispatch(TKey Key, MostaqlK.Types.Brands.WorkLane Lane, MostaqlK.Types.Brands.FlowCreditCount CreditsReserved, MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch? other) -> bool
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Key.get -> TKey
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Key.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Lane.get -> MostaqlK.Types.Brands.WorkLane
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Lane.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Reason.get -> MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Reason.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.DispatchVerdict(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>! original) -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle? other) -> bool
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Idle() -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Deconstruct(out TKey Key, out MostaqlK.Types.Brands.WorkLane Lane, out MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure? other) -> bool
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Key.get -> TKey
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Key.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Lane.get -> MostaqlK.Types.Brands.WorkLane
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Lane.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Reason.get -> MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Reason.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.ShedByPressure(TKey Key, MostaqlK.Types.Brands.WorkLane Lane, MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Deconstruct(out MostaqlK.Types.Primitives.UtcInstant WakeAtUtc, out MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil? other) -> bool
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Reason.get -> MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Reason.init -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.WaitUntil(MostaqlK.Types.Primitives.UtcInstant WakeAtUtc, MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.WakeAtUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.WakeAtUtc.init -> void
+MostaqlK.Core.FlowControl.DualLoopAdaptiveController
+MostaqlK.Core.FlowControl.DualLoopAdaptiveController.DualLoopAdaptiveController(MostaqlK.Core.FlowControl.IFlowGovernorPlugin! governor, MostaqlK.Types.Primitives.NonNegativeDouble baseWorkRpm, MostaqlK.Types.Primitives.NonNegativeDouble maxWorkRpm, MostaqlK.Types.Primitives.NonNegativeDouble minWorkRpmFloor, MostaqlK.Types.Brands.ConcurrencyPermitCount defaultConcurrency, MostaqlK.Types.Brands.ConcurrencyPermitCount maxConcurrency) -> void
+MostaqlK.Core.FlowControl.DualLoopAdaptiveController.Evaluate(MostaqlK.Types.Primitives.UtcInstant nowUtc, MostaqlK.Core.FlowControl.ResourcePressureLevel pressure) -> MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot!
+MostaqlK.Core.FlowControl.DualLoopAdaptiveController.Reconfigure(MostaqlK.Types.Primitives.NonNegativeDouble baseWorkRpm, MostaqlK.Types.Primitives.NonNegativeDouble maxWorkRpm, MostaqlK.Types.Primitives.NonNegativeDouble minWorkRpmFloor, MostaqlK.Types.Brands.ConcurrencyPermitCount defaultConcurrency, MostaqlK.Types.Brands.ConcurrencyPermitCount maxConcurrency) -> void
+MostaqlK.Core.FlowControl.DualLoopAdaptiveController.RecordFailure(MostaqlK.Types.Primitives.UtcInstant nowUtc, MostaqlK.Types.Primitives.PlainBool isRateLimitOrBlock, MostaqlK.Types.Primitives.UtcInstant? retryAfterUntilUtc) -> void
+MostaqlK.Core.FlowControl.DualLoopAdaptiveController.RecordSuccess(MostaqlK.Types.Primitives.UtcInstant nowUtc, MostaqlK.Types.Primitives.NonNegativeLong latencyMs) -> void
+MostaqlK.Core.FlowControl.DualLoopAdaptiveController.SetGovernor(MostaqlK.Core.FlowControl.IFlowGovernorPlugin! governor) -> void
+MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor
+MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor.DualLoopGradient2AimdGovernor() -> void
+MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor.Evaluate(MostaqlK.Core.FlowControl.GovernorInput! input) -> MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot!
+MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor.PluginId.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.FlowControl.FlowControlErrors
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.<Clone>$() -> MostaqlK.Core.FlowControl.FlowTelemetrySnapshot!
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.CapturedAtUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.CapturedAtUtc.init -> void
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.Deconstruct(out MostaqlK.Types.Primitives.UtcInstant CapturedAtUtc, out MostaqlK.Core.FlowControl.HostResourcePressureSnapshot! HostPressure, out MostaqlK.Types.Primitives.NonNegativeInt FloatingCreditsInUse, out MostaqlK.Types.Brands.FlowCreditCount FloatingCreditsCapacity, out System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot!>! Tributaries, out System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FlowControl.StageTelemetrySnapshot!>! Stages) -> void
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.Equals(MostaqlK.Core.FlowControl.FlowTelemetrySnapshot? other) -> bool
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.FloatingCreditsCapacity.get -> MostaqlK.Types.Brands.FlowCreditCount
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.FloatingCreditsCapacity.init -> void
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.FloatingCreditsInUse.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.FloatingCreditsInUse.init -> void
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.FlowTelemetrySnapshot(MostaqlK.Types.Primitives.UtcInstant CapturedAtUtc, MostaqlK.Core.FlowControl.HostResourcePressureSnapshot! HostPressure, MostaqlK.Types.Primitives.NonNegativeInt FloatingCreditsInUse, MostaqlK.Types.Brands.FlowCreditCount FloatingCreditsCapacity, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot!>! Tributaries, System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FlowControl.StageTelemetrySnapshot!>! Stages) -> void
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.HostPressure.get -> MostaqlK.Core.FlowControl.HostResourcePressureSnapshot!
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.HostPressure.init -> void
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.Stages.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FlowControl.StageTelemetrySnapshot!>!
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.Stages.init -> void
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.Tributaries.get -> System.Collections.Generic.IReadOnlyList<MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot!>!
+MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.Tributaries.init -> void
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>.FreezeColdLane(TKey key, System.TimeSpan duration, MostaqlK.Types.Primitives.UtcInstant nowUtc) -> void
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>.FrontierScheduler() -> void
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>.MarkCompleted(TKey key) -> void
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>.MarkDispatched(TKey key) -> void
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>.RegisterTributary(TKey key, MostaqlK.Types.Brands.TributaryWeight weight, MostaqlK.Types.Brands.ConcurrencyPermitCount maxInFlight) -> void
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>.SelectNext(MostaqlK.Types.Primitives.UtcInstant nowUtc, MostaqlK.Core.FlowControl.ResourcePressureLevel pressure) -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>!
+MostaqlK.Core.FlowControl.FrontierScheduler<TKey>.UpdateReadiness(TKey key, MostaqlK.Types.Primitives.PlainBool isEnabled, MostaqlK.Types.Primitives.PlainBool hasDueWork, MostaqlK.Types.Primitives.UtcInstant nextReadyAtUtc, MostaqlK.Types.Brands.ConcurrencyPermitCount maxInFlight) -> void
+MostaqlK.Core.FlowControl.GcraValve
+MostaqlK.Core.FlowControl.GcraValve.EnforceExternalFloor(MostaqlK.Types.Primitives.UtcInstant floorUtc) -> void
+MostaqlK.Core.FlowControl.GcraValve.GcraValve(MostaqlK.Types.Primitives.NonNegativeDouble permitsPerMinute, MostaqlK.Types.Brands.SpacingMilliseconds minSpacingMs, MostaqlK.Types.Primitives.PositiveInt burstAllowance, System.Func<MostaqlK.Types.Primitives.PlainDouble, MostaqlK.Types.Primitives.PlainDouble>? jitterSource = null) -> void
+MostaqlK.Core.FlowControl.GcraValve.MinSpacingMs.get -> MostaqlK.Types.Brands.SpacingMilliseconds
+MostaqlK.Core.FlowControl.GcraValve.PeekNextReadyAtUtc(MostaqlK.Types.Primitives.UtcInstant nowUtc) -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.GcraValve.PermitsPerMinute.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.GcraValve.Reconfigure(MostaqlK.Types.Primitives.NonNegativeDouble permitsPerMinute, MostaqlK.Types.Brands.SpacingMilliseconds minSpacingMs, MostaqlK.Types.Primitives.PositiveInt burstAllowance, MostaqlK.Types.Primitives.UtcInstant nowUtc) -> void
+MostaqlK.Core.FlowControl.GcraValve.TryAcquire(MostaqlK.Types.Primitives.UtcInstant nowUtc, MostaqlK.Types.Primitives.PositiveInt cost, MostaqlK.Types.Primitives.PlainBool applyJitter = default(MostaqlK.Types.Primitives.PlainBool)) -> MostaqlK.Core.FlowControl.ValveVerdict!
+MostaqlK.Core.FlowControl.GovernorInput
+MostaqlK.Core.FlowControl.GovernorInput.<Clone>$() -> MostaqlK.Core.FlowControl.GovernorInput!
+MostaqlK.Core.FlowControl.GovernorInput.BackoffUntilUtc.get -> MostaqlK.Types.Primitives.UtcInstant?
+MostaqlK.Core.FlowControl.GovernorInput.BackoffUntilUtc.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.BaseWorkRpm.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.GovernorInput.BaseWorkRpm.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.ConsecutiveSlowWindows.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.FlowControl.GovernorInput.ConsecutiveSlowWindows.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.CurrentConcurrency.get -> MostaqlK.Types.Brands.ConcurrencyPermitCount
+MostaqlK.Core.FlowControl.GovernorInput.CurrentConcurrency.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.CurrentWorkRpm.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.GovernorInput.CurrentWorkRpm.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.Deconstruct(out MostaqlK.Types.Primitives.UtcInstant NowUtc, out MostaqlK.Types.Primitives.NonNegativeDouble BaseWorkRpm, out MostaqlK.Types.Primitives.NonNegativeDouble MaxWorkRpm, out MostaqlK.Types.Primitives.NonNegativeDouble MinWorkRpmFloor, out MostaqlK.Types.Brands.ConcurrencyPermitCount DefaultConcurrency, out MostaqlK.Types.Brands.ConcurrencyPermitCount MaxConcurrency, out MostaqlK.Types.Primitives.NonNegativeDouble CurrentWorkRpm, out MostaqlK.Types.Brands.ConcurrencyPermitCount CurrentConcurrency, out MostaqlK.Types.Primitives.NonNegativeDouble ShortRttEwmaMs, out MostaqlK.Types.Primitives.NonNegativeDouble LongRttEwmaMs, out MostaqlK.Types.Primitives.NonNegativeInt ConsecutiveSlowWindows, out MostaqlK.Types.Primitives.UtcInstant? LastCleanWindowStartUtc, out MostaqlK.Types.Primitives.UtcInstant? BackoffUntilUtc, out MostaqlK.Core.FlowControl.ResourcePressureLevel Pressure) -> void
+MostaqlK.Core.FlowControl.GovernorInput.DefaultConcurrency.get -> MostaqlK.Types.Brands.ConcurrencyPermitCount
+MostaqlK.Core.FlowControl.GovernorInput.DefaultConcurrency.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.Equals(MostaqlK.Core.FlowControl.GovernorInput? other) -> bool
+MostaqlK.Core.FlowControl.GovernorInput.GovernorInput(MostaqlK.Types.Primitives.UtcInstant NowUtc, MostaqlK.Types.Primitives.NonNegativeDouble BaseWorkRpm, MostaqlK.Types.Primitives.NonNegativeDouble MaxWorkRpm, MostaqlK.Types.Primitives.NonNegativeDouble MinWorkRpmFloor, MostaqlK.Types.Brands.ConcurrencyPermitCount DefaultConcurrency, MostaqlK.Types.Brands.ConcurrencyPermitCount MaxConcurrency, MostaqlK.Types.Primitives.NonNegativeDouble CurrentWorkRpm, MostaqlK.Types.Brands.ConcurrencyPermitCount CurrentConcurrency, MostaqlK.Types.Primitives.NonNegativeDouble ShortRttEwmaMs, MostaqlK.Types.Primitives.NonNegativeDouble LongRttEwmaMs, MostaqlK.Types.Primitives.NonNegativeInt ConsecutiveSlowWindows, MostaqlK.Types.Primitives.UtcInstant? LastCleanWindowStartUtc, MostaqlK.Types.Primitives.UtcInstant? BackoffUntilUtc, MostaqlK.Core.FlowControl.ResourcePressureLevel Pressure) -> void
+MostaqlK.Core.FlowControl.GovernorInput.LastCleanWindowStartUtc.get -> MostaqlK.Types.Primitives.UtcInstant?
+MostaqlK.Core.FlowControl.GovernorInput.LastCleanWindowStartUtc.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.LongRttEwmaMs.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.GovernorInput.LongRttEwmaMs.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.MaxConcurrency.get -> MostaqlK.Types.Brands.ConcurrencyPermitCount
+MostaqlK.Core.FlowControl.GovernorInput.MaxConcurrency.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.MaxWorkRpm.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.GovernorInput.MaxWorkRpm.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.MinWorkRpmFloor.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.GovernorInput.MinWorkRpmFloor.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.NowUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.GovernorInput.NowUtc.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.Pressure.get -> MostaqlK.Core.FlowControl.ResourcePressureLevel
+MostaqlK.Core.FlowControl.GovernorInput.Pressure.init -> void
+MostaqlK.Core.FlowControl.GovernorInput.ShortRttEwmaMs.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.GovernorInput.ShortRttEwmaMs.init -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.<Clone>$() -> MostaqlK.Core.FlowControl.HostResourcePressureSnapshot!
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.CapturedAtUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.CapturedAtUtc.init -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.Deconstruct(out MostaqlK.Types.Primitives.UtcInstant CapturedAtUtc, out MostaqlK.Core.FlowControl.ResourcePressureLevel Level, out MostaqlK.Types.Primitives.UnitIntervalDouble MemoryUtilization, out MostaqlK.Types.Primitives.UnitIntervalDouble? DiskFreeFraction, out MostaqlK.Types.Primitives.PlainBool IsLowPowerMode, out MostaqlK.Types.Primitives.PlainBool IsThermalThrottled, out MostaqlK.Types.Primitives.PlainBool IsMeteredNetwork) -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.DiskFreeFraction.get -> MostaqlK.Types.Primitives.UnitIntervalDouble?
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.DiskFreeFraction.init -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.Equals(MostaqlK.Core.FlowControl.HostResourcePressureSnapshot? other) -> bool
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.HostResourcePressureSnapshot(MostaqlK.Types.Primitives.UtcInstant CapturedAtUtc, MostaqlK.Core.FlowControl.ResourcePressureLevel Level, MostaqlK.Types.Primitives.UnitIntervalDouble MemoryUtilization, MostaqlK.Types.Primitives.UnitIntervalDouble? DiskFreeFraction, MostaqlK.Types.Primitives.PlainBool IsLowPowerMode, MostaqlK.Types.Primitives.PlainBool IsThermalThrottled, MostaqlK.Types.Primitives.PlainBool IsMeteredNetwork) -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.IsLowPowerMode.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.IsLowPowerMode.init -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.IsMeteredNetwork.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.IsMeteredNetwork.init -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.IsThermalThrottled.get -> MostaqlK.Types.Primitives.PlainBool
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.IsThermalThrottled.init -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.Level.get -> MostaqlK.Core.FlowControl.ResourcePressureLevel
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.Level.init -> void
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.MemoryUtilization.get -> MostaqlK.Types.Primitives.UnitIntervalDouble
+MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.MemoryUtilization.init -> void
+MostaqlK.Core.FlowControl.HtbCreditPool<TKey>
+MostaqlK.Core.FlowControl.HtbCreditPool<TKey>.FloatingInUse.get -> MostaqlK.Types.Primitives.PlainInt
+MostaqlK.Core.FlowControl.HtbCreditPool<TKey>.HtbCreditPool(MostaqlK.Types.Brands.FlowCreditCount floatingCapacity) -> void
+MostaqlK.Core.FlowControl.HtbCreditPool<TKey>.RegisterTributary(TKey key, MostaqlK.Types.Brands.FlowCreditCount exclusiveGuaranteed, MostaqlK.Types.Brands.FlowCreditCount ceiling) -> void
+MostaqlK.Core.FlowControl.HtbCreditPool<TKey>.Release(TKey key, MostaqlK.Core.FlowControl.CreditToken token) -> void
+MostaqlK.Core.FlowControl.HtbCreditPool<TKey>.SetFloatingCapacity(MostaqlK.Types.Brands.FlowCreditCount floatingCapacity) -> void
+MostaqlK.Core.FlowControl.HtbCreditPool<TKey>.TryAcquire(TKey key, MostaqlK.Types.Brands.FlowCreditCount cost, MostaqlK.Core.FlowControl.ResourcePressureLevel pressure, out MostaqlK.Core.FlowControl.CreditToken token) -> bool
+MostaqlK.Core.FlowControl.IFlowGovernorPlugin
+MostaqlK.Core.FlowControl.IFlowGovernorPlugin.Evaluate(MostaqlK.Core.FlowControl.GovernorInput! input) -> MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot!
+MostaqlK.Core.FlowControl.IFlowGovernorPlugin.PluginId.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.FlowControl.IHostResourceProbePlugin
+MostaqlK.Core.FlowControl.IHostResourceProbePlugin.PluginId.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.FlowControl.IHostResourceProbePlugin.ReadSnapshot(MostaqlK.Types.Primitives.UtcInstant nowUtc) -> MostaqlK.Core.FlowControl.HostResourcePressureSnapshot!
+MostaqlK.Core.FlowControl.ResourcePressureLevel
+MostaqlK.Core.FlowControl.ResourcePressureLevel.Hard = 2 -> MostaqlK.Core.FlowControl.ResourcePressureLevel
+MostaqlK.Core.FlowControl.ResourcePressureLevel.Normal = 0 -> MostaqlK.Core.FlowControl.ResourcePressureLevel
+MostaqlK.Core.FlowControl.ResourcePressureLevel.Soft = 1 -> MostaqlK.Core.FlowControl.ResourcePressureLevel
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.<Clone>$() -> MostaqlK.Core.FlowControl.StageTelemetrySnapshot!
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.ActiveWorkers.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.ActiveWorkers.init -> void
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.Deconstruct(out MostaqlK.Types.Brands.FlowStageId Stage, out MostaqlK.Types.Primitives.NonNegativeInt QueueDepth, out MostaqlK.Types.Primitives.NonNegativeInt ActiveWorkers, out MostaqlK.Types.Primitives.NonNegativeLong TotalCompleted, out MostaqlK.Types.Primitives.NonNegativeLong TotalDeferred) -> void
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.Equals(MostaqlK.Core.FlowControl.StageTelemetrySnapshot? other) -> bool
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.QueueDepth.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.QueueDepth.init -> void
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.Stage.get -> MostaqlK.Types.Brands.FlowStageId
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.Stage.init -> void
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.StageTelemetrySnapshot(MostaqlK.Types.Brands.FlowStageId Stage, MostaqlK.Types.Primitives.NonNegativeInt QueueDepth, MostaqlK.Types.Primitives.NonNegativeInt ActiveWorkers, MostaqlK.Types.Primitives.NonNegativeLong TotalCompleted, MostaqlK.Types.Primitives.NonNegativeLong TotalDeferred) -> void
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.TotalCompleted.get -> MostaqlK.Types.Primitives.NonNegativeLong
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.TotalCompleted.init -> void
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.TotalDeferred.get -> MostaqlK.Types.Primitives.NonNegativeLong
+MostaqlK.Core.FlowControl.StageTelemetrySnapshot.TotalDeferred.init -> void
+MostaqlK.Core.FlowControl.StaticClampedGovernor
+MostaqlK.Core.FlowControl.StaticClampedGovernor.Evaluate(MostaqlK.Core.FlowControl.GovernorInput! input) -> MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot!
+MostaqlK.Core.FlowControl.StaticClampedGovernor.PluginId.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.FlowControl.StaticClampedGovernor.StaticClampedGovernor() -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.<Clone>$() -> MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot!
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.ActiveInFlight.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.ActiveInFlight.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.BackoffUntilUtc.get -> MostaqlK.Types.Primitives.UtcInstant?
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.BackoffUntilUtc.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.ConcurrencyCeiling.get -> MostaqlK.Types.Brands.ConcurrencyPermitCount
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.ConcurrencyCeiling.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.Deconstruct(out MostaqlK.Types.Primitives.NonEmptyString TributaryKey, out MostaqlK.Types.Primitives.NonNegativeInt ActiveInFlight, out MostaqlK.Types.Brands.ConcurrencyPermitCount ConcurrencyCeiling, out MostaqlK.Types.Primitives.NonNegativeDouble EffectiveWorkRpm, out MostaqlK.Types.Primitives.NonNegativeDouble RttGradient, out MostaqlK.Types.Brands.FlowReasonCode StateReason, out MostaqlK.Types.Primitives.UtcInstant NextReadyAtUtc, out MostaqlK.Types.Primitives.UtcInstant? BackoffUntilUtc) -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.EffectiveWorkRpm.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.EffectiveWorkRpm.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.Equals(MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot? other) -> bool
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.NextReadyAtUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.NextReadyAtUtc.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.RttGradient.get -> MostaqlK.Types.Primitives.NonNegativeDouble
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.RttGradient.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.StateReason.get -> MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.StateReason.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.TributaryKey.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.TributaryKey.init -> void
+MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.TributaryTelemetrySnapshot(MostaqlK.Types.Primitives.NonEmptyString TributaryKey, MostaqlK.Types.Primitives.NonNegativeInt ActiveInFlight, MostaqlK.Types.Brands.ConcurrencyPermitCount ConcurrencyCeiling, MostaqlK.Types.Primitives.NonNegativeDouble EffectiveWorkRpm, MostaqlK.Types.Primitives.NonNegativeDouble RttGradient, MostaqlK.Types.Brands.FlowReasonCode StateReason, MostaqlK.Types.Primitives.UtcInstant NextReadyAtUtc, MostaqlK.Types.Primitives.UtcInstant? BackoffUntilUtc) -> void
+MostaqlK.Core.FlowControl.ValveVerdict
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Deconstruct(out MostaqlK.Types.Primitives.UtcInstant RetryAtUtc, out MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Deferred(MostaqlK.Types.Primitives.UtcInstant RetryAtUtc, MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Equals(MostaqlK.Core.FlowControl.ValveVerdict.Deferred? other) -> bool
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Reason.get -> MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Reason.init -> void
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred.RetryAtUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.ValveVerdict.Deferred.RetryAtUtc.init -> void
+MostaqlK.Core.FlowControl.ValveVerdict.Granted
+MostaqlK.Core.FlowControl.ValveVerdict.Granted.Deconstruct(out MostaqlK.Types.Primitives.UtcInstant NextAvailableAtUtc) -> void
+MostaqlK.Core.FlowControl.ValveVerdict.Granted.Equals(MostaqlK.Core.FlowControl.ValveVerdict.Granted? other) -> bool
+MostaqlK.Core.FlowControl.ValveVerdict.Granted.Granted(MostaqlK.Types.Primitives.UtcInstant NextAvailableAtUtc) -> void
+MostaqlK.Core.FlowControl.ValveVerdict.Granted.NextAvailableAtUtc.get -> MostaqlK.Types.Primitives.UtcInstant
+MostaqlK.Core.FlowControl.ValveVerdict.Granted.NextAvailableAtUtc.init -> void
+MostaqlK.Core.FlowControl.ValveVerdict.ValveVerdict(MostaqlK.Core.FlowControl.ValveVerdict! original) -> void
+MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.<Clone>$() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>!
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Match(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchDispatch(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchDispatch<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchDispatch<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchDispatch<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState>! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchIdle(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchIdle<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchIdle<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchIdle<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState>! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchShedByPressure(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchShedByPressure<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchShedByPressure<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchShedByPressure<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action<TState>! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchWaitUntil(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchWaitUntil<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchWaitUntil<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.MatchWaitUntil<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState>! else) -> void
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.UnwrapDispatch() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.UnwrapIdle() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.UnwrapShedByPressure() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!
+abstract MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.UnwrapWaitUntil() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!
+abstract MostaqlK.Core.FlowControl.ValveVerdict.<Clone>$() -> MostaqlK.Core.FlowControl.ValveVerdict!
+abstract MostaqlK.Core.FlowControl.ValveVerdict.Match(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred) -> void
+abstract MostaqlK.Core.FlowControl.ValveVerdict.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.ValveVerdict.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.ValveVerdict.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred) -> void
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchDeferred(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred, System.Action! else) -> void
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchDeferred<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred, System.Func<TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchDeferred<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchDeferred<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred, System.Action<TState>! else) -> void
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchGranted(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action! else) -> void
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchGranted<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchGranted<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+abstract MostaqlK.Core.FlowControl.ValveVerdict.MatchGranted<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<TState>! else) -> void
+abstract MostaqlK.Core.FlowControl.ValveVerdict.UnwrapDeferred() -> MostaqlK.Core.FlowControl.ValveVerdict.Deferred!
+abstract MostaqlK.Core.FlowControl.ValveVerdict.UnwrapGranted() -> MostaqlK.Core.FlowControl.ValveVerdict.Granted!
+const MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor.DeadbandHigh = 1.15 -> double
+const MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor.DeadbandLow = 0.85 -> double
+const MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor.HysteresisWindowThreshold = 2 -> int
+override MostaqlK.Core.Authority.FlowPolicyChanged.GetHashCode() -> int
+override MostaqlK.Core.Authority.MobileSyncModeChanged.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.ToString() -> string!
+override MostaqlK.Core.FlowControl.CreditToken.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.<Clone>$() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Match(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchDispatch(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchDispatch<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchDispatch<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchDispatch<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchIdle(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchIdle<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchIdle<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchIdle<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchShedByPressure(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchShedByPressure<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchShedByPressure<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchShedByPressure<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchWaitUntil(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchWaitUntil<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchWaitUntil<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.MatchWaitUntil<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.ToString() -> string!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.UnwrapDispatch() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.UnwrapIdle() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.UnwrapShedByPressure() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.UnwrapWaitUntil() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.<Clone>$() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Match(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchDispatch(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchDispatch<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchDispatch<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchDispatch<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchIdle(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchIdle<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchIdle<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchIdle<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchShedByPressure(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchShedByPressure<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchShedByPressure<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchShedByPressure<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchWaitUntil(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchWaitUntil<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchWaitUntil<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.MatchWaitUntil<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.ToString() -> string!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.UnwrapDispatch() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.UnwrapIdle() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.UnwrapShedByPressure() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.UnwrapWaitUntil() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.<Clone>$() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Match(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchDispatch(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchDispatch<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchDispatch<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchDispatch<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchIdle(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchIdle<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchIdle<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchIdle<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchShedByPressure(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchShedByPressure<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchShedByPressure<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchShedByPressure<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchWaitUntil(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchWaitUntil<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchWaitUntil<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.MatchWaitUntil<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.ToString() -> string!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.UnwrapDispatch() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.UnwrapIdle() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.UnwrapShedByPressure() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.UnwrapWaitUntil() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ToString() -> string!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.<Clone>$() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Match(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchDispatch(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchDispatch<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchDispatch<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!, TMatchOutput>! dispatch, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchDispatch<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!>! dispatch, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchIdle(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchIdle<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchIdle<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!, TMatchOutput>! idle, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchIdle<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!>! idle, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchShedByPressure(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchShedByPressure<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchShedByPressure<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!, TMatchOutput>! shedByPressure, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchShedByPressure<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!>! shedByPressure, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchWaitUntil(System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchWaitUntil<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchWaitUntil<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!, TMatchOutput>! waitUntil, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.MatchWaitUntil<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!>! waitUntil, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.ToString() -> string!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.UnwrapDispatch() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.UnwrapIdle() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.UnwrapShedByPressure() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure!
+override MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.UnwrapWaitUntil() -> MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil!
+override MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.ToString() -> string!
+override MostaqlK.Core.FlowControl.GovernorInput.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.GovernorInput.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.GovernorInput.ToString() -> string!
+override MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.ToString() -> string!
+override MostaqlK.Core.FlowControl.StageTelemetrySnapshot.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.StageTelemetrySnapshot.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.StageTelemetrySnapshot.ToString() -> string!
+override MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.ToString() -> string!
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.<Clone>$() -> MostaqlK.Core.FlowControl.ValveVerdict.Deferred!
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Match(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchDeferred(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchDeferred<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchDeferred<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchDeferred<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchGranted(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchGranted<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchGranted<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.MatchGranted<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.ToString() -> string!
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.UnwrapDeferred() -> MostaqlK.Core.FlowControl.ValveVerdict.Deferred!
+override MostaqlK.Core.FlowControl.ValveVerdict.Deferred.UnwrapGranted() -> MostaqlK.Core.FlowControl.ValveVerdict.Granted!
+override MostaqlK.Core.FlowControl.ValveVerdict.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.ValveVerdict.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.<Clone>$() -> MostaqlK.Core.FlowControl.ValveVerdict.Granted!
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.Equals(object? obj) -> bool
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.GetHashCode() -> int
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.Match(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.Match<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.Match<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.Match<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchDeferred(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchDeferred<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchDeferred<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!, TMatchOutput>! deferred, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchDeferred<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Deferred!>! deferred, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchGranted(System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchGranted<TMatchOutput>(System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchGranted<TState, TMatchOutput>(TState state, System.Func<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!, TMatchOutput>! granted, System.Func<TState, TMatchOutput>! else) -> TMatchOutput
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.MatchGranted<TState>(TState state, System.Action<TState, MostaqlK.Core.FlowControl.ValveVerdict.Granted!>! granted, System.Action<TState>! else) -> void
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.ToString() -> string!
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.UnwrapDeferred() -> MostaqlK.Core.FlowControl.ValveVerdict.Deferred!
+override MostaqlK.Core.FlowControl.ValveVerdict.Granted.UnwrapGranted() -> MostaqlK.Core.FlowControl.ValveVerdict.Granted!
+override MostaqlK.Core.FlowControl.ValveVerdict.ToString() -> string!
+override sealed MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? other) -> bool
+override sealed MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? other) -> bool
+override sealed MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? other) -> bool
+override sealed MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? other) -> bool
+override sealed MostaqlK.Core.FlowControl.ValveVerdict.Deferred.Equals(MostaqlK.Core.FlowControl.ValveVerdict? other) -> bool
+override sealed MostaqlK.Core.FlowControl.ValveVerdict.Granted.Equals(MostaqlK.Core.FlowControl.ValveVerdict? other) -> bool
+static MostaqlK.Core.Authority.FlowPolicyChanged.operator !=(MostaqlK.Core.Authority.FlowPolicyChanged left, MostaqlK.Core.Authority.FlowPolicyChanged right) -> bool
+static MostaqlK.Core.Authority.FlowPolicyChanged.operator ==(MostaqlK.Core.Authority.FlowPolicyChanged left, MostaqlK.Core.Authority.FlowPolicyChanged right) -> bool
+static MostaqlK.Core.Authority.MobileSyncModeChanged.operator !=(MostaqlK.Core.Authority.MobileSyncModeChanged left, MostaqlK.Core.Authority.MobileSyncModeChanged right) -> bool
+static MostaqlK.Core.Authority.MobileSyncModeChanged.operator ==(MostaqlK.Core.Authority.MobileSyncModeChanged left, MostaqlK.Core.Authority.MobileSyncModeChanged right) -> bool
+static MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.operator !=(MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot? left, MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot.operator ==(MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot? left, MostaqlK.Core.FlowControl.AdaptiveDecisionSnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.CreditToken.operator !=(MostaqlK.Core.FlowControl.CreditToken left, MostaqlK.Core.FlowControl.CreditToken right) -> bool
+static MostaqlK.Core.FlowControl.CreditToken.operator ==(MostaqlK.Core.FlowControl.CreditToken left, MostaqlK.Core.FlowControl.CreditToken right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.operator !=(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch.operator ==(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.operator !=(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle.operator ==(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.operator !=(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure.operator ==(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.operator !=(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil.operator ==(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.operator !=(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? right) -> bool
+static MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.operator ==(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? left, MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? right) -> bool
+static MostaqlK.Core.FlowControl.FlowControlErrors.CloudPushUnavailable(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowControlErrors.CodelShed(MostaqlK.Types.Primitives.NonNegativeLong sojournMs) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowControlErrors.CreditsExhausted(MostaqlK.Types.Brands.FlowStageId stage, MostaqlK.Types.Primitives.UtcInstant wakeAtUtc, MostaqlK.Core.FlowControl.ResourcePressureLevel pressure) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowControlErrors.DelayWheelFull(MostaqlK.Types.Primitives.PositiveInt capacity) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowControlErrors.DuplicateTributary(MostaqlK.Types.Primitives.NonEmptyString tributaryKey) -> System.InvalidOperationException!
+static MostaqlK.Core.FlowControl.FlowControlErrors.InvalidBound(MostaqlK.Types.Primitives.NonEmptyString field, MostaqlK.Types.Primitives.PlainString value) -> System.ArgumentOutOfRangeException!
+static MostaqlK.Core.FlowControl.FlowControlErrors.MobileQuotaExhausted(MostaqlK.Types.Primitives.NonEmptyString reason) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowControlErrors.RateLimitedBackoff(MostaqlK.Types.Primitives.UtcInstant retryAtUtc, MostaqlK.Types.Brands.FlowReasonCode reason) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowControlErrors.TransportDisallowed(MostaqlK.Types.Brands.TransportTier requestedTier, MostaqlK.Types.Primitives.NonEmptyString surfaceName) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowControlErrors.WriteBarrierTimeout(System.Exception? cause = null) -> MostaqlK.Core.DomainError!
+static MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.operator !=(MostaqlK.Core.FlowControl.FlowTelemetrySnapshot? left, MostaqlK.Core.FlowControl.FlowTelemetrySnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.FlowTelemetrySnapshot.operator ==(MostaqlK.Core.FlowControl.FlowTelemetrySnapshot? left, MostaqlK.Core.FlowControl.FlowTelemetrySnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.GovernorInput.operator !=(MostaqlK.Core.FlowControl.GovernorInput? left, MostaqlK.Core.FlowControl.GovernorInput? right) -> bool
+static MostaqlK.Core.FlowControl.GovernorInput.operator ==(MostaqlK.Core.FlowControl.GovernorInput? left, MostaqlK.Core.FlowControl.GovernorInput? right) -> bool
+static MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.Healthy(MostaqlK.Types.Primitives.UtcInstant nowUtc) -> MostaqlK.Core.FlowControl.HostResourcePressureSnapshot!
+static MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.operator !=(MostaqlK.Core.FlowControl.HostResourcePressureSnapshot? left, MostaqlK.Core.FlowControl.HostResourcePressureSnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.HostResourcePressureSnapshot.operator ==(MostaqlK.Core.FlowControl.HostResourcePressureSnapshot? left, MostaqlK.Core.FlowControl.HostResourcePressureSnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.StageTelemetrySnapshot.operator !=(MostaqlK.Core.FlowControl.StageTelemetrySnapshot? left, MostaqlK.Core.FlowControl.StageTelemetrySnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.StageTelemetrySnapshot.operator ==(MostaqlK.Core.FlowControl.StageTelemetrySnapshot? left, MostaqlK.Core.FlowControl.StageTelemetrySnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.operator !=(MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot? left, MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot.operator ==(MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot? left, MostaqlK.Core.FlowControl.TributaryTelemetrySnapshot? right) -> bool
+static MostaqlK.Core.FlowControl.ValveVerdict.Deferred.operator !=(MostaqlK.Core.FlowControl.ValveVerdict.Deferred? left, MostaqlK.Core.FlowControl.ValveVerdict.Deferred? right) -> bool
+static MostaqlK.Core.FlowControl.ValveVerdict.Deferred.operator ==(MostaqlK.Core.FlowControl.ValveVerdict.Deferred? left, MostaqlK.Core.FlowControl.ValveVerdict.Deferred? right) -> bool
+static MostaqlK.Core.FlowControl.ValveVerdict.Granted.operator !=(MostaqlK.Core.FlowControl.ValveVerdict.Granted? left, MostaqlK.Core.FlowControl.ValveVerdict.Granted? right) -> bool
+static MostaqlK.Core.FlowControl.ValveVerdict.Granted.operator ==(MostaqlK.Core.FlowControl.ValveVerdict.Granted? left, MostaqlK.Core.FlowControl.ValveVerdict.Granted? right) -> bool
+static MostaqlK.Core.FlowControl.ValveVerdict.operator !=(MostaqlK.Core.FlowControl.ValveVerdict? left, MostaqlK.Core.FlowControl.ValveVerdict? right) -> bool
+static MostaqlK.Core.FlowControl.ValveVerdict.operator ==(MostaqlK.Core.FlowControl.ValveVerdict? left, MostaqlK.Core.FlowControl.ValveVerdict? right) -> bool
+static readonly MostaqlK.Core.FlowControl.DualLoopGradient2AimdGovernor.CleanRecoveryWindow -> System.TimeSpan
+virtual MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.EqualityContract.get -> System.Type!
+virtual MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Equals(MostaqlK.Core.FlowControl.DispatchVerdict<TKey>? other) -> bool
+virtual MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.PrintMembers(System.Text.StringBuilder! builder) -> bool
+virtual MostaqlK.Core.FlowControl.ValveVerdict.EqualityContract.get -> System.Type!
+virtual MostaqlK.Core.FlowControl.ValveVerdict.Equals(MostaqlK.Core.FlowControl.ValveVerdict? other) -> bool
+virtual MostaqlK.Core.FlowControl.ValveVerdict.PrintMembers(System.Text.StringBuilder! builder) -> bool
+~override MostaqlK.Core.Authority.FlowPolicyChanged.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.FlowPolicyChanged.ToString() -> string
+~override MostaqlK.Core.Authority.MobileSyncModeChanged.Equals(object obj) -> bool
+~override MostaqlK.Core.Authority.MobileSyncModeChanged.ToString() -> string
+~override MostaqlK.Core.FlowControl.CreditToken.Equals(object obj) -> bool
+~override MostaqlK.Core.FlowControl.CreditToken.ToString() -> string
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchAsync<TKey>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch> dispatch, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil> waitUntil, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle> idle, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure> shedByPressure) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchAsync<TKey>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch> dispatch, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil> waitUntil, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle> idle, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure> shedByPressure) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchAsync<TMatchOutput, TKey>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch, TMatchOutput> dispatch, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil, TMatchOutput> waitUntil, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle, TMatchOutput> idle, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure, TMatchOutput> shedByPressure) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchAsync<TMatchOutput, TKey>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch, TMatchOutput> dispatch, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil, TMatchOutput> waitUntil, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle, TMatchOutput> idle, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure, TMatchOutput> shedByPressure) -> System.Threading.Tasks.ValueTask<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchDispatchAsync<TKey, TMatchOutput>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch, TMatchOutput> dispatch, System.Func<TMatchOutput> else) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchDispatchAsync<TKey, TMatchOutput>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch, TMatchOutput> dispatch, System.Func<TMatchOutput> else) -> System.Threading.Tasks.ValueTask<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchDispatchAsync<TKey>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch> dispatch, System.Action else) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchDispatchAsync<TKey>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Dispatch> dispatch, System.Action else) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchIdleAsync<TKey, TMatchOutput>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle, TMatchOutput> idle, System.Func<TMatchOutput> else) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchIdleAsync<TKey, TMatchOutput>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle, TMatchOutput> idle, System.Func<TMatchOutput> else) -> System.Threading.Tasks.ValueTask<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchIdleAsync<TKey>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle> idle, System.Action else) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchIdleAsync<TKey>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.Idle> idle, System.Action else) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchShedByPressureAsync<TKey, TMatchOutput>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure, TMatchOutput> shedByPressure, System.Func<TMatchOutput> else) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchShedByPressureAsync<TKey, TMatchOutput>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure, TMatchOutput> shedByPressure, System.Func<TMatchOutput> else) -> System.Threading.Tasks.ValueTask<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchShedByPressureAsync<TKey>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure> shedByPressure, System.Action else) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchShedByPressureAsync<TKey>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.ShedByPressure> shedByPressure, System.Action else) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchWaitUntilAsync<TKey, TMatchOutput>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil, TMatchOutput> waitUntil, System.Func<TMatchOutput> else) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchWaitUntilAsync<TKey, TMatchOutput>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Func<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil, TMatchOutput> waitUntil, System.Func<TMatchOutput> else) -> System.Threading.Tasks.ValueTask<TMatchOutput>
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchWaitUntilAsync<TKey>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil> waitUntil, System.Action else) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.DispatchVerdict1MatchExtensions.MatchWaitUntilAsync<TKey>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>> unionTask, System.Action<MostaqlK.Core.FlowControl.DispatchVerdict<TKey>.WaitUntil> waitUntil, System.Action else) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchAsync(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted> granted, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred> deferred) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchAsync(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted> granted, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred> deferred) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchAsync<TMatchOutput>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted, TMatchOutput> granted, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred, TMatchOutput> deferred) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchAsync<TMatchOutput>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted, TMatchOutput> granted, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred, TMatchOutput> deferred) -> System.Threading.Tasks.ValueTask<TMatchOutput>
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchDeferredAsync(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred> deferred, System.Action else) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchDeferredAsync(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Deferred> deferred, System.Action else) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchDeferredAsync<TMatchOutput>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred, TMatchOutput> deferred, System.Func<TMatchOutput> else) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchDeferredAsync<TMatchOutput>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Deferred, TMatchOutput> deferred, System.Func<TMatchOutput> else) -> System.Threading.Tasks.ValueTask<TMatchOutput>
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchGrantedAsync(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted> granted, System.Action else) -> System.Threading.Tasks.Task
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchGrantedAsync(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Action<MostaqlK.Core.FlowControl.ValveVerdict.Granted> granted, System.Action else) -> System.Threading.Tasks.ValueTask
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchGrantedAsync<TMatchOutput>(this System.Threading.Tasks.Task<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted, TMatchOutput> granted, System.Func<TMatchOutput> else) -> System.Threading.Tasks.Task<TMatchOutput>
+~static MostaqlK.Core.FlowControl.ValveVerdict0MatchExtensions.MatchGrantedAsync<TMatchOutput>(this System.Threading.Tasks.ValueTask<MostaqlK.Core.FlowControl.ValveVerdict> unionTask, System.Func<MostaqlK.Core.FlowControl.ValveVerdict.Granted, TMatchOutput> granted, System.Func<TMatchOutput> else) -> System.Threading.Tasks.ValueTask<TMatchOutput>

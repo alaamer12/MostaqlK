@@ -358,6 +358,7 @@ public sealed class SourcePipelineStatus : INotifyPropertyChanged
 
     // Enqueue timestamps, so the queue tooltip can report the oldest item and the average wait.
     private readonly Dictionary<long, DateTimeOffset> _queueEnqueuedAt = new();
+    private const int MaxTrackedQueuedItems = 1024;
     private readonly Lock _queueSync = new();
 
     /// <summary>
@@ -491,6 +492,15 @@ public sealed class SourcePipelineStatus : INotifyPropertyChanged
         lock (_queueSync)
         {
             _queueEnqueuedAt[token.Primitive.Value] = _clock.GetUtcNow();
+            if (_queueEnqueuedAt.Count > MaxTrackedQueuedItems)
+            {
+                var overflow = _queueEnqueuedAt.Count - MaxTrackedQueuedItems;
+                foreach (var stale in _queueEnqueuedAt.OrderBy(static kv => kv.Value).Take(overflow).Select(static kv => kv.Key).ToList())
+                {
+                    _queueEnqueuedAt.Remove(stale);
+                }
+            }
+
             RegisterTitle(token.Primitive.Value, plainTitle.Value);
         }
 

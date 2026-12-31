@@ -27,6 +27,15 @@ public static class MostaqlKFlags
     // owner: platform · type: ops · review-by: 2027-06-01
     public static FeatureFlagKey OpsDiagnosticsParityMetrics { get; } = Key("ops.diagnostics.parity_metrics.enabled");
 
+    // owner: core-pipeline · type: ops · review-by: 2027-06-30 · cleanup: FLOW-101
+    public static FeatureFlagKey OpsFlowAdaptiveGovernor { get; } = Key("ops.flow.adaptive_governor.enabled");
+
+    // owner: core-storage · type: ops · review-by: 2027-06-30 · cleanup: FLOW-102
+    public static FeatureFlagKey OpsFlowWriteCoalescing { get; } = Key("ops.flow.write_coalescing.enabled");
+
+    // owner: mobile-platform · type: release · review-by: 2027-09-30 · cleanup: FLOW-103
+    public static FeatureFlagKey RelMobileCloudPushMode { get; } = Key("rel.mobile.cloud_push_mode.enabled");
+
     // owner: platform · type: release · review-by: 2027-06-01 · cleanup: SRC-001
     public static FeatureFlagKey RelSourcesMostaql { get; } = Key("rel.sources.mostaql.enabled");
 
@@ -45,16 +54,18 @@ public static class MostaqlKFlags
         PlainBool safeDefault,
         FeatureFlagKey? parent = null,
         NonEmptyString? cleanupTicket = null,
-        FlagStatus? status = null) =>
+        FlagStatus? status = null,
+        string owner = "platform",
+        string reviewBy = "2027-06-01") =>
         new(
             key,
             type,
             FlagMode.SoftGate,
             status ?? (type == FlagType.Release ? FlagStatus.RollingOut : FlagStatus.On),
             parent,
-            NonEmptyString.From(PlainString.From("platform")),
+            NonEmptyString.From(PlainString.From(owner)),
             safeDefault,
-            PlainString.From("2027-06-01"),
+            PlainString.From(reviewBy),
             cleanupTicket,
             NonEmptyString.From(PlainString.From($"Feature flag '{key}'.")));
 
@@ -65,6 +76,21 @@ public static class MostaqlKFlags
         Def(OpsPersonalizationModule, FlagType.Ops, PlainBool.True),
         Def(OpsAnalyticsBidHistory, FlagType.Ops, PlainBool.True),
         Def(OpsDiagnosticsParityMetrics, FlagType.Ops, PlainBool.True),
+        Def(OpsFlowAdaptiveGovernor, FlagType.Ops, PlainBool.True, OpsSourcesModule,
+            NonEmptyString.From(PlainString.From("FLOW-101")),
+            status: FlagStatus.On,
+            owner: "core-pipeline",
+            reviewBy: "2027-06-30"),
+        Def(OpsFlowWriteCoalescing, FlagType.Ops, PlainBool.True, OpsSourcesModule,
+            NonEmptyString.From(PlainString.From("FLOW-102")),
+            status: FlagStatus.On,
+            owner: "core-storage",
+            reviewBy: "2027-06-30"),
+        Def(RelMobileCloudPushMode, FlagType.Release, PlainBool.False, OpsSourcesModule,
+            NonEmptyString.From(PlainString.From("FLOW-103")),
+            status: FlagStatus.Draft,
+            owner: "mobile-platform",
+            reviewBy: "2027-09-30"),
         Def(RelSourcesMostaql, FlagType.Release, PlainBool.True, OpsSourcesModule,
             NonEmptyString.From(PlainString.From("SRC-001")),
             status: FlagStatus.On),

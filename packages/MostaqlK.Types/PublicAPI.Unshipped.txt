@@ -2110,3 +2110,202 @@ static MostaqlK.Types.Brands.BudgetShapeKindExtensions.HasNumericBounds(this Mos
 static MostaqlK.Types.Brands.DurationShapeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.DurationShapeKind shape) -> bool
 static MostaqlK.Types.Brands.BudgetShapeKindExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.BudgetShapeKind shape) -> bool
 static MostaqlK.Types.Brands.DurationShapeKindExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.DurationShapeKind fallback = MostaqlK.Types.Brands.DurationShapeKind.Unknown) -> MostaqlK.Types.Brands.DurationShapeKind
+MostaqlK.Types.Brands.ConcurrencyPermitCount
+MostaqlK.Types.Brands.ConcurrencyPermitCount.ConcurrencyPermitCount() -> void
+MostaqlK.Types.Brands.ConcurrencyPermitCount.Equals(MostaqlK.Types.Brands.ConcurrencyPermitCount other) -> bool
+MostaqlK.Types.Brands.ConcurrencyPermitCount.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.ConcurrencyPermitCountJsonConverter
+MostaqlK.Types.Brands.ConcurrencyPermitCountJsonConverter.ConcurrencyPermitCountJsonConverter() -> void
+MostaqlK.Types.Brands.DevicePushToken
+MostaqlK.Types.Brands.DevicePushToken.DevicePushToken() -> void
+MostaqlK.Types.Brands.DevicePushToken.Equals(MostaqlK.Types.Brands.DevicePushToken other) -> bool
+MostaqlK.Types.Brands.DevicePushToken.ExposeSecretForBoundary() -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.DevicePushTokenJsonConverter
+MostaqlK.Types.Brands.DevicePushTokenJsonConverter.DevicePushTokenJsonConverter() -> void
+MostaqlK.Types.Brands.DistributionTrack
+MostaqlK.Types.Brands.DistributionTrack.Sideload = 0 -> MostaqlK.Types.Brands.DistributionTrack
+MostaqlK.Types.Brands.DistributionTrack.Store = 1 -> MostaqlK.Types.Brands.DistributionTrack
+MostaqlK.Types.Brands.DistributionTrackExtensions
+MostaqlK.Types.Brands.DistributionTrackJsonConverter
+MostaqlK.Types.Brands.DistributionTrackJsonConverter.DistributionTrackJsonConverter() -> void
+MostaqlK.Types.Brands.FlowCreditCount
+MostaqlK.Types.Brands.FlowCreditCount.Equals(MostaqlK.Types.Brands.FlowCreditCount other) -> bool
+MostaqlK.Types.Brands.FlowCreditCount.FlowCreditCount() -> void
+MostaqlK.Types.Brands.FlowCreditCount.Primitive.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Types.Brands.FlowCreditCountJsonConverter
+MostaqlK.Types.Brands.FlowCreditCountJsonConverter.FlowCreditCountJsonConverter() -> void
+MostaqlK.Types.Brands.FlowPermitLeaseId
+MostaqlK.Types.Brands.FlowPermitLeaseId.Equals(MostaqlK.Types.Brands.FlowPermitLeaseId other) -> bool
+MostaqlK.Types.Brands.FlowPermitLeaseId.FlowPermitLeaseId() -> void
+MostaqlK.Types.Brands.FlowPermitLeaseId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.FlowPermitLeaseIdJsonConverter
+MostaqlK.Types.Brands.FlowPermitLeaseIdJsonConverter.FlowPermitLeaseIdJsonConverter() -> void
+MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Types.Brands.FlowReasonCode.Equals(MostaqlK.Types.Brands.FlowReasonCode other) -> bool
+MostaqlK.Types.Brands.FlowReasonCode.FlowReasonCode() -> void
+MostaqlK.Types.Brands.FlowReasonCode.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.FlowReasonCodeJsonConverter
+MostaqlK.Types.Brands.FlowReasonCodeJsonConverter.FlowReasonCodeJsonConverter() -> void
+MostaqlK.Types.Brands.FlowStageId
+MostaqlK.Types.Brands.FlowStageId.Equals(MostaqlK.Types.Brands.FlowStageId other) -> bool
+MostaqlK.Types.Brands.FlowStageId.FlowStageId() -> void
+MostaqlK.Types.Brands.FlowStageId.Primitive.get -> MostaqlK.Types.Primitives.LowercaseString
+MostaqlK.Types.Brands.FlowStageIdJsonConverter
+MostaqlK.Types.Brands.FlowStageIdJsonConverter.FlowStageIdJsonConverter() -> void
+MostaqlK.Types.Brands.MobileSyncMode
+MostaqlK.Types.Brands.MobileSyncMode.CloudPush = 1 -> MostaqlK.Types.Brands.MobileSyncMode
+MostaqlK.Types.Brands.MobileSyncMode.LocalStandalone = 0 -> MostaqlK.Types.Brands.MobileSyncMode
+MostaqlK.Types.Brands.MobileSyncModeExtensions
+MostaqlK.Types.Brands.MobileSyncModeJsonConverter
+MostaqlK.Types.Brands.MobileSyncModeJsonConverter.MobileSyncModeJsonConverter() -> void
+MostaqlK.Types.Brands.PushEventId
+MostaqlK.Types.Brands.PushEventId.Equals(MostaqlK.Types.Brands.PushEventId other) -> bool
+MostaqlK.Types.Brands.PushEventId.Primitive.get -> MostaqlK.Types.Primitives.NonEmptyString
+MostaqlK.Types.Brands.PushEventId.PushEventId() -> void
+MostaqlK.Types.Brands.PushEventIdJsonConverter
+MostaqlK.Types.Brands.PushEventIdJsonConverter.PushEventIdJsonConverter() -> void
+MostaqlK.Types.Brands.SpacingMilliseconds
+MostaqlK.Types.Brands.SpacingMilliseconds.Equals(MostaqlK.Types.Brands.SpacingMilliseconds other) -> bool
+MostaqlK.Types.Brands.SpacingMilliseconds.Primitive.get -> MostaqlK.Types.Primitives.NonNegativeInt
+MostaqlK.Types.Brands.SpacingMilliseconds.SpacingMilliseconds() -> void
+MostaqlK.Types.Brands.SpacingMillisecondsJsonConverter
+MostaqlK.Types.Brands.SpacingMillisecondsJsonConverter.SpacingMillisecondsJsonConverter() -> void
+MostaqlK.Types.Brands.TributaryWeight
+MostaqlK.Types.Brands.TributaryWeight.Equals(MostaqlK.Types.Brands.TributaryWeight other) -> bool
+MostaqlK.Types.Brands.TributaryWeight.Primitive.get -> MostaqlK.Types.Primitives.PositiveInt
+MostaqlK.Types.Brands.TributaryWeight.TributaryWeight() -> void
+MostaqlK.Types.Brands.TributaryWeightJsonConverter
+MostaqlK.Types.Brands.TributaryWeightJsonConverter.TributaryWeightJsonConverter() -> void
+MostaqlK.Types.Shapes.FlowPermitLease
+MostaqlK.Types.Shapes.FlowPermitLease.<Clone>$() -> MostaqlK.Types.Shapes.FlowPermitLease!
+MostaqlK.Types.Shapes.FlowPermitLease.CreditsReserved.get -> MostaqlK.Types.Brands.FlowCreditCount
+MostaqlK.Types.Shapes.FlowPermitLease.CreditsReserved.init -> void
+MostaqlK.Types.Shapes.FlowPermitLease.Deconstruct(out MostaqlK.Types.Brands.FlowPermitLeaseId LeaseId, out MostaqlK.Types.Brands.SourceId Source, out MostaqlK.Types.Brands.FlowStageId Stage, out MostaqlK.Types.Brands.FlowCreditCount CreditsReserved) -> void
+MostaqlK.Types.Shapes.FlowPermitLease.Equals(MostaqlK.Types.Shapes.FlowPermitLease? other) -> bool
+MostaqlK.Types.Shapes.FlowPermitLease.FlowPermitLease(MostaqlK.Types.Brands.FlowPermitLeaseId LeaseId, MostaqlK.Types.Brands.SourceId Source, MostaqlK.Types.Brands.FlowStageId Stage, MostaqlK.Types.Brands.FlowCreditCount CreditsReserved) -> void
+MostaqlK.Types.Shapes.FlowPermitLease.LeaseId.get -> MostaqlK.Types.Brands.FlowPermitLeaseId
+MostaqlK.Types.Shapes.FlowPermitLease.LeaseId.init -> void
+MostaqlK.Types.Shapes.FlowPermitLease.Source.get -> MostaqlK.Types.Brands.SourceId
+MostaqlK.Types.Shapes.FlowPermitLease.Source.init -> void
+MostaqlK.Types.Shapes.FlowPermitLease.Stage.get -> MostaqlK.Types.Brands.FlowStageId
+MostaqlK.Types.Shapes.FlowPermitLease.Stage.init -> void
+MostaqlK.Types.Shapes.PushWakeEnvelope
+MostaqlK.Types.Shapes.PushWakeEnvelope.<Clone>$() -> MostaqlK.Types.Shapes.PushWakeEnvelope!
+MostaqlK.Types.Shapes.PushWakeEnvelope.Deconstruct(out MostaqlK.Types.Brands.PushEventId EventId, out MostaqlK.Types.Brands.SourceId Source, out MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Types.Shapes.PushWakeEnvelope.Equals(MostaqlK.Types.Shapes.PushWakeEnvelope? other) -> bool
+MostaqlK.Types.Shapes.PushWakeEnvelope.EventId.get -> MostaqlK.Types.Brands.PushEventId
+MostaqlK.Types.Shapes.PushWakeEnvelope.EventId.init -> void
+MostaqlK.Types.Shapes.PushWakeEnvelope.PushWakeEnvelope(MostaqlK.Types.Brands.PushEventId EventId, MostaqlK.Types.Brands.SourceId Source, MostaqlK.Types.Brands.FlowReasonCode Reason) -> void
+MostaqlK.Types.Shapes.PushWakeEnvelope.Reason.get -> MostaqlK.Types.Brands.FlowReasonCode
+MostaqlK.Types.Shapes.PushWakeEnvelope.Reason.init -> void
+MostaqlK.Types.Shapes.PushWakeEnvelope.Source.get -> MostaqlK.Types.Brands.SourceId
+MostaqlK.Types.Shapes.PushWakeEnvelope.Source.init -> void
+override MostaqlK.Types.Brands.ConcurrencyPermitCount.GetHashCode() -> int
+override MostaqlK.Types.Brands.ConcurrencyPermitCount.ToString() -> string!
+override MostaqlK.Types.Brands.ConcurrencyPermitCountJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.ConcurrencyPermitCount
+override MostaqlK.Types.Brands.ConcurrencyPermitCountJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.ConcurrencyPermitCount value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.DevicePushToken.GetHashCode() -> int
+override MostaqlK.Types.Brands.DevicePushToken.ToString() -> string!
+override MostaqlK.Types.Brands.DevicePushTokenJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.DevicePushToken
+override MostaqlK.Types.Brands.DevicePushTokenJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.DevicePushToken value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.FlowCreditCount.GetHashCode() -> int
+override MostaqlK.Types.Brands.FlowCreditCount.ToString() -> string!
+override MostaqlK.Types.Brands.FlowCreditCountJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.FlowCreditCount
+override MostaqlK.Types.Brands.FlowCreditCountJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.FlowCreditCount value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.FlowPermitLeaseId.GetHashCode() -> int
+override MostaqlK.Types.Brands.FlowPermitLeaseId.ToString() -> string!
+override MostaqlK.Types.Brands.FlowReasonCode.GetHashCode() -> int
+override MostaqlK.Types.Brands.FlowReasonCode.ToString() -> string!
+override MostaqlK.Types.Brands.FlowStageId.GetHashCode() -> int
+override MostaqlK.Types.Brands.FlowStageId.ToString() -> string!
+override MostaqlK.Types.Brands.PushEventId.GetHashCode() -> int
+override MostaqlK.Types.Brands.PushEventId.ToString() -> string!
+override MostaqlK.Types.Brands.SpacingMilliseconds.GetHashCode() -> int
+override MostaqlK.Types.Brands.SpacingMilliseconds.ToString() -> string!
+override MostaqlK.Types.Brands.SpacingMillisecondsJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.SpacingMilliseconds
+override MostaqlK.Types.Brands.SpacingMillisecondsJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.SpacingMilliseconds value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Brands.TributaryWeight.GetHashCode() -> int
+override MostaqlK.Types.Brands.TributaryWeight.ToString() -> string!
+override MostaqlK.Types.Brands.TributaryWeightJsonConverter.Read(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> MostaqlK.Types.Brands.TributaryWeight
+override MostaqlK.Types.Brands.TributaryWeightJsonConverter.Write(System.Text.Json.Utf8JsonWriter! writer, MostaqlK.Types.Brands.TributaryWeight value, System.Text.Json.JsonSerializerOptions! options) -> void
+override MostaqlK.Types.Shapes.FlowPermitLease.Equals(object? obj) -> bool
+override MostaqlK.Types.Shapes.FlowPermitLease.GetHashCode() -> int
+override MostaqlK.Types.Shapes.FlowPermitLease.ToString() -> string!
+override MostaqlK.Types.Shapes.PushWakeEnvelope.Equals(object? obj) -> bool
+override MostaqlK.Types.Shapes.PushWakeEnvelope.GetHashCode() -> int
+override MostaqlK.Types.Shapes.PushWakeEnvelope.ToString() -> string!
+static MostaqlK.Types.Brands.ConcurrencyPermitCount.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.ConcurrencyPermitCount
+static MostaqlK.Types.Brands.ConcurrencyPermitCount.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.ConcurrencyPermitCount count) -> bool
+static MostaqlK.Types.Brands.ConcurrencyPermitCount.operator !=(MostaqlK.Types.Brands.ConcurrencyPermitCount left, MostaqlK.Types.Brands.ConcurrencyPermitCount right) -> bool
+static MostaqlK.Types.Brands.ConcurrencyPermitCount.operator ==(MostaqlK.Types.Brands.ConcurrencyPermitCount left, MostaqlK.Types.Brands.ConcurrencyPermitCount right) -> bool
+static MostaqlK.Types.Brands.DevicePushToken.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.DevicePushToken
+static MostaqlK.Types.Brands.DevicePushToken.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.DevicePushToken token) -> bool
+static MostaqlK.Types.Brands.DevicePushToken.operator !=(MostaqlK.Types.Brands.DevicePushToken left, MostaqlK.Types.Brands.DevicePushToken right) -> bool
+static MostaqlK.Types.Brands.DevicePushToken.operator ==(MostaqlK.Types.Brands.DevicePushToken left, MostaqlK.Types.Brands.DevicePushToken right) -> bool
+static MostaqlK.Types.Brands.DistributionTrackExtensions.ToWire(this MostaqlK.Types.Brands.DistributionTrack track) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.DistributionTrackExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.DistributionTrack track) -> bool
+static MostaqlK.Types.Brands.FlowCreditCount.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.FlowCreditCount
+static MostaqlK.Types.Brands.FlowCreditCount.One.get -> MostaqlK.Types.Brands.FlowCreditCount
+static MostaqlK.Types.Brands.FlowCreditCount.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.FlowCreditCount credits) -> bool
+static MostaqlK.Types.Brands.FlowCreditCount.Zero.get -> MostaqlK.Types.Brands.FlowCreditCount
+static MostaqlK.Types.Brands.FlowCreditCount.operator !=(MostaqlK.Types.Brands.FlowCreditCount left, MostaqlK.Types.Brands.FlowCreditCount right) -> bool
+static MostaqlK.Types.Brands.FlowCreditCount.operator ==(MostaqlK.Types.Brands.FlowCreditCount left, MostaqlK.Types.Brands.FlowCreditCount right) -> bool
+static MostaqlK.Types.Brands.FlowPermitLeaseId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FlowPermitLeaseId
+static MostaqlK.Types.Brands.FlowPermitLeaseId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FlowPermitLeaseId leaseId) -> bool
+static MostaqlK.Types.Brands.FlowPermitLeaseId.operator !=(MostaqlK.Types.Brands.FlowPermitLeaseId left, MostaqlK.Types.Brands.FlowPermitLeaseId right) -> bool
+static MostaqlK.Types.Brands.FlowPermitLeaseId.operator ==(MostaqlK.Types.Brands.FlowPermitLeaseId left, MostaqlK.Types.Brands.FlowPermitLeaseId right) -> bool
+static MostaqlK.Types.Brands.FlowReasonCode.CloudUnreachable.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.CodelShed.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.CreditsExhausted.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.GcraDeferred.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.Granted.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.HardPressure.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.Idle.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.QuotaExhausted.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.RetryAfter.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.SoftPressure.get -> MostaqlK.Types.Brands.FlowReasonCode
+static MostaqlK.Types.Brands.FlowReasonCode.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FlowReasonCode code) -> bool
+static MostaqlK.Types.Brands.FlowReasonCode.operator !=(MostaqlK.Types.Brands.FlowReasonCode left, MostaqlK.Types.Brands.FlowReasonCode right) -> bool
+static MostaqlK.Types.Brands.FlowReasonCode.operator ==(MostaqlK.Types.Brands.FlowReasonCode left, MostaqlK.Types.Brands.FlowReasonCode right) -> bool
+static MostaqlK.Types.Brands.FlowStageId.Admission.get -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.AnalyticsDuckDb.get -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.CommitSink.get -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.FetchIo.get -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.ParseTransform.get -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.PushDispatch.get -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.FlowStageId id) -> bool
+static MostaqlK.Types.Brands.FlowStageId.WafMint.get -> MostaqlK.Types.Brands.FlowStageId
+static MostaqlK.Types.Brands.FlowStageId.operator !=(MostaqlK.Types.Brands.FlowStageId left, MostaqlK.Types.Brands.FlowStageId right) -> bool
+static MostaqlK.Types.Brands.FlowStageId.operator ==(MostaqlK.Types.Brands.FlowStageId left, MostaqlK.Types.Brands.FlowStageId right) -> bool
+static MostaqlK.Types.Brands.MobileSyncModeExtensions.ParseOrDefault(MostaqlK.Types.Primitives.PlainString raw, MostaqlK.Types.Brands.MobileSyncMode fallback = MostaqlK.Types.Brands.MobileSyncMode.LocalStandalone) -> MostaqlK.Types.Brands.MobileSyncMode
+static MostaqlK.Types.Brands.MobileSyncModeExtensions.ToWire(this MostaqlK.Types.Brands.MobileSyncMode mode) -> MostaqlK.Types.Primitives.LowercaseString
+static MostaqlK.Types.Brands.MobileSyncModeExtensions.TryParse(MostaqlK.Types.Primitives.PlainString raw, out MostaqlK.Types.Brands.MobileSyncMode mode) -> bool
+static MostaqlK.Types.Brands.PushEventId.From(MostaqlK.Types.Primitives.PlainString input) -> MostaqlK.Types.Brands.PushEventId
+static MostaqlK.Types.Brands.PushEventId.TryFrom(MostaqlK.Types.Primitives.PlainString input, out MostaqlK.Types.Brands.PushEventId eventId) -> bool
+static MostaqlK.Types.Brands.PushEventId.operator !=(MostaqlK.Types.Brands.PushEventId left, MostaqlK.Types.Brands.PushEventId right) -> bool
+static MostaqlK.Types.Brands.PushEventId.operator ==(MostaqlK.Types.Brands.PushEventId left, MostaqlK.Types.Brands.PushEventId right) -> bool
+static MostaqlK.Types.Brands.SpacingMilliseconds.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.SpacingMilliseconds
+static MostaqlK.Types.Brands.SpacingMilliseconds.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.SpacingMilliseconds spacing) -> bool
+static MostaqlK.Types.Brands.SpacingMilliseconds.Zero.get -> MostaqlK.Types.Brands.SpacingMilliseconds
+static MostaqlK.Types.Brands.SpacingMilliseconds.operator !=(MostaqlK.Types.Brands.SpacingMilliseconds left, MostaqlK.Types.Brands.SpacingMilliseconds right) -> bool
+static MostaqlK.Types.Brands.SpacingMilliseconds.operator ==(MostaqlK.Types.Brands.SpacingMilliseconds left, MostaqlK.Types.Brands.SpacingMilliseconds right) -> bool
+static MostaqlK.Types.Brands.TributaryWeight.Default.get -> MostaqlK.Types.Brands.TributaryWeight
+static MostaqlK.Types.Brands.TributaryWeight.From(MostaqlK.Types.Primitives.PlainInt input) -> MostaqlK.Types.Brands.TributaryWeight
+static MostaqlK.Types.Brands.TributaryWeight.TryFrom(MostaqlK.Types.Primitives.PlainInt input, out MostaqlK.Types.Brands.TributaryWeight weight) -> bool
+static MostaqlK.Types.Brands.TributaryWeight.operator !=(MostaqlK.Types.Brands.TributaryWeight left, MostaqlK.Types.Brands.TributaryWeight right) -> bool
+static MostaqlK.Types.Brands.TributaryWeight.operator ==(MostaqlK.Types.Brands.TributaryWeight left, MostaqlK.Types.Brands.TributaryWeight right) -> bool
+static MostaqlK.Types.Shapes.FlowPermitLease.operator !=(MostaqlK.Types.Shapes.FlowPermitLease? left, MostaqlK.Types.Shapes.FlowPermitLease? right) -> bool
+static MostaqlK.Types.Shapes.FlowPermitLease.operator ==(MostaqlK.Types.Shapes.FlowPermitLease? left, MostaqlK.Types.Shapes.FlowPermitLease? right) -> bool
+static MostaqlK.Types.Shapes.PushWakeEnvelope.operator !=(MostaqlK.Types.Shapes.PushWakeEnvelope? left, MostaqlK.Types.Shapes.PushWakeEnvelope? right) -> bool
+static MostaqlK.Types.Shapes.PushWakeEnvelope.operator ==(MostaqlK.Types.Shapes.PushWakeEnvelope? left, MostaqlK.Types.Shapes.PushWakeEnvelope? right) -> bool
+~override MostaqlK.Types.Brands.ConcurrencyPermitCount.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.DevicePushToken.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.FlowCreditCount.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.FlowPermitLeaseId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.FlowReasonCode.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.FlowStageId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.PushEventId.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.SpacingMilliseconds.Equals(object obj) -> bool
+~override MostaqlK.Types.Brands.TributaryWeight.Equals(object obj) -> bool

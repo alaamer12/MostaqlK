@@ -24,6 +24,7 @@ public sealed class PollService : IPollService
     private readonly ProfileCrawlRunner? _profileCrawls;
     private readonly Action? _maintenance;
     private readonly TimeProvider _clock;
+    private readonly Func<IReadOnlyList<(SourceProjectId ProjectId, ProjectSummary Summary)>, CancellationToken, Task<Result<PlainBool>>>? _commitDiscoveryBatchAsync;
     private DateTime _lastMaintenanceCheckUtc = DateTime.MinValue;
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
@@ -63,7 +64,8 @@ public sealed class PollService : IPollService
         Action? maintenance = null,
         ProfileCrawlRunner? profileCrawls = null,
         TimeProvider? clock = null,
-        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null,
+        Func<IReadOnlyList<(SourceProjectId ProjectId, ProjectSummary Summary)>, CancellationToken, Task<Result<PlainBool>>>? commitDiscoveryBatchAsync = null)
     {
         _maintenance = maintenance;
         _discovery = discovery;
@@ -76,6 +78,7 @@ public sealed class PollService : IPollService
         _profileCrawls = profileCrawls;
         _clock = clock ?? TimeProvider.System;
         _medallionCoordinator = medallionCoordinator;
+        _commitDiscoveryBatchAsync = commitDiscoveryBatchAsync;
     }
 
     public Task<Result<PlainBool>> StartAsync(CancellationToken cancellationToken = default)
@@ -146,7 +149,16 @@ public sealed class PollService : IPollService
                 var checkNowTask = _checkNowSignal.WaitAsync(tickDelayCts.Token);
 
                 var completed = await Task.WhenAny(delayTask, checkNowTask).ConfigureAwait(false);
+                var loser = ReferenceEquals(completed, delayTask) ? checkNowTask : delayTask;
                 await tickDelayCts.CancelAsync().ConfigureAwait(false);
+                try
+                {
+                    await loser.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected: the losing wait was canceled as soon as the winner completed.
+                }
 
                 if (completed.IsCanceled)
                 {
@@ -245,7 +257,7 @@ public sealed class PollService : IPollService
                 .GroupBy(summary => new SourceProjectId(summary.Source, summary.ProjectId))
                 .ToDictionary(group => group.Key, group => group.First());
 
-            var enqueued = 0;
+            var candidates = new List<(SourceProjectId ProjectId, ProjectSummary Summary)>();
             foreach (var projectId in diffResult.Value.NewProjectIds)
             {
                 if (!summariesById.TryGetValue(projectId, out var summary))
@@ -260,53 +272,121 @@ public sealed class PollService : IPollService
                     continue;
                 }
 
-                var queueOwnershipTransferred = false;
+                candidates.Add((projectId, summary));
+            }
+
+            var enqueued = 0;
+            if (candidates.Count > 0)
+            {
+                var queueTransferred = new HashSet<SourceProjectId>();
                 try
                 {
-                    // Add to persistent backlog before enqueuing in memory. If this fails,
-                    // no summary may be committed: the next diff would otherwise skip the
-                    // project even though no recovery row exists.
-                    var backlogResult = await _projectRepository.AddToBacklogAsync(projectId, cancellationToken).ConfigureAwait(false);
-                    if (backlogResult.IsError.Value)
+                    if (_medallionCoordinator is not null)
                     {
-                        _status.DiscoveryProgress = UnitIntervalDouble.Zero;
-                        _status.IsScanning = PlainBool.False;
-                        Fail(backlogResult.Error, "PollService.AddToBacklog");
-                        return Result<NonNegativeInt>.Err(backlogResult.Error);
-                    }
+                        // ADR-0024 single-txn discovery commit: backlog + Bronze + Silver rows
+                        // commit together in one BEGIN IMMEDIATE transaction via SqliteWriteBarrier
+                        // before any item is handed to the in-memory discovery queue.
+                        var summariesBatch = new List<ProjectSummary>(candidates.Count);
+                        foreach (var (_, summary) in candidates)
+                        {
+                            summariesBatch.Add(summary);
+                        }
 
-                    // FIX: Discovery summarizes must be persisted immediately, otherwise they only
-                    // hit the DB after enrichment (which might be minutes later or never).
-                    // Medallion path (ADR-0023): atomic Bronze+Silver summary
-                    // commit; falls back to the direct insert without a binding.
-                    var summaryResult = _medallionCoordinator is not null
-                        ? await _medallionCoordinator.CommitSummaryAsync(summary, cancellationToken).ConfigureAwait(false)
-                        : await _projectRepository.InsertSummaryAsync(summary, cancellationToken).ConfigureAwait(false);
-                    if (summaryResult.IsError.Value)
+                        var batchResult = await _medallionCoordinator
+                            .CommitSummaryBatchAsync(summariesBatch, addToBacklog: true, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (batchResult.IsError.Value)
+                        {
+                            _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                            _status.IsScanning = PlainBool.False;
+                            Fail(batchResult.Error, "PollService.CommitDiscoveryBatch");
+                            return Result<NonNegativeInt>.Err(batchResult.Error);
+                        }
+
+                        foreach (var (projectId, summary) in candidates)
+                        {
+                            await _discoveryQueue.EnqueueAsync(projectId, cancellationToken).ConfigureAwait(false);
+                            queueTransferred.Add(projectId);
+
+                            // Radar: detection pulse -> token -> queue slot; the ring grows on arrival.
+                            _status.NotifyProjectDiscovered(projectId, summary.Title.Primitive);
+                            _status.UpdateQueueCount(_discoveryQueue.Count);
+                            enqueued++;
+                        }
+                    }
+                    else if (_commitDiscoveryBatchAsync is not null)
                     {
-                        _status.DiscoveryProgress = UnitIntervalDouble.Zero;
-                        _status.IsScanning = PlainBool.False;
-                        Fail(summaryResult.Error, "PollService.InsertSummary");
-                        return Result<NonNegativeInt>.Err(summaryResult.Error);
-                    }
+                        // Caller-supplied single-txn discovery batch commit (non-medallion hosts/tests).
+                        var batchResult = await _commitDiscoveryBatchAsync(candidates, cancellationToken).ConfigureAwait(false);
+                        if (batchResult.IsError.Value)
+                        {
+                            _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                            _status.IsScanning = PlainBool.False;
+                            Fail(batchResult.Error, "PollService.CommitDiscoveryBatch");
+                            return Result<NonNegativeInt>.Err(batchResult.Error);
+                        }
 
-                    await _discoveryQueue.EnqueueAsync(projectId, cancellationToken).ConfigureAwait(false);
-                    queueOwnershipTransferred = true;
+                        foreach (var (projectId, summary) in candidates)
+                        {
+                            await _discoveryQueue.EnqueueAsync(projectId, cancellationToken).ConfigureAwait(false);
+                            queueTransferred.Add(projectId);
+
+                            // Radar: detection pulse -> token -> queue slot; the ring grows on arrival.
+                            _status.NotifyProjectDiscovered(projectId, summary.Title.Primitive);
+                            _status.UpdateQueueCount(_discoveryQueue.Count);
+                            enqueued++;
+                        }
+                    }
+                    else
+                    {
+                        // Legacy per-item fallback when no medallion coordinator or batch delegate is wired.
+                        foreach (var (projectId, summary) in candidates)
+                        {
+                            // Add to persistent backlog before enqueuing in memory. If this fails,
+                            // no summary may be committed: the next diff would otherwise skip the
+                            // project even though no recovery row exists.
+                            var backlogResult = await _projectRepository.AddToBacklogAsync(projectId, cancellationToken).ConfigureAwait(false);
+                            if (backlogResult.IsError.Value)
+                            {
+                                _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                                _status.IsScanning = PlainBool.False;
+                                Fail(backlogResult.Error, "PollService.AddToBacklog");
+                                return Result<NonNegativeInt>.Err(backlogResult.Error);
+                            }
+
+                            // FIX: Discovery summaries must be persisted immediately, otherwise they only
+                            // hit the DB after enrichment (which might be minutes later or never).
+                            var summaryResult = await _projectRepository.InsertSummaryAsync(summary, cancellationToken).ConfigureAwait(false);
+                            if (summaryResult.IsError.Value)
+                            {
+                                _status.DiscoveryProgress = UnitIntervalDouble.Zero;
+                                _status.IsScanning = PlainBool.False;
+                                Fail(summaryResult.Error, "PollService.InsertSummary");
+                                return Result<NonNegativeInt>.Err(summaryResult.Error);
+                            }
+
+                            await _discoveryQueue.EnqueueAsync(projectId, cancellationToken).ConfigureAwait(false);
+                            queueTransferred.Add(projectId);
+
+                            // Radar: detection pulse -> token -> queue slot; the ring grows on arrival.
+                            _status.NotifyProjectDiscovered(projectId, summary.Title.Primitive);
+                            _status.UpdateQueueCount(_discoveryQueue.Count);
+                            enqueued++;
+                        }
+                    }
                 }
                 finally
                 {
-                    if (!queueOwnershipTransferred)
+                    foreach (var (projectId, _) in candidates)
                     {
-                        // The worker owns the marker only after the queue accepts the item.
-                        // Persistence/cancellation failures must leave the project retryable.
-                        _inFlightTracker.MarkComplete(projectId);
+                        if (!queueTransferred.Contains(projectId))
+                        {
+                            // The worker owns the marker only after the queue accepts the item.
+                            // Persistence/cancellation failures must leave the project retryable.
+                            _inFlightTracker.MarkComplete(projectId);
+                        }
                     }
                 }
-
-                // Radar: detection pulse -> token -> queue slot; the ring grows on arrival.
-                _status.NotifyProjectDiscovered(projectId, summary.Title.Primitive);
-                _status.UpdateQueueCount(_discoveryQueue.Count);
-                enqueued++;
             }
 
             SetStatus(enqueued > 0 ? PollServiceStatus.BacklogDraining : PollServiceStatus.Idle);
@@ -329,7 +409,7 @@ public sealed class PollService : IPollService
             {
                 _status.DiscoveryProgress = UnitIntervalDouble.Zero;
                 _status.IsScanning = PlainBool.False;
-            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            }, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(enqueued)));
         }
         catch (OperationCanceledException)

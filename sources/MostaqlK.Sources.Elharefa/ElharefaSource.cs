@@ -1,5 +1,6 @@
 using MostaqlK.Core.Capabilities;
 using MostaqlK.Core.Environment;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Sources;
 using MostaqlK.Core.Terminology;
@@ -87,6 +88,20 @@ public sealed class ElharefaSource : ISourceDescriptor
 
     public RateLimitRpm DefaultRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(20));
     public RateLimitRpm MaxRequestsPerMinute { get; } = RateLimitRpm.From(PlainInt.From(30));
+
+    /// <summary>
+    /// ADR-0024 v2.1 per-source traffic-shaping profile for Elharefa.
+    /// </summary>
+    public SourceTrafficProfile TrafficProfile { get; } = new(
+        defaultConcurrency: ConcurrencyPermitCount.From(PlainInt.From(3)),
+        maxConcurrency: ConcurrencyPermitCount.From(PlainInt.From(6)),
+        minWireSpacingAdminMs: SpacingMilliseconds.From(PlainInt.From(500)),
+        minWireSpacingClientMs: SpacingMilliseconds.From(PlainInt.From(500)),
+        burstAllowance: PositiveInt.From(PlainInt.From(4)),
+        discoveryReserveRpm: NonNegativeInt.From(PlainInt.From(1)),
+        minWorkRpmFloor: NonNegativeDouble.From(PlainDouble.From(2.0)),
+        initialWeight: TributaryWeight.From(PlainInt.From(5)),
+        retryBudgetPercent: NonNegativeInt.From(PlainInt.From(15)));
 
     // Elharefa prices in EGP; the API's numeric currency code is preserved verbatim
     // as an attribute so a code-map change can never silently mislabel amounts.

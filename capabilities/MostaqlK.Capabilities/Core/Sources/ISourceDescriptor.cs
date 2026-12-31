@@ -1,6 +1,7 @@
 using MostaqlK.Core.Analysis;
 using MostaqlK.Core.Canonical;
 using MostaqlK.Core.Capabilities;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Languages;
 using MostaqlK.Core.Parsing;
 using MostaqlK.Core.Terminology;
@@ -98,6 +99,13 @@ public interface ISourceDescriptor
     /// safe. <see cref="int.MaxValue"/> means the module declares no ceiling of its own.
     /// </summary>
     public RateLimitRpm MaxRequestsPerMinute => RateLimitRpm.From(PlainInt.From(int.MaxValue));
+
+    /// <summary>
+    /// Per-source traffic-shaping profile (concurrency caps, wire spacing, burst allowance,
+    /// discovery reserve, non-zero work floor, HTB weight, retry budget percent) consumed by
+    /// <see cref="FlowControlPolicyResolver"/>.
+    /// </summary>
+    public SourceTrafficProfile TrafficProfile => SourceTrafficProfile.ConservativeDefault;
 
     /// <summary>Suffix appended to parsed budgets; currency is a source fact.</summary>
     public NonEmptyString CurrencySuffix { get; }

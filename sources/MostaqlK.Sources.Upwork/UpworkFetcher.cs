@@ -24,9 +24,7 @@ namespace MostaqlK.Sources.Upwork;
 public sealed class UpworkFetcher : IDisposable
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
-    private static readonly PositiveInt Max429Retries = PositiveInt.From(PlainInt.From(3));
     private static readonly NonNegativeInt MaxRedirects = NonNegativeInt.From(PlainInt.From(3));
-    private static readonly TimeSpan BackoffCap = TimeSpan.FromSeconds(45);
 
     private static readonly TransportSendOptions PipelineOptions = new(
         DeadlineBudgetMs.From(PlainInt.From(40_000)),
@@ -34,11 +32,10 @@ public sealed class UpworkFetcher : IDisposable
         NonNegativeInt.From(PlainInt.From(8)),
         PlainBool.True);
 
-    private readonly HttpClient _httpClient;
+    private readonly HttpClient? _httpClient;
     private readonly IHttpClientPolicyFactory _httpClientPolicyFactory;
     private readonly ICookieJar _cookieJar;
     private readonly SourceReadiness _readiness;
-    private readonly TimeProvider _clock;
     private readonly SourceTransportPipeline? _pipeline;
 
     public UpworkFetcher(
@@ -48,14 +45,18 @@ public sealed class UpworkFetcher : IDisposable
         SourceTransportPipeline? pipeline = null,
         TimeProvider? clock = null)
     {
+        _ = clock;
         _readiness = readiness;
         _pipeline = pipeline;
-        _clock = clock ?? TimeProvider.System;
         _httpClientPolicyFactory = httpClientPolicyFactory;
-        _httpClient = httpClientPolicyFactory.Create(UpworkSource.Instance, new SourceHttpClientOptions(
-            AllowAutoRedirect: PlainBool.False,
-            RejectPrivateDestinations: PlainBool.True,
-            Timeout: RequestTimeout));
+        // When the transport ladder pipeline is injected it owns the wire, so skip constructing
+        // an unused legacy HttpClient eagerly.
+        _httpClient = pipeline is null
+            ? httpClientPolicyFactory.Create(UpworkSource.Instance, new SourceHttpClientOptions(
+                AllowAutoRedirect: PlainBool.False,
+                RejectPrivateDestinations: PlainBool.True,
+                Timeout: RequestTimeout))
+            : null;
         _cookieJar = cookieJarProvider.For(UpworkSource.Instance.Id);
     }
 
@@ -73,158 +74,123 @@ public sealed class UpworkFetcher : IDisposable
 
     /// <summary>
     /// Pipeline path: the transport ladder owns redirects, SSRF guards, signal classification, and
-    /// DataDome block detection. This method keeps the source-specific contract: the readiness
-    /// gate, the session cookie, and the bounded 429 loop that honors <c>Retry-After</c> in BOTH
-    /// wire forms — delta-seconds and HTTP-date — capped at <see cref="BackoffCap"/>.
+    /// DataDome block detection. 429s propagate immediately to the caller / <c>FlowCoordinator</c>
+    /// with no inline retry sleep loop.
     /// </summary>
     private async Task<Result<PlainString>> GetViaPipelineAsync(HttpUrl url, CancellationToken cancellationToken)
     {
         var siteName = UpworkSource.Instance.DisplayNameAr;
 
-        for (var attempt = 0; attempt <= Max429Retries.Value; attempt++)
+        try
         {
-            try
+            await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            var cookie = _cookieJar.Load();
+            var headers = cookie is { } secret
+                ? new[] { new KeyValuePair<string, string>("Cookie", secret.ExposeSecretForBoundary().Value) }
+                : Array.Empty<KeyValuePair<string, string>>();
+
+            var outcome = await _pipeline!.SendAsync(
+                UpworkSource.Instance,
+                new TransportSendRequest(
+                    HttpMethod.Get,
+                    new Uri(url.Primitive.Value),
+                    headers,
+                    null,
+                    RequestTimeout,
+                    HttpContentLimits.MaximumHtmlBytes),
+                PipelineOptions,
+                cancellationToken).ConfigureAwait(false);
+
+            if (outcome is TransportAttemptOutcome.Won won)
             {
-                await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-                var cookie = _cookieJar.Load();
-                var headers = cookie is { } secret
-                    ? new[] { new KeyValuePair<string, string>("Cookie", secret.ExposeSecretForBoundary().Value) }
-                    : Array.Empty<KeyValuePair<string, string>>();
-
-                var outcome = await _pipeline!.SendAsync(
-                    UpworkSource.Instance,
-                    new TransportSendRequest(
-                        HttpMethod.Get,
-                        new Uri(url.Primitive.Value),
-                        headers,
-                        null,
-                        RequestTimeout,
-                        HttpContentLimits.MaximumHtmlBytes),
-                    PipelineOptions,
-                    cancellationToken).ConfigureAwait(false);
-
-                if (outcome is TransportAttemptOutcome.Won won)
-                {
-                    var html = System.Text.Encoding.UTF8.GetString(won.Response.Body);
-                    return Result<PlainString>.Ok(PlainString.From(html));
-                }
-
-                var exhausted = (TransportAttemptOutcome.Exhausted)outcome;
-                var error = exhausted.LastError;
-
-                // 429 is terminal at the ladder (abort.rate_limited_429 — never escalate, never
-                // hammer); the bounded inline retry lives HERE, honoring the server's Retry-After
-                // when the response survived into the outcome, else the exponential fallback.
-                var is429 = error.HttpStatusCode?.Primitive.Value == 429;
-                if (is429 && attempt < Max429Retries.Value)
-                {
-                    var delay = RetryAfterParser.TryParseDelay(exhausted.LastResponse?.Header("Retry-After"), BackoffCap, out var hinted, _clock)
-                        ? hinted
-                        : RetryAfterParser.ComputeBackoff(NonNegativeInt.From(PlainInt.From(attempt)), TimeSpan.FromSeconds(5), BackoffCap);
-                    await Task.Delay(delay, _clock, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-
-                return Result<PlainString>.Err(error);
+                var html = System.Text.Encoding.UTF8.GetString(won.Response.Body);
+                return Result<PlainString>.Ok(PlainString.From(html));
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return Result<PlainString>.Err(HttpErrors.Timeout(
-                    url,
-                    new TimeoutException($"Request to '{url}' exceeded {RequestTimeout.TotalSeconds}s."),
-                    siteName));
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return Result<PlainString>.Err(HttpErrors.Unexpected(url, ex, siteName));
-            }
+
+            var exhausted = (TransportAttemptOutcome.Exhausted)outcome;
+            return Result<PlainString>.Err(exhausted.LastError);
         }
-
-        throw new InvalidOperationException("The retry loop only exits through a return.");
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result<PlainString>.Err(HttpErrors.Timeout(
+                url,
+                new TimeoutException($"Request to '{url}' exceeded {RequestTimeout.TotalSeconds}s."),
+                siteName));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Result<PlainString>.Err(HttpErrors.Unexpected(url, ex, siteName));
+        }
     }
 
     private async Task<Result<PlainString>> GetViaExecutorAsync(HttpUrl url, CancellationToken cancellationToken)
     {
         var siteName = UpworkSource.Instance.DisplayNameAr;
 
-        for (var attempt = 0; attempt <= Max429Retries.Value; attempt++)
+        try
         {
-            try
+            await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            SourceHttpRequestExecutor.RequireApprovedUri(UpworkSource.Instance, url);
+            var cookie = _cookieJar.Load();
+            var executor = new SourceHttpRequestExecutor(
+                _httpClient!,
+                UpworkSource.Instance,
+                _httpClientPolicyFactory,
+                cookie,
+                MaxRedirects);
+
+            using var response = await executor.SendAsync(
+                url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+
+            if ((int)response.StatusCode == 403)
             {
-                await _readiness.WaitAsync(cancellationToken).ConfigureAwait(false);
-
-                SourceHttpRequestExecutor.RequireApprovedUri(UpworkSource.Instance, url);
-                var cookie = _cookieJar.Load();
-                var executor = new SourceHttpRequestExecutor(
-                    _httpClient,
-                    UpworkSource.Instance,
-                    _httpClientPolicyFactory,
-                    cookie,
-                    MaxRedirects);
-
-                using var response = await executor.SendAsync(
-                    url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-
-                if ((int)response.StatusCode == 429 && attempt < Max429Retries.Value)
-                {
-                    var delay = RetryAfterParser.TryGetDelay(response.Headers.RetryAfter, BackoffCap, out var hinted, _clock)
-                        ? hinted
-                        : RetryAfterParser.ComputeBackoff(NonNegativeInt.From(PlainInt.From(attempt)), TimeSpan.FromSeconds(5), BackoffCap);
-                    response.Dispose();
-                    await Task.Delay(delay, _clock, cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-
-                if ((int)response.StatusCode == 403)
-                {
-                    // DataDome/bot gate — do NOT retry; the caller degrades to a summary-only row.
-                    return Result<PlainString>.Err(HttpErrors.UnexpectedStatusCode(
-                        url, HttpStatusCodeValue.From(PlainInt.From(403)), siteName));
-                }
-
-                if ((int)response.StatusCode == 429)
-                {
-                    return Result<PlainString>.Err(HttpErrors.UnexpectedStatusCode(
-                        url, HttpStatusCodeValue.From(PlainInt.From(429)), siteName));
-                }
-
-                response.EnsureSuccessStatusCode();
-
-                using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                bodyCts.CancelAfter(RequestTimeout);
-                var bytes = await HttpContentReader.ReadLimitedBytesAsync(
-                    response, HttpContentLimits.MaximumHtmlBytes, bodyCts.Token).ConfigureAwait(false);
-                var html = System.Text.Encoding.UTF8.GetString(bytes);
-                return Result<PlainString>.Ok(PlainString.From(html));
+                // DataDome/bot gate — do NOT retry; the caller degrades to a summary-only row.
+                return Result<PlainString>.Err(HttpErrors.UnexpectedStatusCode(
+                    url, HttpStatusCodeValue.From(PlainInt.From(403)), siteName));
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+
+            if ((int)response.StatusCode == 429)
             {
-                return Result<PlainString>.Err(HttpErrors.Timeout(
-                    url,
-                    new TimeoutException($"Request to '{url}' exceeded {RequestTimeout.TotalSeconds}s."),
-                    siteName));
+                // Rate-limited — propagate immediately to FlowCoordinator with no inline sleep.
+                return Result<PlainString>.Err(HttpErrors.UnexpectedStatusCode(
+                    url, HttpStatusCodeValue.From(PlainInt.From(429)), siteName));
             }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (HttpRequestException ex)
-            {
-                return Result<PlainString>.Err(HttpErrors.RequestFailed(url, ex, siteName));
-            }
-            catch (Exception ex)
-            {
-                return Result<PlainString>.Err(HttpErrors.Unexpected(url, ex, siteName));
-            }
+
+            response.EnsureSuccessStatusCode();
+
+            using var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            bodyCts.CancelAfter(RequestTimeout);
+            var bytes = await HttpContentReader.ReadLimitedBytesAsync(
+                response, HttpContentLimits.MaximumHtmlBytes, bodyCts.Token).ConfigureAwait(false);
+            var html = System.Text.Encoding.UTF8.GetString(bytes);
+            return Result<PlainString>.Ok(PlainString.From(html));
         }
-
-        throw new InvalidOperationException("The retry loop only exits through a return.");
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result<PlainString>.Err(HttpErrors.Timeout(
+                url,
+                new TimeoutException($"Request to '{url}' exceeded {RequestTimeout.TotalSeconds}s."),
+                siteName));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (HttpRequestException ex)
+        {
+            return Result<PlainString>.Err(HttpErrors.RequestFailed(url, ex, siteName));
+        }
+        catch (Exception ex)
+        {
+            return Result<PlainString>.Err(HttpErrors.Unexpected(url, ex, siteName));
+        }
     }
 
-    public void Dispose() => _httpClient.Dispose();
+    public void Dispose() => _httpClient?.Dispose();
 }

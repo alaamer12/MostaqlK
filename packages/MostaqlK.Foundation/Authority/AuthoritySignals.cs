@@ -81,3 +81,30 @@ public readonly record struct SubjectSubscriptionChanged(
     BucketSubjectKey Subject,
     PlanTierId Plan,
     NonEmptyString Status) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted when effective flow-control policy changes (user settings edit, admin override, or live
+/// reconfiguration) so <c>FlowCoordinator</c> reconfigures GCRA valves and concurrency caps without restart.
+/// </summary>
+/// <param name="Source">Target source identifier, or <c>null</c> for host-wide policy updates.</param>
+/// <param name="RequestedRpm">Updated requested rate ceiling, if changed.</param>
+/// <param name="RequestedConcurrency">Updated requested concurrency ceiling, if changed.</param>
+/// <param name="SafeRequests">Updated safe-spacing preference, if changed.</param>
+public readonly record struct FlowPolicyChanged(
+    SourceId? Source,
+    RateLimitRpm? RequestedRpm,
+    ConcurrencyPermitCount? RequestedConcurrency,
+    PlainBool? SafeRequests) : IAuthoritySignal;
+
+/// <summary>
+/// Emitted when Mobile switches between <see cref="MobileSyncMode.LocalStandalone"/> and
+/// <see cref="MobileSyncMode.CloudPush"/> so background controllers, envelopes, and push registration
+/// reconcile immediately without app restart.
+/// </summary>
+/// <param name="Previous">Mode before the switch.</param>
+/// <param name="Next">Newly selected mode.</param>
+/// <param name="ChangedAtUtc">Timestamp supplied by the caller's <c>TimeProvider</c>.</param>
+public readonly record struct MobileSyncModeChanged(
+    MobileSyncMode Previous,
+    MobileSyncMode Next,
+    UtcInstant ChangedAtUtc) : IAuthoritySignal;

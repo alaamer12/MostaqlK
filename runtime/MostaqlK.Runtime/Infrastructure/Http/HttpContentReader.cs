@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Text;
+using MostaqlK.Infrastructure.Buffers;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Infrastructure.Http;
@@ -24,22 +26,29 @@ public static class HttpContentReader
         }
 
         using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        using var output = PooledStreamFactory.GetStream("http.content.read");
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
         {
-            total += read;
-            if (total > maximumBytes.Value)
+            long total = 0;
+            int read;
+            while ((read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
             {
-                throw new HttpRequestException($"Response content exceeds the {maximumBytes.Value}-byte limit.");
+                total += read;
+                if (total > maximumBytes.Value)
+                {
+                    throw new HttpRequestException($"Response content exceeds the {maximumBytes.Value}-byte limit.");
+                }
+
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             }
 
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            return output.ToArray();
         }
-
-        return output.ToArray();
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     public static async Task<PlainString> ReadLimitedHtmlAsync(

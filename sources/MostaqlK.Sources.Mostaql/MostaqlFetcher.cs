@@ -24,7 +24,7 @@ public sealed class MostaqlFetcher : IDisposable
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
     private static readonly NonNegativeInt MaxRedirects = NonNegativeInt.From(PlainInt.From(3));
 
-    private readonly HttpClient _httpClient;
+    private readonly HttpClient? _httpClient;
     private readonly IHttpClientPolicyFactory _httpClientPolicyFactory;
     private readonly ICookieJar _cookieJar;
     private readonly SourceReadiness _readiness;
@@ -47,12 +47,14 @@ public sealed class MostaqlFetcher : IDisposable
         _readiness = readiness;
         _httpClientPolicyFactory = httpClientPolicyFactory;
         _pipeline = pipeline;
-        // The module builds its own client from its OWN descriptor so redirects and destination
-        // validation cannot be bypassed by a shared client configured for anonymous requests.
-        _httpClient = httpClientPolicyFactory.Create(MostaqlSource.Instance, new SourceHttpClientOptions(
-            AllowAutoRedirect: PlainBool.False,
-            RejectPrivateDestinations: PlainBool.True,
-            Timeout: RequestTimeout));
+        // When the transport ladder pipeline is injected it owns the wire, so skip constructing
+        // an unused legacy HttpClient eagerly.
+        _httpClient = pipeline is null
+            ? httpClientPolicyFactory.Create(MostaqlSource.Instance, new SourceHttpClientOptions(
+                AllowAutoRedirect: PlainBool.False,
+                RejectPrivateDestinations: PlainBool.True,
+                Timeout: RequestTimeout))
+            : null;
         // The module reaches for its OWN source's jar, never a global one, so a second source's
         // session can never ride along on a Mostaql request.
         _cookieJar = cookieJarProvider.For(MostaqlSource.Instance.Id);
@@ -89,7 +91,7 @@ public sealed class MostaqlFetcher : IDisposable
             }
 
             var executor = new SourceHttpRequestExecutor(
-                _httpClient,
+                _httpClient!,
                 MostaqlSource.Instance,
                 _httpClientPolicyFactory,
                 cookie,
@@ -366,5 +368,5 @@ public sealed class MostaqlFetcher : IDisposable
 
     private static NonEmptyString SiteName() => MostaqlSource.Instance.DisplayNameAr;
 
-    public void Dispose() => _httpClient.Dispose();
+    public void Dispose() => _httpClient?.Dispose();
 }

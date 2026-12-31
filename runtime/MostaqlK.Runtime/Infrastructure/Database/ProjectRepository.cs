@@ -47,12 +47,17 @@ public sealed class ProjectRepository : IProjectRepository
                     PlainString.From(nameof(InsertSummaryAsync)), PlainString.From(summaryMissing)));
             }
 
-            using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
-            using SqliteTransaction? ownedTransaction = ownedConnection is null
-                ? null
-                : (SqliteTransaction?)await ownedConnection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            SqliteConnection connection = context?.Connection ?? ownedConnection!;
-            SqliteTransaction? transaction = context?.Transaction ?? ownedTransaction;
+            if (context is null)
+            {
+                return await _connectionFactory.GetWriteBarrier()
+                    .ExecuteImmediateAsync(
+                        (writeContext, ct) => InsertSummaryAsync(project, policy, writeContext, ct),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            SqliteConnection connection = context.Value.Connection;
+            SqliteTransaction? transaction = context.Value.Transaction;
 
             long internalId = InternalId(new SourceProjectId(project.Source, project.ProjectId));
             string discoveredAt = project.DiscoveredAt != default
@@ -169,11 +174,6 @@ public sealed class ProjectRepository : IProjectRepository
                 throw new ArgumentOutOfRangeException(nameof(policy), policy, null);
             }
 
-            if (ownedTransaction is not null)
-            {
-                await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
-
             return Result<PlainBool>.Ok(PlainBool.From(rowsAffected > 0));
         }
         catch (SqliteException ex)
@@ -270,12 +270,17 @@ public sealed class ProjectRepository : IProjectRepository
                     PlainString.From(nameof(UpsertDetailsAsync)), PlainString.From(detailsMissing)));
             }
 
-            using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
-            using SqliteTransaction? ownedTransaction = ownedConnection is null
-                ? null
-                : (SqliteTransaction?)await ownedConnection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            SqliteConnection connection = context?.Connection ?? ownedConnection!;
-            SqliteTransaction? transaction = context?.Transaction ?? ownedTransaction;
+            if (context is null)
+            {
+                return await _connectionFactory.GetWriteBarrier()
+                    .ExecuteImmediateAsync(
+                        (writeContext, ct) => UpsertDetailsAsync(details, writeContext, ct),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            SqliteConnection connection = context.Value.Connection;
+            SqliteTransaction? transaction = context.Value.Transaction;
 
             long internalId = InternalId(new SourceProjectId(details.Source, details.ProjectId));
             // Owner ids are per-source too (some are username hashes); store the internal form.
@@ -431,11 +436,6 @@ public sealed class ProjectRepository : IProjectRepository
                 details,
                 cancellationToken).ConfigureAwait(false);
 
-            if (ownedTransaction is not null)
-            {
-                await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
-
             return Result<PlainBool>.Ok(PlainBool.True);
         }
         catch (SqliteException ex)
@@ -460,10 +460,18 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
-            SqliteConnection connection = context?.Connection ?? ownedConnection!;
+            if (context is null)
+            {
+                return await _connectionFactory.GetWriteBarrier()
+                    .ExecuteImmediateAsync(
+                        (writeContext, ct) => MarkEnrichmentFailedAsync(projectId, error, disposition, writeContext, ct),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            SqliteConnection connection = context.Value.Connection;
             using var command = connection.CreateCommand();
-            command.Transaction = context?.Transaction;
+            command.Transaction = context.Value.Transaction;
             command.CommandText = """
                 UPDATE projects
                 SET enrichment_status = CASE WHEN @terminal = 1 THEN 'Failed' ELSE enrichment_status END,
@@ -965,8 +973,27 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(
+                    (context, ct) => AddToBacklogInContextAsync(projectId, context, ct),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (SqliteException ex)
+        {
+            return Result<PlainBool>.Err(DatabaseErrors.CommandFailed(PlainString.From(nameof(AddToBacklogAsync)), ex));
+        }
+    }
+
+    internal async Task<Result<PlainBool>> AddToBacklogInContextAsync(
+        SourceProjectId projectId,
+        DbWriteContext context,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var command = context.Connection.CreateCommand();
+            command.Transaction = context.Transaction;
             command.CommandText = "INSERT OR IGNORE INTO discovery_backlog (project_id, source_id) VALUES (@projectId, @source_id);";
             command.Parameters.AddWithValue("@projectId", InternalId(projectId));
             command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
@@ -985,14 +1012,19 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM discovery_backlog WHERE source_id = @source_id AND project_id = @projectId;";
-            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
-            command.Parameters.AddWithValue("@projectId", InternalId(projectId));
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = "DELETE FROM discovery_backlog WHERE source_id = @source_id AND project_id = @projectId;";
+                    command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
+                    command.Parameters.AddWithValue("@projectId", InternalId(projectId));
 
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<PlainBool>.Ok(PlainBool.True);
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1064,37 +1096,42 @@ public sealed class ProjectRepository : IProjectRepository
         try
         {
             bool terminal = disposition.IsTerminal().Value;
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                UPDATE discovery_backlog
-                SET status = @status,
-                    retry_count = retry_count + 1,
-                    last_error_code = @error_code,
-                    last_error_at = @error_at
-                WHERE source_id = @source_id AND project_id = @projectId;
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = """
+                        UPDATE discovery_backlog
+                        SET status = @status,
+                            retry_count = retry_count + 1,
+                            last_error_code = @error_code,
+                            last_error_at = @error_at
+                        WHERE source_id = @source_id AND project_id = @projectId;
 
-                -- The projects row gets the diagnosable half of the failure: the bounded
-                -- "CODE: message" detail plus its timestamp on every attempt, and the Failed
-                -- status only once the outcome is terminal (retryable work stays Pending).
-                -- A later successful UpsertDetailsAsync clears both columns again.
-                UPDATE projects
-                SET enrichment_status = CASE WHEN @terminal = 1 THEN 'Failed' ELSE enrichment_status END,
-                    enrichment_error = @error_detail,
-                    enrichment_error_at = @error_at
-                WHERE source_id = @source_id AND site_project_id = @site_project_id;
-                """;
-            command.Parameters.AddWithValue("@status", terminal ? "failed" : "retryable");
-            command.Parameters.AddWithValue("@error_code", error.Code.Value);
-            command.Parameters.AddWithValue("@error_at", CanonicalTimestamp.NowUtcIso());
-            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
-            command.Parameters.AddWithValue("@projectId", InternalId(projectId));
-            command.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
-            command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail().Value);
-            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
+                        -- The projects row gets the diagnosable half of the failure: the bounded
+                        -- "CODE: message" detail plus its timestamp on every attempt, and the Failed
+                        -- status only once the outcome is terminal (retryable work stays Pending).
+                        -- A later successful UpsertDetailsAsync clears both columns again.
+                        UPDATE projects
+                        SET enrichment_status = CASE WHEN @terminal = 1 THEN 'Failed' ELSE enrichment_status END,
+                            enrichment_error = @error_detail,
+                            enrichment_error_at = @error_at
+                        WHERE source_id = @source_id AND site_project_id = @site_project_id;
+                        """;
+                    command.Parameters.AddWithValue("@status", terminal ? "failed" : "retryable");
+                    command.Parameters.AddWithValue("@error_code", error.Code.Value);
+                    command.Parameters.AddWithValue("@error_at", CanonicalTimestamp.NowUtcIso());
+                    command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
+                    command.Parameters.AddWithValue("@projectId", InternalId(projectId));
+                    command.Parameters.AddWithValue("@terminal", terminal ? 1 : 0);
+                    command.Parameters.AddWithValue("@error_detail", error.PersistenceDetail().Value);
+                    command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
 
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<PlainBool>.Ok(PlainBool.True);
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1107,13 +1144,18 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM discovery_backlog WHERE discovered_at < datetime('now', '-' || @days || ' days');";
-            command.Parameters.AddWithValue("@days", days.Value);
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = "DELETE FROM discovery_backlog WHERE discovered_at < datetime('now', '-' || @days || ' days');";
+                    command.Parameters.AddWithValue("@days", days.Value);
 
-            var count = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, count))));
+                    var count = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, count))));
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1159,22 +1201,27 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
-            // Local read-state, not scraped content - updating it does not violate the
-            // no-update/store-and-forget policy that governs the scraped project fields.
-            // v14: read state lives in project_read_state; a row marks the project read.
-            command.CommandText = """
-                INSERT OR IGNORE INTO project_read_state (source_id, site_project_id, read_at_utc)
-                SELECT source_id, site_project_id, @read_at
-                FROM projects
-                WHERE project_id = @project_id;
-                """;
-            command.Parameters.AddWithValue("@project_id", InternalId(projectId));
-            command.Parameters.AddWithValue("@read_at", CanonicalTimestamp.NowUtcIso());
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    // Local read-state, not scraped content - updating it does not violate the
+                    // no-update/store-and-forget policy that governs the scraped project fields.
+                    // v14: read state lives in project_read_state; a row marks the project read.
+                    command.CommandText = """
+                        INSERT OR IGNORE INTO project_read_state (source_id, site_project_id, read_at_utc)
+                        SELECT source_id, site_project_id, @read_at
+                        FROM projects
+                        WHERE project_id = @project_id;
+                        """;
+                    command.Parameters.AddWithValue("@project_id", InternalId(projectId));
+                    command.Parameters.AddWithValue("@read_at", CanonicalTimestamp.NowUtcIso());
 
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<PlainBool>.Ok(PlainBool.True);
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1187,19 +1234,24 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                INSERT OR IGNORE INTO project_read_state (source_id, site_project_id, read_at_utc)
-                SELECT source_id, site_project_id, @read_at
-                FROM projects
-                WHERE source_id = @source_id;
-                """;
-            command.Parameters.AddWithValue("@source_id", source.ToString());
-            command.Parameters.AddWithValue("@read_at", CanonicalTimestamp.NowUtcIso());
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = """
+                        INSERT OR IGNORE INTO project_read_state (source_id, site_project_id, read_at_utc)
+                        SELECT source_id, site_project_id, @read_at
+                        FROM projects
+                        WHERE source_id = @source_id;
+                        """;
+                    command.Parameters.AddWithValue("@source_id", source.ToString());
+                    command.Parameters.AddWithValue("@read_at", CanonicalTimestamp.NowUtcIso());
 
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<PlainBool>.Ok(PlainBool.True);
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1212,28 +1264,27 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = """
-                    DELETE FROM assets;
-                    DELETE FROM project_skills;
-                    DELETE FROM projects_fts;
-                    DELETE FROM saved_projects;
-                    DELETE FROM discovery_backlog;
-                    DELETE FROM project_bidders;
-                    DELETE FROM project_read_state;
-                    DELETE FROM projects;
-                    DELETE FROM owners;
-                    DELETE FROM performers;
-                    """;
-                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = """
+                        DELETE FROM assets;
+                        DELETE FROM project_skills;
+                        DELETE FROM projects_fts;
+                        DELETE FROM saved_projects;
+                        DELETE FROM discovery_backlog;
+                        DELETE FROM project_bidders;
+                        DELETE FROM project_read_state;
+                        DELETE FROM projects;
+                        DELETE FROM owners;
+                        DELETE FROM performers;
+                        """;
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<PlainBool>.Ok(PlainBool.True);
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1246,28 +1297,27 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = """
-                    UPDATE projects
-                    SET enrichment_status = 'Pending', enrichment_error = NULL, enrichment_error_at = NULL
-                    WHERE source_id = @source_id AND site_project_id = @site_project_id;
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = """
+                        UPDATE projects
+                        SET enrichment_status = 'Pending', enrichment_error = NULL, enrichment_error_at = NULL
+                        WHERE source_id = @source_id AND site_project_id = @site_project_id;
 
-                    UPDATE discovery_backlog
-                    SET status = 'pending', retry_count = 0
-                    WHERE source_id = @source_id AND project_id = @internal_id;
-                    """;
-                command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
-                command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
-                command.Parameters.AddWithValue("@internal_id", InternalId(projectId));
-                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+                        UPDATE discovery_backlog
+                        SET status = 'pending', retry_count = 0
+                        WHERE source_id = @source_id AND project_id = @internal_id;
+                        """;
+                    command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
+                    command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
+                    command.Parameters.AddWithValue("@internal_id", InternalId(projectId));
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<PlainBool>.Ok(PlainBool.True);
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1280,13 +1330,18 @@ public sealed class ProjectRepository : IProjectRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM project_read_state WHERE source_id = @source_id AND site_project_id = @site_project_id;";
-            command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
-            command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<PlainBool>.Ok(PlainBool.True);
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = "DELETE FROM project_read_state WHERE source_id = @source_id AND site_project_id = @site_project_id;";
+                    command.Parameters.AddWithValue("@source_id", projectId.Source.ToString());
+                    command.Parameters.AddWithValue("@site_project_id", projectId.ProjectId.Primitive.Value);
+                    await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<PlainBool>.Ok(PlainBool.True);
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
@@ -1384,74 +1439,78 @@ public sealed class ProjectRepository : IProjectRepository
         {
             long minId = minSiteProjectId.Primitive.Value;
             long maxId = maxSiteProjectId.Primitive.Value;
-            using var connection = _connectionFactory.CreateConnection();
-            using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    SqliteConnection connection = context.Connection;
+                    SqliteTransaction? transaction = context.Transaction;
 
-            int rowsAffected;
-            using (var deleteAssetsCommand = connection.CreateCommand())
-            {
-                deleteAssetsCommand.Transaction = transaction;
-                deleteAssetsCommand.CommandText = """
-                    DELETE FROM assets
-                    WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
-                    """;
-                deleteAssetsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteAssetsCommand.Parameters.AddWithValue("@min_id", minId);
-                deleteAssetsCommand.Parameters.AddWithValue("@max_id", maxId);
-                await deleteAssetsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+                    using (var deleteAssetsCommand = connection.CreateCommand())
+                    {
+                        deleteAssetsCommand.Transaction = transaction;
+                        deleteAssetsCommand.CommandText = """
+                            DELETE FROM assets
+                            WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
+                            """;
+                        deleteAssetsCommand.Parameters.AddWithValue("@source", source.ToString());
+                        deleteAssetsCommand.Parameters.AddWithValue("@min_id", minId);
+                        deleteAssetsCommand.Parameters.AddWithValue("@max_id", maxId);
+                        await deleteAssetsCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    }
 
-            using (var deleteSkillsCommand = connection.CreateCommand())
-            {
-                deleteSkillsCommand.Transaction = transaction;
-                deleteSkillsCommand.CommandText = """
-                    DELETE FROM project_skills
-                    WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
-                    """;
-                deleteSkillsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteSkillsCommand.Parameters.AddWithValue("@min_id", minId);
-                deleteSkillsCommand.Parameters.AddWithValue("@max_id", maxId);
-                await deleteSkillsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+                    using (var deleteSkillsCommand = connection.CreateCommand())
+                    {
+                        deleteSkillsCommand.Transaction = transaction;
+                        deleteSkillsCommand.CommandText = """
+                            DELETE FROM project_skills
+                            WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
+                            """;
+                        deleteSkillsCommand.Parameters.AddWithValue("@source", source.ToString());
+                        deleteSkillsCommand.Parameters.AddWithValue("@min_id", minId);
+                        deleteSkillsCommand.Parameters.AddWithValue("@max_id", maxId);
+                        await deleteSkillsCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    }
 
-            using (var deleteFtsCommand = connection.CreateCommand())
-            {
-                deleteFtsCommand.Transaction = transaction;
-                deleteFtsCommand.CommandText = """
-                    DELETE FROM projects_fts
-                    WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
-                    """;
-                deleteFtsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteFtsCommand.Parameters.AddWithValue("@min_id", minId);
-                deleteFtsCommand.Parameters.AddWithValue("@max_id", maxId);
-                await deleteFtsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+                    using (var deleteFtsCommand = connection.CreateCommand())
+                    {
+                        deleteFtsCommand.Transaction = transaction;
+                        deleteFtsCommand.CommandText = """
+                            DELETE FROM projects_fts
+                            WHERE project_id IN (SELECT project_id FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id);
+                            """;
+                        deleteFtsCommand.Parameters.AddWithValue("@source", source.ToString());
+                        deleteFtsCommand.Parameters.AddWithValue("@min_id", minId);
+                        deleteFtsCommand.Parameters.AddWithValue("@max_id", maxId);
+                        await deleteFtsCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    }
 
-            using (var deleteReadStateCommand = connection.CreateCommand())
-            {
-                deleteReadStateCommand.Transaction = transaction;
-                deleteReadStateCommand.CommandText = """
-                    DELETE FROM project_read_state
-                    WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id;
-                    """;
-                deleteReadStateCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteReadStateCommand.Parameters.AddWithValue("@min_id", minId);
-                deleteReadStateCommand.Parameters.AddWithValue("@max_id", maxId);
-                await deleteReadStateCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+                    using (var deleteReadStateCommand = connection.CreateCommand())
+                    {
+                        deleteReadStateCommand.Transaction = transaction;
+                        deleteReadStateCommand.CommandText = """
+                            DELETE FROM project_read_state
+                            WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id;
+                            """;
+                        deleteReadStateCommand.Parameters.AddWithValue("@source", source.ToString());
+                        deleteReadStateCommand.Parameters.AddWithValue("@min_id", minId);
+                        deleteReadStateCommand.Parameters.AddWithValue("@max_id", maxId);
+                        await deleteReadStateCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    }
 
-            using (var deleteProjectsCommand = connection.CreateCommand())
-            {
-                deleteProjectsCommand.Transaction = transaction;
-                deleteProjectsCommand.CommandText = "DELETE FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id;";
-                deleteProjectsCommand.Parameters.AddWithValue("@source", source.ToString());
-                deleteProjectsCommand.Parameters.AddWithValue("@min_id", minId);
-                deleteProjectsCommand.Parameters.AddWithValue("@max_id", maxId);
-                rowsAffected = await deleteProjectsCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
+                    int rowsAffected;
+                    using (var deleteProjectsCommand = connection.CreateCommand())
+                    {
+                        deleteProjectsCommand.Transaction = transaction;
+                        deleteProjectsCommand.CommandText = "DELETE FROM projects WHERE source_id = @source AND site_project_id BETWEEN @min_id AND @max_id;";
+                        deleteProjectsCommand.Parameters.AddWithValue("@source", source.ToString());
+                        deleteProjectsCommand.Parameters.AddWithValue("@min_id", minId);
+                        deleteProjectsCommand.Parameters.AddWithValue("@max_id", maxId);
+                        rowsAffected = await deleteProjectsCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    }
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, rowsAffected))));
+                    return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, rowsAffected))));
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {

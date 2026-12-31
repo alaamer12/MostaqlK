@@ -61,7 +61,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     private static readonly SettingKey SessionCookieRowKey = SettingKey.From(PlainString.From("session-cookie"));
 
     private readonly IPollService _pollService;
-    private readonly TokenBucketRateLimiter _rateLimiter;
     private readonly WorkerPool _workerPool;
     private readonly NotificationGrouper _grouper;
     private readonly IEnrichmentService _enrichmentService;
@@ -728,7 +727,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _cookieStores = cookieStoreProvider;
         _pollService = pollService;
-        _rateLimiter = rateLimiter;
+        // Retained in constructor signature for DI compatibility; live rate mutations publish FlowPolicyChanged on IAuthorityBus (FLW-W06).
+        _ = rateLimiter;
         _workerPool = workerPool;
         _grouper = grouper;
         _enrichmentService = enrichmentService;
@@ -1397,16 +1397,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         var pipelines = orchestrator?.All;
         if (pipelines is not { Count: > 0 })
         {
-            // No orchestrator (headless/tests): fall back to the injected singletons.
+            // No orchestrator (headless/tests): publish FlowPolicyChanged on the authority bus
+            // instead of mutating any concrete rate limiter directly (FLW-W06).
             var pollService = CurrentActivePipeline?.Poll ?? _pollService;
-            var rateLimiter = CurrentActivePipeline?.Limiter ?? _rateLimiter;
             pollService.PollIntervalSeconds = ActiveDescriptor is { } fallbackDescriptor
                 ? fallbackDescriptor.ClampPollInterval(MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds))))
                 : MostaqlK.Types.Brands.PollIntervalSeconds.From(PlainInt.From(Math.Max(1, PollIntervalSeconds)));
             pollService.QueryParams = QueryString.From(PlainString.From(QueryParams));
-            rateLimiter.Reconfigure(
+            _authorityBus?.Publish(new FlowPolicyChanged(
+                _source,
                 RateLimitRpm.From(PlainInt.From(Math.Max(1, RequestsPerMinute))),
-                PlainBool.From(SafeRequests));
+                RequestedConcurrency: null,
+                SafeRequests: PlainBool.From(SafeRequests)));
             return;
         }
 
@@ -1436,7 +1438,11 @@ public sealed partial class SettingsViewModel : ObservableObject
                     Entitlement: null,
                     ConfigBoundDirection.LowerIsSafer)).Effective.Value
                 : pipeline.Descriptor.ClampRequestsPerMinute(RateLimitRpm.From(PlainInt.From(requestedRpm))).Primitive.Value;
-            pipeline.Limiter.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, effectiveRpm))), safe);
+            _authorityBus?.Publish(new FlowPolicyChanged(
+                pipeline.Source,
+                RateLimitRpm.From(PlainInt.From(Math.Max(1, effectiveRpm))),
+                RequestedConcurrency: null,
+                SafeRequests: safe));
             if (pipeline.Source == _source)
             {
                 pipeline.Poll.QueryParams = QueryString.From(PlainString.From(QueryParams));

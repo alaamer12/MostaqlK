@@ -1,3 +1,4 @@
+using MostaqlK.Core;
 using MostaqlK.Core.Access;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.Configuration;
@@ -7,6 +8,8 @@ using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Models;
+using MostaqlK.Services.FlowControl;
 using MostaqlK.Services.Pipeline.DiffEngine;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -38,6 +41,9 @@ public sealed class SourcePipelineFactory
     private readonly EffectiveConfigResolver? _boundsResolver;
     private readonly FeatureSurface _surface;
     private readonly MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? _medallionCoordinator;
+    private readonly FlowCoordinator? _flowCoordinator;
+    private readonly TimeProvider _clock;
+    private readonly Func<IReadOnlyList<(SourceProjectId ProjectId, ProjectSummary Summary)>, CancellationToken, Task<Result<PlainBool>>>? _commitDiscoveryBatchAsync;
 
     /// <summary>v4 R2.8: the append-only own-profile store, shared by every pipeline but written to
     /// per source, because the row carries the source id.</summary>
@@ -62,7 +68,10 @@ public sealed class SourcePipelineFactory
         IAuthorityBus? authorityBus = null,
         EffectiveConfigResolver? boundsResolver = null,
         FeatureSurface surface = FeatureSurface.MauiDesktop,
-        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null)
+        MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator? medallionCoordinator = null,
+        TimeProvider? clock = null,
+        Func<IReadOnlyList<(SourceProjectId ProjectId, ProjectSummary Summary)>, CancellationToken, Task<Result<PlainBool>>>? commitDiscoveryBatchAsync = null,
+        FlowCoordinator? flowCoordinator = null)
     {
         _maintenance = maintenance;
         _marshal = marshal;
@@ -71,6 +80,9 @@ public sealed class SourcePipelineFactory
         _boundsResolver = boundsResolver;
         _surface = surface;
         _medallionCoordinator = medallionCoordinator;
+        _flowCoordinator = flowCoordinator;
+        _clock = clock ?? TimeProvider.System;
+        _commitDiscoveryBatchAsync = commitDiscoveryBatchAsync;
         _projectRepository = projectRepository;
         _ownerRepository = ownerRepository;
         _bidderRepository = bidderRepository;
@@ -129,9 +141,34 @@ public sealed class SourcePipelineFactory
             NonNegativeInt.From(PlainInt.From(Math.Max(0, descriptor.ProfileReadMinIntervalMinutes.Value))),
             featureFlags: _featureFlags,
             authorityBus: _authorityBus);
-        var poll = new PollService(discovery, diffEngine, queue, tracker, _projectRepository, status, limiter, _maintenance, profileCrawls, medallionCoordinator: _medallionCoordinator);
+        var poll = new PollService(
+            discovery,
+            diffEngine,
+            queue,
+            tracker,
+            _projectRepository,
+            status,
+            limiter,
+            _maintenance,
+            profileCrawls,
+            clock: _clock,
+            medallionCoordinator: _medallionCoordinator,
+            commitDiscoveryBatchAsync: _commitDiscoveryBatchAsync);
 
-        var pool = new EnrichmentWorkerPool(queue, enrichmentService, tracker, _projectRepository, _ownerRepository, status, _notificationDispatcher, _maintenance, _bidderRepository, _featureFlags, _medallionCoordinator);
+        var pool = new EnrichmentWorkerPool(
+            queue,
+            enrichmentService,
+            tracker,
+            _projectRepository,
+            _ownerRepository,
+            status,
+            _notificationDispatcher,
+            _maintenance,
+            _bidderRepository,
+            _featureFlags,
+            _medallionCoordinator,
+            _authorityBus,
+            _clock);
 
         // Seed the pool from the SYSTEM row before StartAsync spawns it. WorkerCount defaulted to 3
         // and only ever changed when someone opened the settings page, so an install that never
@@ -147,6 +184,13 @@ public sealed class SourcePipelineFactory
 
         return new SourcePipeline(descriptor, status, queue, tracker, limiter, enrichmentService, poll, pool);
     }
+
+    /// <summary>
+    /// Creates a unified <see cref="FlowRequestGate"/> bound to <paramref name="source"/> when a
+    /// <see cref="FlowCoordinator"/> is wired into this factory (optional until Phase 5 retires legacy gates).
+    /// </summary>
+    public FlowRequestGate? CreateRequestGate(SourceId source) =>
+        _flowCoordinator is null ? null : new FlowRequestGate(_flowCoordinator, source);
 
     private ConfigResolutionRequest BoundsRequest(
         SettingKey key, int requested, SourceId source, ConfigBoundDirection direction) =>

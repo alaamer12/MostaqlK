@@ -34,7 +34,6 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
 
     private readonly SqliteConnectionFactory _connectionFactory;
     private readonly EscalationThreshold _escalationThreshold;
-    private readonly SemaphoreSlim _writeGate = new(1, 1);
 
     /// <summary>Creates the store bound to <paramref name="connectionFactory"/>.</summary>
     public SqliteTransportLadderStateStore(SqliteConnectionFactory connectionFactory, int escalationThreshold = DefaultEscalationThreshold)
@@ -91,29 +90,20 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
         UtcInstant now,
         CancellationToken cancellationToken)
     {
-        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using SqliteTransaction? transaction = (SqliteTransaction?)await connection
-                .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var writeContext = new DbWriteContext(connection, transaction);
-
-            await RecordOutcomeCoreAsync(writeContext, source, winnerTier, signal, probeSucceeded, now, cancellationToken)
+            await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (writeContext, ct) =>
+                {
+                    await RecordOutcomeCoreAsync(writeContext, source, winnerTier, signal, probeSucceeded, now, ct)
+                        .ConfigureAwait(false);
+                    return true;
+                }, cancellationToken)
                 .ConfigureAwait(false);
-
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
         }
         catch (SqliteException ex)
         {
             LogStoreFault(nameof(RecordOutcomeAsync), ex);
-        }
-        finally
-        {
-            _writeGate.Release();
         }
     }
 
@@ -127,7 +117,6 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
         UtcInstant now,
         CancellationToken cancellationToken)
     {
-        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await RecordOutcomeCoreAsync(writeContext, source, winnerTier, signal, probeSucceeded, now, cancellationToken)
@@ -136,10 +125,6 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
         catch (SqliteException ex)
         {
             LogStoreFault(nameof(RecordOutcomeAsync), ex);
-        }
-        finally
-        {
-            _writeGate.Release();
         }
     }
 
@@ -196,21 +181,23 @@ public sealed class SqliteTransportLadderStateStore : ITransportLadderStateStore
     /// <inheritdoc />
     public async Task ResetAsync(SourceId source, UtcInstant now, CancellationToken cancellationToken)
     {
-        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            await connection.ExecuteAsync(new CommandDefinition(
-                "DELETE FROM source_transport_state WHERE source_id = @source;",
-                new { source = source.ToString() }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (writeContext, ct) =>
+                {
+                    await writeContext.Connection.ExecuteAsync(new CommandDefinition(
+                        "DELETE FROM source_transport_state WHERE source_id = @source;",
+                        new { source = source.ToString() },
+                        transaction: writeContext.Transaction,
+                        cancellationToken: ct)).ConfigureAwait(false);
+                    return true;
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {
             LogStoreFault(nameof(ResetAsync), ex);
-        }
-        finally
-        {
-            _writeGate.Release();
         }
     }
 

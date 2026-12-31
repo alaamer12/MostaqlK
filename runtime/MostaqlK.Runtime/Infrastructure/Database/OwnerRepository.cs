@@ -37,10 +37,18 @@ public sealed class OwnerRepository : IOwnerRepository
     {
         try
         {
-            using SqliteConnection? ownedConnection = context is null ? _connectionFactory.CreateConnection() : null;
-            SqliteConnection connection = context?.Connection ?? ownedConnection!;
+            if (context is null)
+            {
+                return await _connectionFactory.GetWriteBarrier()
+                    .ExecuteImmediateAsync(
+                        (writeContext, ct) => UpsertAsync(owner, writeContext, observedAtUtc, ct),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            SqliteConnection connection = context.Value.Connection;
             using var command = connection.CreateCommand();
-            command.Transaction = context?.Transaction;
+            command.Transaction = context.Value.Transaction;
             // Selective-update semantics: identity fields (name/profile/avatar) are only set
             // on first insert; on conflict only last_seen_at + stat columns are refreshed -
             // other owner fields are never overwritten.
@@ -91,15 +99,20 @@ public sealed class OwnerRepository : IOwnerRepository
     {
         try
         {
-            using var connection = _connectionFactory.CreateConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM owners WHERE source_id = @source AND owner_id BETWEEN @min_id AND @max_id;";
-            command.Parameters.AddWithValue("@source", source.ToString());
-            command.Parameters.AddWithValue("@min_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(minOwnerId.Primitive))).Primitive.Value);
-            command.Parameters.AddWithValue("@max_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(maxOwnerId.Primitive))).Primitive.Value);
+            return await _connectionFactory.GetWriteBarrier()
+                .ExecuteImmediateAsync(async (context, ct) =>
+                {
+                    using var command = context.Connection.CreateCommand();
+                    command.Transaction = context.Transaction;
+                    command.CommandText = "DELETE FROM owners WHERE source_id = @source AND owner_id BETWEEN @min_id AND @max_id;";
+                    command.Parameters.AddWithValue("@source", source.ToString());
+                    command.Parameters.AddWithValue("@min_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(minOwnerId.Primitive))).Primitive.Value);
+                    command.Parameters.AddWithValue("@max_id", _registry.ToInternalProjectId(new SourceProjectId(source, SiteProjectId.From(maxOwnerId.Primitive))).Primitive.Value);
 
-            var rowsAffected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, rowsAffected))));
+                    var rowsAffected = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    return Result<NonNegativeInt>.Ok(NonNegativeInt.From(PlainInt.From(Math.Max(0, rowsAffected))));
+                }, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch (SqliteException ex)
         {

@@ -202,7 +202,7 @@ public static class SchemaMigrationRunner
     private static void ExecuteBootstrap(SqliteConnection connection, ISchemaModule module, PlainString bootstrapSql)
     {
         string nowUtc = CanonicalTimestamp.NowUtcIso();
-        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
         using (SqliteCommand ddl = connection.CreateCommand())
         {
             ddl.Transaction = transaction;
@@ -231,7 +231,7 @@ public static class SchemaMigrationRunner
     private static void BackfillLegacyLedger(SqliteConnection connection, ISchemaModule module, int legacyVersion)
     {
         string nowUtc = CanonicalTimestamp.NowUtcIso();
-        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
         foreach (SchemaMigration migration in module.Migrations.Where(m => m.Version.Value <= legacyVersion).OrderBy(m => m.Version.Value))
         {
             RecordVersion(connection, transaction, module.ModuleId, migration, nowUtc);
@@ -252,7 +252,7 @@ public static class SchemaMigrationRunner
         ExecutePragma(connection, "PRAGMA foreign_keys = OFF;");
         try
         {
-            using SqliteTransaction transaction = connection.BeginTransaction();
+            using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
             using (SqliteCommand ddl = connection.CreateCommand())
             {
                 ddl.Transaction = transaction;

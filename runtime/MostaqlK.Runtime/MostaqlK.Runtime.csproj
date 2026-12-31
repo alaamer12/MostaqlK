@@ -26,7 +26,11 @@
 	<ItemGroup>
 		<PackageReference Include="Dapper" />
 		<PackageReference Include="HtmlAgilityPack" />
+		<PackageReference Include="Meziantou.Framework.Http.Caching" />
+		<PackageReference Include="Meziantou.Framework.Http.Caching.InMemory" />
 		<PackageReference Include="Microsoft.Data.Sqlite" />
+		<PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+		<PackageReference Include="Microsoft.IO.RecyclableMemoryStream" />
 		<PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
 	</ItemGroup>
 
