@@ -4,8 +4,10 @@ using System.Text;
 using MostaqlK.Core.FeatureFlags;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
+using MostaqlK.Infrastructure.Http;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Telegram.Application;
+using MostaqlK.Telegram.Application.Adapters;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.FeatureFlags;
@@ -169,6 +171,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
     [Fact]
     public async Task Api_Sources_Handles304NotModified_AsCacheHit()
     {
+        var fakeTime = new ManualTimeProvider(new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero));
         var call = 0;
         var handler = new StubHandler(req =>
         {
@@ -182,6 +185,7 @@ public sealed class FaultInjectionTests : IAsyncLifetime
                         Encoding.UTF8, "application/json"),
                 };
                 ok.Headers.ETag = new EntityTagHeaderValue("\"v1\"");
+                ok.Headers.CacheControl = new CacheControlHeaderValue { MaxAge = TimeSpan.FromSeconds(60) };
                 return ok;
             }
 
@@ -189,19 +193,30 @@ public sealed class FaultInjectionTests : IAsyncLifetime
             return new HttpResponseMessage(HttpStatusCode.NotModified);
         });
 
+        var cachedHandler = InternalApiHttpClientBuilder.CreateCachedHandler(handler, fakeTime);
         var client = new PlatformApiHttpClient(
-            new HttpClient(handler) { BaseAddress = new Uri("http://api.test") },
+            new HttpClient(cachedHandler) { BaseAddress = new Uri("http://api.test") },
             new TelegramOptions { ApiKey = "mk_test" });
 
+        // First call populates RFC 9111 cache from origin.
         var first = await client.FetchSourcesAsync(CancellationToken.None);
         Assert.True(first.Success);
+        Assert.Equal(1, call);
         Assert.Equal(CurrencyPlacement.Prefix, first.Value!.Sources[0].CurrencyPlacement);
         Assert.Equal("Mostaql", first.Value.Sources[0].DisplayNameEn?.Value);
 
-        var second = await client.FetchSourcesAsync(CancellationToken.None);
-        Assert.True(second.Success);
-        Assert.True(second.NotModified);
-        Assert.Single(second.Value!.Sources);
+        // Within max-age TTL, served directly from bounded cache with zero origin call.
+        var withinTtl = await client.FetchSourcesAsync(CancellationToken.None);
+        Assert.True(withinTtl.Success);
+        Assert.Equal(1, call);
+        Assert.Single(withinTtl.Value!.Sources);
+
+        // After TTL expiry, sends If-None-Match and revalidates 304 transparently.
+        fakeTime.Advance(TimeSpan.FromSeconds(61));
+        var revalidated = await client.FetchSourcesAsync(CancellationToken.None);
+        Assert.True(revalidated.Success);
+        Assert.Equal(2, call);
+        Assert.Single(revalidated.Value!.Sources);
     }
 
     [Fact]
@@ -478,7 +493,66 @@ public sealed class FaultInjectionTests : IAsyncLifetime
         Assert.False(char.IsHighSurrogate(html[^1]), "output must not end on a lone high surrogate");
     }
 
+    [Fact]
+    public void ChatPaceTracker_EnforcesBoundedLruCap()
+    {
+        var tracker = new TelegramChatPaceTracker(PositiveInt.From(PlainInt.From(3)));
+        var t0 = UtcInstant.From(new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero));
+
+        tracker.RecordSend(Chat(1), t0);
+        tracker.RecordSend(Chat(2), t0);
+        tracker.RecordSend(Chat(3), t0);
+        tracker.RecordSend(Chat(1), UtcInstant.From(t0.Value.AddSeconds(1))); // Promote chat 1.
+        tracker.RecordSend(Chat(4), UtcInstant.From(t0.Value.AddSeconds(2))); // Evicts LRU chat 2.
+
+        Assert.Equal(3, tracker.Count.Value);
+        Assert.Equal(DateTimeOffset.MinValue, tracker.EarliestNextSend(Chat(2)).Value);
+        Assert.True(tracker.EarliestNextSend(Chat(1)).Value > t0.Value);
+    }
+
+    [Fact]
+    public async Task Delivery_MultiChat_InterleavesWithoutHeadOfLineBlocking()
+    {
+        const int chatCount = 10;
+        const int projectsPerChat = 5;
+
+        for (var i = 0; i < chatCount; i++)
+        {
+            await SeedActiveSubscriberAsync(5000 + i);
+        }
+
+        var projects = Enumerable.Range(1, projectsPerChat)
+            .Select(pid => Project() with
+            {
+                SiteProjectId = SiteProjectId.From(PlainLong.From(1000 + pid)),
+                Url = CanonicalProjectUrl.From(Ps($"https://mostaql.com/project/{1000 + pid}-build-an-app")),
+            })
+            .ToArray();
+        await _stores.UpsertProjectsAsync(projects, CancellationToken.None);
+        await _stores.EnqueueMatchesBatchAsync(projects, CancellationToken.None);
+
+        var worker = new DeliveryWorkerService(
+            _stores, _transport, new FakeFieldSupport(),
+            new TelegramOptions { DeliveryBatchSize = 50 },
+            new TelegramFeatureFacade(new RuntimeFeatureFlagEvaluator(FeatureSurface.TelegramBot, TelegramFlags.Catalog)),
+            subscribers: _subscribers);
+
+        var sent = await worker.DispatchDueAsync(CancellationToken.None);
+        Assert.Equal(chatCount * projectsPerChat, sent.Value);
+        // First wave of 10 sends must cover all 10 distinct chats (zero HoL blocking).
+        Assert.Equal(chatCount, _transport.Sent.Take(chatCount).Select(m => m.ChatId).Distinct().Count());
+    }
+
     // ---------- fakes ----------
+
+    private sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = initialUtc;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public void Advance(TimeSpan delta) => _utcNow += delta;
+    }
 
     private enum ApiMode { Ok, Down, NotFound, RejectTokenOnce }
 

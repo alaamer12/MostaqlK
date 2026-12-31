@@ -240,10 +240,11 @@ internal static partial class AccessVesselGate
         foreach (var rel in new[]
         {
             "apps/admin/src/MostaqlK.Admin/Ingestion/SourceRuntime.cs",
+            "apps/admin/src/MostaqlK.Admin/Configuration/AdminOptions.cs",
             "apps/admin/src/MostaqlK.Admin/Components/AdminRuntimeSettings.cs",
             "packages/MostaqlK.Maui.Shared/Features/Settings/ViewModels/SettingsViewModel.cs",
             "apps/mobile/Features/More/Views/MorePage.cs",
-            "packages/MostaqlK.Maui.Shared/Services/SourceRequestGateBootstrap.cs",
+            "runtime/MostaqlK.Runtime/Infrastructure/Http/Transport/SourceRequestGateBootstrap.cs",
         })
         {
             var path = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));

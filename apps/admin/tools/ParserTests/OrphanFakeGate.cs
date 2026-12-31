@@ -49,6 +49,7 @@ internal static partial class OrphanFakeGate
         ["apps/admin/tests/MostaqlK.Admin.Tests/SourceCadenceSchedulingTests.cs:RecordingRecurringJobManager"] = "unmanaged-boundary — Hangfire IRecurringJobManager double",
         ["apps/admin/tests/MostaqlK.Engine.Tests/CapabilityOrchestratorTests.cs:FakeUpworkStyleSource"] = "contract-shell — synthetic ISourceDescriptor for OCP orchestrator permutations (topology F3 sanctioned pattern)",
         ["apps/admin/tests/MostaqlK.Engine.Tests/FeatureFlagsTests.cs:ThrowingSettingsRepository"] = "fault-injection — deliberately throws on every ISettingsRepository call to prove failure paths; different semantics from MemorySettingsRepository (Phase-2 consolidation kept it single-copy)",
+        ["apps/admin/tests/MostaqlK.Engine.Tests/FlowControlDstTests.cs:StubHttpHandler"] = "unmanaged-boundary — HttpMessageHandler stub at the socket edge for DST-9 caching and handler-reuse tests",
         ["apps/admin/tests/MostaqlK.Engine.Tests/HardeningTests.cs:StubHandler"] = "unmanaged-boundary — HttpMessageHandler stub at the socket edge",
         ["apps/admin/tests/MostaqlK.Engine.Tests/MobileReactiveHarness.cs:StubHttpPolicyFactory"] = "unmanaged-boundary — IHttpClientPolicyFactory stub at the HTTP edge; the fake enrichment path never downloads assets",
         ["apps/admin/tests/MostaqlK.Engine.Tests/MobileReactiveHarness.cs:RecordingNotificationSender"] = "unmanaged-boundary — INotificationSender recording shell at the OS toast edge; always-succeeds so HandleFlush completes synchronously",

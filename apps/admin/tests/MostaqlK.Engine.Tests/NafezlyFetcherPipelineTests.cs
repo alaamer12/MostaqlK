@@ -13,16 +13,16 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Engine.Tests;
 
 /// <summary>
-/// Ring 3 — Nafezly pipeline migration: a 429 carrying <c>Retry-After</c> in HTTP-DATE form
-/// survives into <see cref="TransportAttemptOutcome.Exhausted.LastResponse"/>, the fetcher's
-/// bounded loop honors it, and the retry wins — two wire calls total.
+/// Ring 3 — Nafezly pipeline migration (ADR-0024 RC-7): fetchers perform zero inline 429
+/// sleep/retry loops. A 429 carrying <c>Retry-After</c> propagates immediately after one wire
+/// send (<c>HTTP-002</c>) so <c>FlowCoordinator</c> owns backoff and scheduling centrally.
 /// </summary>
 public sealed class NafezlyFetcherPipelineTests
 {
     private static readonly HttpUrl Page = HttpUrl.From(PlainString.From("https://nafezly.com/"));
 
     [Fact]
-    public async Task Retry_After_http_date_is_honored_and_retry_wins()
+    public async Task Single_429_propagates_immediately_without_inline_sleep_loop()
     {
         var retryAt = DateTimeOffset.UtcNow.AddSeconds(1);
         var wire = new QueueHandler(
@@ -34,14 +34,14 @@ public sealed class NafezlyFetcherPipelineTests
 
         var result = await fetcher.GetStringAsync(Page, CancellationToken.None);
 
-        Assert.True(result.IsOk.Value);
-        Assert.Equal(2, wire.Count);
+        Assert.True(result.IsError.Value);
+        Assert.Equal("HTTP-002", result.Error.Code.Value);
+        Assert.Equal(1, wire.Count);
     }
 
     [Fact]
-    public async Task Persistent_429_surfaces_typed_error_after_bounded_retries()
+    public async Task Persistent_429_surfaces_typed_error_on_first_wire_attempt()
     {
-        // Delta-seconds "1" keeps the test fast while exercising the bounded loop end to end.
         var wire = new QueueHandler(Enumerable.Range(0, 8).Select(_ => RateLimited(TimeSpan.FromSeconds(1))).ToArray());
         var fetcher = CreateFetcher(wire);
 
@@ -49,7 +49,7 @@ public sealed class NafezlyFetcherPipelineTests
 
         Assert.True(result.IsError.Value);
         Assert.Equal("HTTP-002", result.Error.Code.Value);
-        Assert.Equal(4, wire.Count); // initial + Max429Retries(3)
+        Assert.Equal(1, wire.Count); // single wire attempt; FlowCoordinator owns retry/backoff
     }
 
     private static NafezlyFetcher CreateFetcher(QueueHandler wire)

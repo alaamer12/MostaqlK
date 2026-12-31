@@ -21,6 +21,10 @@ internal static class TopologyBoundaryGate
         "Hangfire",
         "Microsoft.Maui",
         "Microsoft.AspNetCore",
+        "Microsoft.IO.RecyclableMemoryStream",
+        "Microsoft.Extensions.Http.Resilience",
+        "Polly",
+        "Meziantou.Framework.Http.Caching",
     ];
 
     private static readonly string[] MobileForbiddenWindowsPackages =

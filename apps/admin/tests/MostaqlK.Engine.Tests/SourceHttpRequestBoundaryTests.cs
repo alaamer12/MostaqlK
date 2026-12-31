@@ -46,7 +46,7 @@ public sealed class SourceHttpRequestBoundaryTests
     }
 
     [Fact]
-    public async Task Nafezly_429_retry_acquires_a_new_request_permit()
+    public async Task Nafezly_429_propagates_immediately_after_single_request_permit()
     {
         var descriptor = NafezlySource.Instance;
         var gate = new RecordingGate();
@@ -54,26 +54,22 @@ public sealed class SourceHttpRequestBoundaryTests
         var factory = new GateHttpClientFactory(gate, new StubHandler((_, _) =>
         {
             requests++;
-            if (requests == 1)
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.TooManyRequests)
-                {
-                    Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromMilliseconds(1)) },
-                });
-            }
-
-            return Task.FromResult(Ok("retried response"));
+                Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromMilliseconds(1)) },
+            });
         }));
         factory.SetCurrentRequestKind(descriptor.Id, SourceRequestKind.Work);
         using var fetcher = new NafezlyFetcher(factory, CreateJars(descriptor), ReadyReadiness());
 
         var result = await fetcher.GetStringAsync(HttpUrl.From(PlainString.From(UrlFixtureGenerator.StartUrl(descriptor))), CancellationToken.None);
 
-        Assert.True(result.IsOk.Value);
-        Assert.Equal("retried response", result.Value.Value);
-        Assert.Equal(2, requests);
-        Assert.Equal(2, gate.Kinds.Count);
-        Assert.All(gate.Kinds, kind => Assert.Equal(SourceRequestKind.Work, kind));
+        // ADR-0024 RC-7: fetchers perform zero inline 429 retry loops; FlowCoordinator owns backoff/retry.
+        Assert.True(result.IsError.Value);
+        Assert.Equal("HTTP-002", result.Error.Code.Value);
+        Assert.Equal(1, requests);
+        Assert.Single(gate.Kinds);
+        Assert.Equal(SourceRequestKind.Work, gate.Kinds[0]);
     }
 
     [Fact]

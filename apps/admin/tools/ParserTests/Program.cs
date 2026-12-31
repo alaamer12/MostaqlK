@@ -256,6 +256,8 @@ public static class Program
         Run(nameof(TestTelegramWireFormatGate), TestTelegramWireFormatGate);
         Run(nameof(TestEnvironmentSeamGate), TestEnvironmentSeamGate);
         Run(nameof(TestEnvironmentHygieneGate), TestEnvironmentHygieneGate);
+Run(nameof(TestFlowControlGate), TestFlowControlGate);
+Run(nameof(TestMobileStoreComplianceGate), TestMobileStoreComplianceGate);
 
         Console.WriteLine();
         Console.WriteLine(new string('=', 60));
@@ -5194,6 +5196,10 @@ public static class Program
     private static void TestEnvironmentSeamGate() => EnvironmentSeamGate.Verify(Check, FindRepoRoot());
 
     private static void TestEnvironmentHygieneGate() => EnvironmentHygieneGate.Verify(Check, FindRepoRoot());
+
+    private static void TestFlowControlGate() => FlowControlGate.Verify(Check, FindRepoRoot());
+
+    private static void TestMobileStoreComplianceGate() => MobileStoreComplianceGate.Verify(Check, FindRepoRoot());
 
     private static void TestNoHardcodedToastImages() => BrandIconContract.VerifyNoHardcodedToastImages(Check, FindRepoRoot());
 

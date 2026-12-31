@@ -22,7 +22,7 @@ public sealed class TransportPluginContractTests
     public async Task Requests_plugin_returns_bounded_ok_response()
     {
         await using var server = await LoopbackServer.StartAsync("hello");
-        var plugin = new RequestsTransportPlugin(Descriptor());
+        var plugin = new RequestsTransportPlugin(Descriptor(), PlainBool.False);
 
         var result = await plugin.SendAsync(
             Descriptor(), Get(new Uri(server.Url)), CancellationToken.None);
@@ -36,7 +36,7 @@ public sealed class TransportPluginContractTests
     public async Task Requests_plugin_rejects_body_over_max_bytes_with_TR008()
     {
         await using var server = await LoopbackServer.StartAsync(new string('x', 4096));
-        var plugin = new RequestsTransportPlugin(Descriptor());
+        var plugin = new RequestsTransportPlugin(Descriptor(), PlainBool.False);
         var request = Get(new Uri(server.Url)) with
         {
             MaxBodyBytes = PositiveLong.From(PlainLong.From(1024)),
@@ -54,7 +54,7 @@ public sealed class TransportPluginContractTests
         string? secFetch = null;
         await using var server = await LoopbackServer.StartAsync("ok", onRequest: request =>
             secFetch = request.Headers["Sec-Fetch-Dest"]);
-        var plugin = new RequestsTransportPlugin(Descriptor());
+        var plugin = new RequestsTransportPlugin(Descriptor(), PlainBool.False);
 
         var result = await plugin.SendAsync(Descriptor(), Get(new Uri(server.Url)), CancellationToken.None);
 
@@ -67,7 +67,7 @@ public sealed class TransportPluginContractTests
     {
         await using var server = await LoopbackServer.StartAsync(
             "redirecting", statusCode: 302, extraHeaders: "Location: /target\r\n");
-        var plugin = new RequestsTransportPlugin(Descriptor());
+        var plugin = new RequestsTransportPlugin(Descriptor(), PlainBool.False);
 
         var result = await plugin.SendAsync(
             Descriptor(), Get(new Uri(server.Url)), CancellationToken.None);

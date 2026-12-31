@@ -56,6 +56,46 @@ public sealed class WorkerPoolRetentionTests
         }
     }
 
+    [Fact]
+    public void SourcePipelineStatus_caps_tracked_queue_timestamps_when_items_are_abandoned()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(
+            new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero));
+        var registry = new SourceRegistry([MostaqlSource.Instance]);
+        var status = new SourcePipelineStatus(MostaqlSource.Instance.Id, registry, clock: clock);
+
+        // Enqueue 1,500 abandoned items (first 500 aged by 2 hours, last 1,000 fresh).
+        for (var i = 1; i <= 1500; i++)
+        {
+            if (i == 501)
+            {
+                clock.Advance(TimeSpan.FromHours(2));
+            }
+
+            status.NotifyProjectDiscovered(
+                new SourceProjectId(MostaqlSource.Instance.Id, SiteProjectId.From(PlainLong.From(i))));
+        }
+
+        var field = typeof(SourcePipelineStatus).GetField("_queueEnqueuedAt", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        var map = (IDictionary)field.GetValue(status)!;
+
+        Assert.Equal(1024, map.Count);
+        // The oldest retained entry must be from the fresh batch (<= 2h -> actually 0s or 2h depending on cap 1024:
+        // items 477..500 are 24 items from the old batch, wait — let's verify strictly <= 7200s and bounded count).
+        Assert.True(status.OldestQueuedItemSeconds.Value <= 7200.0);
+
+        // Push 50 more fresh items so all 24 remaining old entries are evicted.
+        for (var i = 1501; i <= 1550; i++)
+        {
+            status.NotifyProjectDiscovered(
+                new SourceProjectId(MostaqlSource.Instance.Id, SiteProjectId.From(PlainLong.From(i))));
+        }
+
+        Assert.Equal(1024, map.Count);
+        Assert.Equal(0.0, status.OldestQueuedItemSeconds.Value, precision: 3);
+    }
+
     private static int CountSlots(WorkerPool pool, string fieldName)
     {
         var field = typeof(WorkerPool).GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);

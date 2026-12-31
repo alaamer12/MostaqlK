@@ -227,14 +227,62 @@ public sealed class RuntimeSettingsTests
     }
 
     [Fact]
-    public void Dwrr_uses_the_configured_backoff_instead_of_the_old_hard_coded_freeze()
+    public void LifecyclePolicy_ElasticStretch_And_BudgetScaling_PreventUnboundedBacklog()
+    {
+        var descriptor = MostaqlSource.Instance;
+        var now = DateTimeOffset.UtcNow;
+        var settings = new AdminRuntimeSettings { P2HotMinutes = 2, JitterPercent = 0 };
+        var lease = Lease(descriptor, now, now);
+
+        var lowBudgetIdle = LifecyclePolicy.Compute(
+            descriptor,
+            lease,
+            Observed(descriptor, "synthetic-open"),
+            UtcTimestamp.From(UtcInstant.From(now)),
+            NonNegativeInt.Zero,
+            settings,
+            effectiveWorkRpm: NonNegativeDouble.From(PlainDouble.From(5.0)));
+
+        var lowBudgetHeavy = LifecyclePolicy.Compute(
+            descriptor,
+            lease,
+            Observed(descriptor, "synthetic-open"),
+            UtcTimestamp.From(UtcInstant.From(now)),
+            NonNegativeInt.From(PlainInt.From(500)),
+            settings,
+            effectiveWorkRpm: NonNegativeDouble.From(PlainDouble.From(5.0)));
+
+        var highBudgetIdle = LifecyclePolicy.Compute(
+            descriptor,
+            lease,
+            Observed(descriptor, "synthetic-open"),
+            UtcTimestamp.From(UtcInstant.From(now)),
+            NonNegativeInt.Zero,
+            settings,
+            effectiveWorkRpm: NonNegativeDouble.From(PlainDouble.From(27.0)));
+
+        // Tight 5 RPM budget scales Hot baseline from 2m -> 5m; heavy backlog stretches 6x to 30m.
+        Assert.Equal(5.0, lowBudgetIdle.IntervalMinutes.Value, precision: 3);
+        Assert.Equal(30.0, lowBudgetHeavy.IntervalMinutes.Value, precision: 3);
+        Assert.Equal(2.0, highBudgetIdle.IntervalMinutes.Value, precision: 3);
+        Assert.InRange(lowBudgetHeavy.IntervalMinutes.Value, 5.0, LifecyclePolicy.MaxIntervalMinutes);
+    }
+
+    [Fact]
+    public void Dwrr_honors_explicit_freeze_duration()
     {
         var scheduler = new DwrrScheduler(rateLimitFreezeDuration: TimeSpan.FromMinutes(3));
 
-        scheduler.FreezeColdLane(TimeSpan.FromMinutes(10));
+        // ADR-0024: FreezeColdLane(duration) honors the caller-supplied duration instead of ignoring it.
+        scheduler.FreezeColdLane(TimeSpan.FromMinutes(3));
 
         Assert.True(scheduler.IsColdFrozen(UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.AddMinutes(2)))).Value);
         Assert.False(scheduler.IsColdFrozen(UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.AddMinutes(4)))).Value);
+
+        scheduler.FreezeColdLane(TimeSpan.FromMinutes(10));
+
+        Assert.True(scheduler.IsColdFrozen(UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.AddMinutes(8)))).Value);
+        Assert.False(scheduler.IsColdFrozen(UtcTimestamp.From(UtcInstant.From(DateTimeOffset.UtcNow.AddMinutes(11)))).Value);
     }
 
     [Fact]

@@ -921,8 +921,9 @@ public sealed class IngestionTests
         var conservative = new SourceRateController(RateLimitRpm.From(PlainInt.From(2)));
         Assert.Equal(2, conservative.EffectiveRpm.Value);
         conservative.OnRateLimited();
-        Assert.Equal(1, conservative.EffectiveRpm.Value);
-        Assert.False(conservative.HasWorkBudget.Value);
+        // ADR-0024 RC-8: multi-RPM sources retain NonZeroWorkRpmFloor (0.5) on top of reserved discovery (1.0).
+        Assert.Equal(1.5, conservative.EffectiveRpm.Value);
+        Assert.True(conservative.HasWorkBudget.Value);
 
         var now = DateTimeOffset.UtcNow;
         conservative.OnSuccess(UtcTimestamp.From(UtcInstant.From(now)));
@@ -951,18 +952,84 @@ public sealed class IngestionTests
     {
         var rate = new SourceRateController(RateLimitRpm.From(PlainInt.From(2)));
         rate.OnRateLimited();
-        Assert.Equal(1, rate.EffectiveRpm.Value);
-        Assert.False(rate.HasWorkBudget.Value);
+        // ADR-0024 RC-8: multi-RPM sources retain NonZeroWorkRpmFloor (0.5) on top of reserved discovery (1.0).
+        Assert.Equal(1.5, rate.EffectiveRpm.Value);
+        Assert.True(rate.HasWorkBudget.Value);
 
         var refreshedAt = DateTimeOffset.UtcNow;
         rate.RefreshBase(RateLimitRpm.From(PlainInt.From(28)));
 
-        Assert.Equal(27, rate.EffectiveRpm.Value);
+        // Preserves the 0.5 penalty from the 2 RPM floor (28 - 0.5 = 27.5) until clean recovery completes.
+        Assert.Equal(27.5, rate.EffectiveRpm.Value);
         Assert.True(rate.HasWorkBudget.Value);
         rate.MaybeRecover(UtcTimestamp.From(UtcInstant.From(refreshedAt.AddMinutes(4))));
-        Assert.Equal(27, rate.EffectiveRpm.Value);
+        Assert.Equal(27.5, rate.EffectiveRpm.Value);
         rate.MaybeRecover(UtcTimestamp.From(UtcInstant.From(refreshedAt.AddMinutes(6))));
         Assert.Equal(28, rate.EffectiveRpm.Value);
+    }
+
+    [Fact]
+    public async Task AdminIngestionStore_PruneRetentionAsync_RemovesExpiredRowsAndPreservesActive()
+    {
+        using var fixture = new IngestionFixture();
+        var source = NafezlySource.Instance.Id;
+        var settledId = SiteProjectId.From(PlainLong.From(9001));
+        var activeId = SiteProjectId.From(PlainLong.From(9002));
+        await fixture.EnqueueAsync(source, settledId);
+        await fixture.EnqueueAsync(source, activeId);
+
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now);
+        var old15d = UtcInstant.From(now.AddDays(-15)).ToIsoString();
+        var old35d = UtcInstant.From(now.AddDays(-35)).ToIsoString();
+        var fresh = UtcInstant.From(now.AddDays(-2)).ToIsoString();
+
+        using (var conn = fixture.Factory.CreateConnection())
+        {
+            void Exec(string sql, params (string Name, object Value)[] args)
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = sql;
+                foreach (var (name, val) in args)
+                {
+                    cmd.Parameters.AddWithValue(name, val);
+                }
+
+                cmd.ExecuteNonQuery();
+            }
+
+            Exec("INSERT INTO telemetry_events (source_id, event_type, occurred_at, severity, payload_json) VALUES (@s, 't', @t, 'info', '{}');", ("@s", source.ToString()), ("@t", old15d));
+            Exec("INSERT INTO telemetry_events (source_id, event_type, occurred_at, severity, payload_json) VALUES (@s, 't', @t, 'info', '{}');", ("@s", source.ToString()), ("@t", fresh));
+
+            Exec("INSERT INTO job_runs (logical_run_key, kind, source_id, status, created_at_utc, finished_at_utc) VALUES ('old-run', 'pipeline', @s, 'completed', @t, @t);", ("@s", source.ToString()), ("@t", old35d));
+            Exec("INSERT INTO job_runs (logical_run_key, kind, source_id, status, created_at_utc, finished_at_utc) VALUES ('fresh-run', 'pipeline', @s, 'completed', @t, @t);", ("@s", source.ToString()), ("@t", fresh));
+
+            Exec("INSERT INTO ingestion_outbox (event_id, source_id, event_type, aggregate_key, payload_json, created_at, processed_at) VALUES ('old-out', @s, 'ev', 'k', '{}', @t, @t);", ("@s", source.ToString()), ("@t", old15d));
+            Exec("INSERT INTO ingestion_outbox (event_id, source_id, event_type, aggregate_key, payload_json, created_at, processed_at) VALUES ('pending-out', @s, 'ev', 'k', '{}', @t, NULL);", ("@s", source.ToString()), ("@t", old35d));
+
+            Exec("UPDATE admin_project_state SET tracking_state = 'Settled' WHERE source_id = @s AND site_project_id = @id;", ("@s", source.ToString()), ("@id", settledId.Primitive.Value));
+            Exec("UPDATE admin_work_items SET status = 'completed', completed_at_utc = @t WHERE source_id = @s AND site_project_id IN (@id1, @id2);", ("@t", old35d), ("@s", source.ToString()), ("@id1", settledId.Primitive.Value), ("@id2", activeId.Primitive.Value));
+        }
+
+        var pruned = await fixture.Store.PruneRetentionAsync(clock, CancellationToken.None);
+
+        // Exactly 4 expired rows deleted: 1 telemetry, 1 job_run, 1 processed outbox, 1 settled completed work_item.
+        Assert.Equal(4, pruned.Value);
+        using (var verifyConn = fixture.Factory.CreateConnection())
+        {
+            long Count(string sql)
+            {
+                using var cmd = verifyConn.CreateCommand();
+                cmd.CommandText = sql;
+                return Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            Assert.Equal(1L, Count("SELECT COUNT(*) FROM telemetry_events;"));
+            Assert.Equal(1L, Count("SELECT COUNT(*) FROM job_runs;"));
+            Assert.Equal(0L, Count("SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'old-out';"));
+            Assert.Equal(1L, Count("SELECT COUNT(*) FROM ingestion_outbox WHERE event_id = 'pending-out';"));
+            Assert.Equal(1L, Count("SELECT COUNT(*) FROM admin_work_items;"));
+        }
     }
 
     [Fact]
