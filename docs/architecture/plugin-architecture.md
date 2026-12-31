@@ -119,3 +119,24 @@ public TransportRequirement Transport { get; } =
 
 No pipeline, registry, host, or other-source edit is ever required — that is
 the OCP gate in §3, rows 1–2.
+
+---
+
+## 8. Flow Control & Mobile Sync Plugins (`ADR-0024`)
+
+In addition to outbound transport plugins, Flow Control and Mobile Dual-Mode
+register three declarative plugin contracts (see
+[`flow-control-architecture.md`](flow-control-architecture.md)):
+
+| Plugin Contract | Tier | Built-In Implementations | Runtime Selection Datum |
+| --- | --- | --- | --- |
+| **`IFlowGovernorPlugin`** (`PluginId`, `Evaluate(GovernorInput) -> AdaptiveDecisionSnapshot`) | `Foundation` (pure) | `DualLoopGradient2AimdGovernor` (default), `StaticClampedGovernor` (active when `ops.flow.adaptive_governor.enabled = false`); extensible to `PidRateGovernor`, `VegasGovernor` | Feature flag `ops.flow.adaptive_governor.enabled` + validated `EffectiveConfigResolver` bounds |
+| **`IHostResourceProbePlugin`** (`ReadSnapshot(UtcInstant) -> HostResourcePressureSnapshot`) | `Foundation` (port) / Hosts (impl) | `CgroupMemoryResourceProbe` (Admin Linux cgroup + `GC.GetGCMemoryInfo()` non-cgroup fallback), `DesktopGcResourceProbe` (Desktop), `MobileDeviceHealthProbe` (Android/iOS RAM + battery + LowPowerMode + thermal + metered + `onTrimMemory`), `GcResourceProbe` (Telegram) | Host DI composition root (`AppPlatform`) |
+| **`IMobileSyncTransportPlugin`** (`Mode`, `StartAsync`, `StopAsync`, `TriggerSyncAsync`) | `apps/mobile` | `LocalScrapingSyncPlugin` (`MobileSyncMode.LocalStandalone`), `CloudPushSyncPlugin` (`MobileSyncMode.CloudPush`) | `SettingsKeys.MobileSyncMode` gated by `rel.mobile.cloud_push_mode.enabled` |
+
+### Build-Time vs. Runtime Axis
+
+| Axis | Allowed Mechanism | Rationale |
+| --- | --- | --- |
+| **Executable Code Plugins** (`IFlowGovernorPlugin`, `ISourceModule`, `IHostResourceProbePlugin`, `IMobileSyncTransportPlugin`, `IPushChannelAdapter`) | **Build-time DI registration only** | Mandatory for iOS App Store Guideline 2.5.2 and Google Play policy prohibiting runtime-downloaded executable code; deterministic Native AOT and trimming safety |
+| **Policy / Activation Selection** (RPM, concurrency, governor selection, `MobileSyncMode`, `ops.flow.*` kill switches) | **Runtime validated data** via `EffectiveConfigResolver` + `/ff` + `IAuthorityBus` | Live operator tuning and instant kill-switch rollback without redeploying binaries |

@@ -48,8 +48,18 @@ through
 - **System Band (container `""`):** Shared behavior (`poll_interval_seconds`,
   `safe_requests`, `max_concurrent_detail_fetches`, `notification_grouping_*`,
   `remember_last_source`, `is_dark_mode`, `settings_disabled_platforms`,
-  `mostaqlk-source`) plus Desktop-only keys (`startup_enabled`,
-  `close_behavior_*`).
+  `mostaqlk-source`), host-filtered keys (`startup_enabled` and
+  `close_behavior_*` on Desktop; `settings_mobile_sync_mode` (`MobileSyncMode`:
+  `LocalStandalone` / `CloudPush`, `OnlyForSurface = Mobile`, gated by
+  `rel.mobile.cloud_push_mode.enabled`); and
+  `settings_admin_ingestion_concurrency` (`AdminIngestionIoConcurrency`,
+  `OnlyForSurface = AdminWeb`, `1..16`, default `8`, decoupled from
+  `HangfireWorkerCount` `1..4` per `ADR-0024` Q2)).
+- **Secret Exclusion Rule (`DevicePushToken` & Credentials):** Cloud Push
+  tokens (`DevicePushToken`, whose `ToString()` unconditionally returns
+  `"[REDACTED]"`) and Platform API keys are **strictly excluded from
+  `SettingsCatalog` and `preferences.dat`** — they persist exclusively through
+  `ISecretProtector` (Android Keystore / iOS Keychain / Windows DPAPI).
 - **Per-Platform Band (container `"<source_id>"`):** Source-scoped settings
   (`max_requests_per_minute`, `query_params`, `include_assets`,
   `enable_source_notifications`, and contributed site keys).
@@ -88,8 +98,9 @@ through
    drains cleanly on Save and shutdown.
 3. **Live Authority (`IAuthorityBus`):** Saving settings or toggling
    `PlatformEnablement` publishes `SourceEnablementChanged` /
-   `NotificationPolicyChanged` / `FeatureFlagOverridden` onto `IAuthorityBus`
-   (removing `SettingsViewModel`'s direct pipeline/rate-limiter injections per
+   `NotificationPolicyChanged` / `FeatureFlagOverridden` / `FlowPolicyChanged` /
+   `MobileSyncModeChanged` onto `IAuthorityBus` (removing `SettingsViewModel`'s
+   direct pipeline/rate-limiter injections per
    [`seams-architecture.md`](seams-architecture.md) §6).
 
 ---

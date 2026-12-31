@@ -35,10 +35,11 @@ request/poll-tick/VM-activation and captured as a snapshot:
    source); `false` for unreleased `release`/`experiment`/`permission` flags
 
 Surfaces never call the evaluator directly: each host exposes a domain facade
-(`ISourcesFeatureFacade`, `IPersonalizationFeatureFacade`,
-`IAnalyticsFeatureFacade`, `IMobileFeatureFacade`,
-`IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`) so UI and business
-logic read capabilities, not flag keys.
+(`ISourcesFeatureFacade`, `IFlowControlFeatureFacade`,
+`IPersonalizationFeatureFacade`, `IAnalyticsFeatureFacade`,
+`IMobileFeatureFacade`, `IPlatformApiFeatureFacade`,
+`ITelegramFeatureFacade`) so UI and business logic read capabilities, not flag
+keys.
 
 **`/ff` is Tier 10 of the Access Vessel**
 ([`../architecture/access-and-configuration-bounds.md`](../architecture/access-and-configuration-bounds.md),
@@ -53,12 +54,13 @@ Tier-50 `EntitlementPlanSoul`, and Tier-60 `UsageQuotaSoul`.
 Each host owns its flag keys in exactly one catalog; cross-surface product
 flags live in `capabilities/MostaqlK.Capabilities`. Call sites never see raw
 keys — they go through the domain facades (`ISourcesFeatureFacade`,
-`IPersonalizationFeatureFacade`, `IAnalyticsFeatureFacade`,
-`IMobileFeatureFacade`, `IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`).
+`IFlowControlFeatureFacade`, `IPersonalizationFeatureFacade`,
+`IAnalyticsFeatureFacade`, `IMobileFeatureFacade`,
+`IPlatformApiFeatureFacade`, `ITelegramFeatureFacade`).
 
 | Catalog | Owning tier | Keys |
 | ------- | ----------- | ---- |
-| `MostaqlKFlags` | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/` | `ops.sources.module.enabled`, `ops.personalization.module.enabled`, `ops.analytics.bid_history.enabled`, `ops.diagnostics.parity_metrics.enabled`, `rel.sources.mostaql.enabled`, `rel.sources.nafezly.enabled`, `rel.sources.upwork.enabled`, `rel.sources.elharefa.enabled` |
+| `MostaqlKFlags` | `capabilities/MostaqlK.Capabilities/Core/FeatureFlags/` | `ops.sources.module.enabled`, `ops.flow.adaptive_governor.enabled`, `ops.flow.write_coalescing.enabled`, `ops.personalization.module.enabled`, `ops.analytics.bid_history.enabled`, `ops.diagnostics.parity_metrics.enabled`, `rel.mobile.cloud_push_mode.enabled`, `rel.sources.mostaql.enabled`, `rel.sources.nafezly.enabled`, `rel.sources.upwork.enabled`, `rel.sources.elharefa.enabled` |
 | `MobileFlags` | `apps/mobile/Features/Flags/` | `ops.mobile.background_polling.enabled` |
 | `AdminFlags` | `apps/admin/src/MostaqlK.Admin/FeatureFlags/` | `ops.platform_api.v1.enabled`, `ops.sources.elharefa_fallback.enabled` |
 | `TelegramFlags` | `apps/telegram/FeatureFlags/` | `ops.telegram.module.enabled`, `ops.telegram.delivery.enabled`, `ops.telegram.signups.enabled`, `rel.telegram.delivery.digest_batching`, `rel.telegram.transport.webhook_mode`, `rel.telegram.queries.saved_queries` |

@@ -111,6 +111,9 @@ contract: either single-layer ownership (`OoU`) or an all-layer shared protocol
 - [Source Module Isolation](source_module_isolation.md) — isolates external
   site URLs, selectors, cookies, capabilities, and ID bands behind
   platform-blind host seams.
+- [Staged Flow Control](staged_flow_control.md) — governs cross-tributary
+  admission, dual-loop adaptive pacing, credit backpressure, non-blocking
+  deferral, and the unified 4-stage SEDA execution kernel across all hosts.
 - [Typed Domain Primitives](typed_domain_primitives.md) — requires validated
   primitives, brands, and shapes across domain boundaries with raw values
   converted once at system edges.

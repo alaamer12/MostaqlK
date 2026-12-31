@@ -7,6 +7,8 @@
 - **App-Version:**
   `Desktop 1.0.4.dev123 / Mobile 0.1.0.dev1 / Admin 1.0.11 / Web 1.0.0`
 - **Related:** [`repository-topology.md`](repository-topology.md) ·
+  [`adr/core/ADR-0024-unified-staged-flow-control.md`](adr/core/ADR-0024-unified-staged-flow-control.md)
+  ·
   [`../architecture/cross-platform-architecture.md`](../architecture/cross-platform-architecture.md)
   ·
   [`../architecture/seams-architecture.md`](../architecture/seams-architecture.md)
@@ -90,11 +92,14 @@ current single-MAUI-project setup:
     local SQLite DB, `DesktopVersion`), Windows/MacCatalyst-only
     packages/assets (`Microsoft.WindowsAppSDK`, `Tray/*.ico`), and
     desktop-specific layouts/screens.
-  - `apps/mobile` (`net10.0-android;net10.0-ios`) — thin MAUI mobile host
-    (`MauiProgram`, `AppShell`, `AppRoutes`, `ApplicationId` `com.mostaqlk` /
-    `com.mostaqlk.canary`, local SQLite DB, `MobileVersion`), Android/iOS-only
-    notifications/token mints, full feature parity with Desktop plus optional
-    mobile-specific screens (e.g., Welcome), with zero cross-app sync.
+  - `apps/mobile` (`net11.0-android;net11.0-ios`, originally split at `net10.0`)
+    — thin MAUI mobile host (`MauiProgram`, `AppShell`, `AppRoutes`,
+    `ApplicationId` `com.mostaqlk` / `com.mostaqlk.canary`, local SQLite DB,
+    `MobileVersion`), Android/iOS-only notifications/token mints, full feature
+    parity with Desktop plus optional mobile-specific screens (e.g., Welcome),
+    operating in **Mobile Dual-Mode** (`LocalStandalone` zero-cloud scraping or
+    `CloudPush` 24/7 Admin-backed delivery per
+    [`ADR-0024`](adr/core/ADR-0024-unified-staged-flow-control.md) Decision Q1).
   - `packages/MostaqlK.Maui.Shared` (MAUI class library targeting all 4 TFMs) —
     the shared MAUI codebase holding ViewModels, `DesignTokens`, theme/morph
     mechanics, shared XAML/C# UI controls, and shared MAUI abstractions.
@@ -129,6 +134,27 @@ current single-MAUI-project setup:
    immediately on any *new* vendor/SDK/platform leakage, while freezing audited
    legacy leaks as explicit baselines in `ParserTests` to burn down in disjoint
    batches.
+5. **Mobile Dual-Mode Amendment (2026-12-30, [`ADR-0024`](adr/core/ADR-0024-unified-staged-flow-control.md) Decision Q1):**
+   `apps/mobile` officially supports two orthogonal runtime delivery modes
+   governed by `MobileSyncMode` (`SettingsKeys.MobileSyncMode`) and
+   `IMobileSyncModeCoordinator`, cleanly separated from OS distribution track
+   (`DistributionTrack`: `Sideload` vs. `Store`):
+   - **`LocalStandalone` (default, zero-cloud privacy preserved):** Direct
+     on-device scraping within OS background limits (`SideloadPersistent`
+     `specialUse` FGS on sideload APK; `StoreCompliant` `JobScheduler` 15m +
+     Android 15 `dataSync` 6h awareness on Play Store; `BGAppRefreshTask` /
+     `BGProcessingTask` on iOS). Uses `AllowedTransportTiers = Requests + Auto`
+     backed strictly by native OS TLS handlers (`AndroidMessageHandler` /
+     `NSUrlSessionHandler`, zero `Loxifi` binary).
+   - **`CloudPush` (24/7 WhatsApp-style, gated by [`rel.mobile.cloud_push_mode.enabled`](../feature-flags/rel.mobile.cloud_push_mode.enabled/index.md)):**
+     Delegates marketplace scraping to `apps/admin` and delivers alerts via
+     FCM HTTP v1 / APNs HTTP/2 + Platform API v1 keyset delta sync
+     (`ETag`/`304`), enforcing **`0 RPM` local scraping**
+     (`SurfaceFlowEnvelope.MobileCloudPush`). Local SQLite acts as a frame-0
+     read cache (`< 400ms` TTI) plus durable `mobile_offline_outbox` and
+     `mobile_seen_push_events`. Cloud outages display a calm status banner with
+     an explicit opt-in temporary local scan action — never silent battery
+     drain. Desktop remains local-only with zero cross-app sync.
 
 ---
 

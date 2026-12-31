@@ -214,8 +214,30 @@ Registry as built (grow as needed — one file per aggregate, all under
 - `InertUrlGenerator` — `example.invalid` (RFC 2606) URLs for seed data that
   must never dial out (`Project`, `SiteProject`, `Asset`, `DetailPage`)
 - `AccountGenerator` — reserved non-routable admin/user email fixtures
+- `FlowProfileGenerator` (`ADR-0024`) — deterministic source traffic profiles (`mostaqlLike()`, `nafezlyLike()`, `upworkLike()`, `elharefaLike()`) for `DST-1..DST-9`
+- `PushWakeGenerator` (`ADR-0024`) — deterministic `PushEventId` + redacted `DevicePushToken` wake envelopes for Mobile Dual-Mode and dedup tests
+- `PressureSnapshotGenerator` (`ADR-0024`) — deterministic Loop B snapshots (`normal()`, `softRam()`, `hardRam()`, `mobileLowPowerThermal()`, `mobileMetered()`)
 - `StubClock`/`FakeTimeProvider` — fixed/`Advance()`able clock
   (`Microsoft.Extensions.TimeProvider.Testing` is the canonical implementation)
+
+### Deterministic Simulation & Hostile Mobile Test Suites (`DST-1`..`DST-9`, `ADR-0024`)
+
+All 9 suites run deterministically via `FakeTimeProvider` + `CsCheck` using the
+No-String Rule generators above (`FlowProfileGenerator`, `WorkItemGenerator`,
+`PushWakeGenerator`, `PressureSnapshotGenerator`) and `TempSqliteWalHarness` /
+`DeterministicFlowKernelHarness`:
+
+| Suite | Ring | Invariant Verified |
+| --- | --- | --- |
+| **`DST-1`** | R1/R2 | **4-Source 10,000-Tick Zero-Starvation & Fairness:** `Mostaql` (2 RPM, 3s RTT), `Nafezly` (6 RPM, flaky 429s), `Upwork` (6 RPM, CFFI cost=3), `Elharefa` (20 RPM, 150ms JSON) over simulated hours in `< 500ms`; zero starvation, Discovery never blocks Work past `MinWireSpacingMs` |
+| **`DST-2`** | R1 | **Dual-Loop Anti-Oscillation & Mostaql Non-Zero Floor:** `0` flips inside `[0.85, 1.15]` deadband, Mostaql single-429 retains `EffectiveWorkRpm >= 0.5`, `Retry-After` overrides GCRA |
+| **`DST-3`** | R1/R2 | **Flink Credit & Crawlee Loop B (Server + Mobile):** `Soft` (`75%→70%`), `Hard` (`88%→80%`), `DiskFree <= 10%`, `PowerSaveMode`, `ThermalStatus.Severe`, `IsActiveNetworkMetered`, `OnTrimMemory`; `Cold` freezes at `Soft`, `minShare = 1` continues, `0` dispatches at `Hard`, deterministic `5s` wake recovery |
+| **`DST-4`** | R3 | **SQLite WAL Single-Writer Torture & Single-Row Fault Isolation:** `16` concurrent writers + `8` readers against real temp WAL DB with injected constraint violation inside a coalesced micro-batch; `0` `SQLITE_BUSY`, `0` lost valid rows, isolated `Result.Err`, clean `PRAGMA foreign_key_check` |
+| **`DST-5`** | R2 | **Telegram Multi-Chat Head-of-Line Elimination:** `50` msgs (`10` chats × `5` msgs); `>= 10` chats served in first 10 sends, global spacing `>= 33.3ms` across batches, per-chat `>= 1000ms`, LRU cap `<= 10_000` |
+| **`DST-6`** | R2 | **Mobile Warm-Process Double `BoundedBackgroundCycle`:** Back-to-back `BoundedBackgroundCycle.RunAsync` on the same `SourcePipelineOrchestrator`; zero `ChannelClosedException`, parallel discovery |
+| **`DST-7`** | R2/R3 | **Mobile Dual-Mode, Push & Lifecycle Torture:** `LocalStandalone → CloudPush → LocalStandalone` (`0 RPM` local scraping in `CloudPush`), `mobile_offline_outbox` idempotent replay after kill, 500-ID `PushEventId` dedup, Android `OnTimeout()` checkpoint + `StopSelf()`, atomic logout token revocation, non-silent Cloud-unreachable degradation |
+| **`DST-8`** | R1 | **Display BiDi, Worst-Case Magnitude × Arabic RTL & Zero Inline Arabic:** Verifies `\u2068...\u2069` isolation (`999.9 RPM`, `3,600s`, `429`, `99.9% RAM` at `320dp` / `200%` scale), `tnum` stability, zero inline Arabic in notification/channel/core files |
+| **`DST-9`** | R2 | **Library Trio Resilience, RFC 9111 Caching, Pooled Memory & Handler Reuse:** `FakeTimeProvider` proof of `Meziantou` `If-None-Match`/`304`/TTL/bounded eviction, `Polly v8` transient `503` retry (zero Hedging), `PooledStreamFactory` bounded 1 MB & over-limit rejection without LOH growth, `HandlerBackedCffiHttpEngine` single-invoker reuse |
 
 Generators never call the code under test (no tautological oracles) and
 never share mutable instances.

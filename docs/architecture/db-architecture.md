@@ -74,10 +74,26 @@ every host owns a completely independent local database:
    `Nafezly = 1_000_000_000_000`) validated at startup by `SourceRegistry`.
    Numeric IDs and `owners` rows (`(source_id, owner_id)`) never collide across
    platforms.
-3. **Serialized Writes (`DbWriteContext` + `WritePolicies`):** UI preference
-   writes and background enrichment transactions serialize through
-   `DbWriteContext` with `WAL` mode, `foreign_keys = ON`,
-   `busy_timeout = 5000`, and `synchronous = NORMAL`.
+3. **Serialized Single-Writer Barrier (`SqliteWriteBarrier` + `DbWriteContext` + `WritePolicies`, `ADR-0024`):**
+   - **Connection PRAGMA ordering (`SqliteConnectionFactory`):** Every opened
+     connection executes `PRAGMA busy_timeout = 5000;` **first**, then
+     `PRAGMA foreign_keys = ON;`. Persistent DB-level PRAGMAs
+     (`PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = NORMAL;`,
+     `PRAGMA wal_autocheckpoint = 4000;`) run **once per canonical full DB
+     path** inside a thread-safe initialization gate (never repeated per query).
+   - **Single-Writer Barrier (`SqliteWriteBarrier`):** One process-wide
+     `SemaphoreSlim(1, 1)` per canonical DB file path serializes all write
+     transactions using explicit **`BEGIN IMMEDIATE`** (eliminating `DEFERRED`
+     read-to-write lock-upgrade `SQLITE_BUSY` deadlocks across `Runtime`,
+     `AdminIngestionStore`, `BronzeSilverCoordinator`,
+     `SqliteTransportLadderStateStore`, and `SqliteBotStores`), with an
+     optional bounded coalescing `Channel<WriteEnvelope>` flushing at
+     `MaxSinkBatchSize` or `SinkFlushWindowMs`. If a constraint violation fires
+     inside a coalesced batch, the batch rolls back and replays each item
+     individually in `BEGIN IMMEDIATE` so only the offending row returns
+     `Result.Err`. Disabling `ops.flow.write_coalescing.enabled` bypasses
+     micro-batch delay while keeping `_writerGate` + `BEGIN IMMEDIATE` active.
+     See [`flow-control-architecture.md`](flow-control-architecture.md).
 4. **Repository Ownership (`RepositoryOwnershipGate`):** Raw SQL
    `INSERT`/`UPDATE`/`DELETE` on the core tables is forbidden outside
    `runtime/Infrastructure/Database/` (and 5 declared Admin schema files).
@@ -137,6 +153,11 @@ every host owns a completely independent local database:
    projection → `0015` drift overflow → FTS/outbox atomically and replays
    Bronze → Silver offline via `ReprojectSourceAsync`. See
    [`../contract/medallion_bronze_silver_projection.md`](../contract/medallion_bronze_silver_projection.md).
+10. **Mobile Dual-Mode Offline Outbox & Push Deduplication (`ADR-0024`):**
+    Additive, idempotent 3NF tables owned by `apps/mobile` + `Runtime` schema
+    modules (never wiped when toggling `rel.mobile.cloud_push_mode.enabled`):
+    - `mobile_offline_outbox(id PK, idempotency_key TEXT UNIQUE, operation_kind TEXT, payload_json TEXT, status TEXT CHECK IN ('pending','in_flight','dead_letter'), attempt_count INTEGER >= 0, next_retry_at_utc TEXT, created_at_utc TEXT)` with index `ix_mobile_offline_outbox_due(status, next_retry_at_utc)` — durably queues `bookmark`, `mark_read`, `prefs_sync`, and `revoke_push_token` mutations (zero raw secrets) via `SqliteWriteBarrier` for idempotent UUIDv7 replay on reconnect.
+    - `mobile_seen_push_events(event_id TEXT PK, received_at_utc TEXT)` — bounded rolling 500-row deduplication ledger preventing duplicate local alerts on at-least-once FCM/APNs redelivery.
 
 ---
 

@@ -30,6 +30,8 @@ one release cycle after every host ships canonical-key builds.
 |---|---|---|---|---|---|---|---|---|---|---|
 | ops.analytics.bid_history.enabled | Bid history & competitor analysis kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.analytics.bid_history.enabled/index.md) |
 | ops.diagnostics.parity_metrics.enabled | Parity/drift metrics emission kill switch | ops | soft-gate | on | — | all | platform | 2027-06-01 | — | [dossier](ops.diagnostics.parity_metrics.enabled/index.md) |
+| ops.flow.adaptive_governor.enabled | Adaptive dual-loop flow governor kill switch | ops | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin,telegram | core-pipeline | 2027-06-30 | FLOW-101 | [dossier](ops.flow.adaptive_governor.enabled/index.md) |
+| ops.flow.write_coalescing.enabled | SQLite write-barrier micro-batch coalescing kill switch | ops | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin,telegram | core-storage | 2027-06-30 | FLOW-102 | [dossier](ops.flow.write_coalescing.enabled/index.md) |
 | ops.mobile.background_polling.enabled | Mobile background polling kill switch | ops | soft-gate | on | — | mobile | mobile | 2027-06-24 | — | [dossier](ops.mobile.background_polling.enabled/index.md) |
 | ops.personalization.module.enabled | Profile & personalization module kill switch | ops | soft-gate | on | — | desktop,mobile,admin | platform | 2027-06-24 | — | [dossier](ops.personalization.module.enabled/index.md) |
 | ops.platform_api.v1.enabled | Platform API v1 group kill switch | ops | soft-gate | on | — | admin,telegram,web | admin | 2027-06-24 | — | [dossier](ops.platform_api.v1.enabled/index.md) |
@@ -38,6 +40,7 @@ one release cycle after every host ships canonical-key builds.
 | ops.telegram.delivery.enabled | Telegram outbound delivery kill switch | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-01 | — | [dossier](ops.telegram.delivery.enabled/index.md) |
 | ops.telegram.module.enabled | Telegram bot module kill switch | ops | soft-gate | on | — | telegram | telegram | 2027-06-01 | — | [dossier](ops.telegram.module.enabled/index.md) |
 | ops.telegram.signups.enabled | Telegram signup/onboarding flow kill switch | ops | soft-gate | on | ops.telegram.module.enabled | telegram | telegram | 2027-06-01 | — | [dossier](ops.telegram.signups.enabled/index.md) |
+| rel.mobile.cloud_push_mode.enabled | Mobile CloudPush 24/7 delivery mode rollout | release | soft-gate | draft | ops.sources.module.enabled | mobile | mobile-platform | 2027-09-30 | FLOW-103 | [dossier](rel.mobile.cloud_push_mode.enabled/index.md) |
 | rel.sources.mostaql.enabled | Mostaql source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-102 | [dossier](rel.sources.mostaql.enabled/index.md) |
 | rel.sources.nafezly.enabled | Nafezly source rollout (fully shipped) | release | soft-gate | on | ops.sources.module.enabled | desktop,mobile,admin | platform | 2027-02-24 | SRC-103 | [dossier](rel.sources.nafezly.enabled/index.md) |
 | rel.sources.upwork.enabled | Upwork source rollout (Desktop-Canary reference) | release | soft-gate | draft | ops.sources.module.enabled | desktop | platform | 2027-02-24 | SRC-101 | [dossier](rel.sources.upwork.enabled/index.md) |

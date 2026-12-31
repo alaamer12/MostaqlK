@@ -148,6 +148,8 @@ here, not a rumour.
 | `close_behavior_remembered`              | تذكر خياري                      | false                                                 | system       | v3    |
 | `settings_is_polling_active`             | *(Start/Pause state, no row)*   | false                                                 | system       | v1    |
 | `mostaqlk-source`                        | *(projected source, no row)*    | default source                                        | system       | v3    |
+| `settings_mobile_sync_mode`              | نمط مزامنة الجوال               | `LocalStandalone` (`CloudPush` gated by `rel.mobile.cloud_push_mode.enabled`, Mobile only) | system       | v4    |
+| `settings_admin_ingestion_concurrency`   | تزامن جلب الخادم                | 8 (Admin only, 1–16; decoupled from `HangfireWorkerCount` 1–4 per ADR-0024 Q2) | system       | v4    |
 | `settings_max_requests_per_minute`       | حد الطلبات                      | mostaql 2 · nafezly 6 · upwork 6 · elharefa 20 (system ceiling 300) | per-platform | v1    |
 | `settings_query_params`                  | معاملات البحث                   | *(empty)*                                             | per-platform | v2    |
 | `settings_include_assets`                | تحميل مرفقات المشاريع           | false                                                 | per-platform | v2    |

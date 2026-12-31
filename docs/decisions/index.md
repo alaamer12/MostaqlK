@@ -31,6 +31,7 @@
 | [`adr/core/ADR-0021-multi-soul-access-vessel-and-config-bounds.md`](adr/core/ADR-0021-multi-soul-access-vessel-and-config-bounds.md) | **Accepted Access ADR:** fixed-tier soul ladder (`/ff`→`/fc`→entitlement→quota) returning typed `AccessVerdict`, plus 6-layer `EffectiveConfigResolver` bounds intersection with clamping provenance |
 | [`adr/core/ADR-0022-lossless-full-parse-3nf-and-live-probes.md`](adr/core/ADR-0022-lossless-full-parse-3nf-and-live-probes.md) | **Accepted ADR:** Lossless Full-Parse 3NF Persistence & Live-Probe Onboarding (core schema v15, `tools/live-probes/`, Upwork/Elharefa sources) | 2026-12-26 |
 | [`adr/core/ADR-0023-medallion-bronze-silver-source-schemas.md`](adr/core/ADR-0023-medallion-bronze-silver-source-schemas.md) | **Accepted ADR:** Medallion Bronze/Silver — source-owned 3NF Bronze schemas + polymorphic Silver projection (core schema v16, `budget_shape`/`duration_shape`/`client_identity_state`, retires fabricated labels) | 2026-12-27 |
+| [`adr/core/ADR-0024-unified-staged-flow-control.md`](adr/core/ADR-0024-unified-staged-flow-control.md) | **Accepted ADR:** Unified Staged Flow Control (`FlowExecutionKernel`), `SqliteWriteBarrier` (`BEGIN IMMEDIATE`), Mobile Dual-Mode (`LocalStandalone` vs. `CloudPush` 24/7), decoupled Admin I/O concurrency (`1..16`), and sealed Q4 HTTP library trio (`RecyclableMemoryStream`, `Microsoft.Extensions.Http.Resilience`, `Meziantou.Framework.Http.Caching`; `Refit` rejected) | 2026-12-30 |
 
 ## Execution Ledger
 

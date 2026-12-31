@@ -44,6 +44,9 @@ question and container width:
 | **Admin Analytics & KPIs (`apps/admin`)**                   | Compact grouped scalars (`12.4K`, `68.5%`) in KPI headers; exact values in tooltips & CSV exports                           | Responsive card stack on narrow viewports                                                                           | CSV/Parquet exports always emit unformatted canonical ISO timestamps & raw decimals                                                                                                                                                                 |
 | **Web & Academy (`apps/web`)**                              | Arabic `Intl.NumberFormat` / explicit Western digits for code/SHA-256 checksums (`/download`)                               | Monospace `dir="ltr"` scrollable container for checksums                                                            | Zero runtime localization strings missing fallback                                                                                                                                                                                                  |
 | **Telegram Message (`apps/telegram`)**                      | Localized copy packs (`ar`/`en`, resolved per subscriber, BCP-47 `LanguageTag.Parent` fallback); BiDi-isolated currency `⁨…⁩` | Progressive truncation ladder (`StandardCard` → `CompactAlert`; `DigestItem` reserved for deferred digest batching) | Hard wire budgets: message ≤ 4096 UTF-16 code units, callback data ≤ 64 UTF-8 bytes; valid balanced HTML only; `/fc` per-field degradation via `CapabilityFieldSupportResolver`; `LexiconResolver`/`LanguageDictionaryService` integration deferred |
+| **Admin Flow Telemetry Strip (`FlowTelemetryStrip.razor`)** | Operational English LTR (Decision D4) with `font-variant-numeric: tabular-nums` (`tnum`) lining figures: `active/ceil` (`3/4`), 1-decimal RPM (`18.5 RPM`), integer ms (`142 ms`), RAM `%` (`64%`), `Backoff 42s` | Responsive grid → single-column card stack `< 768px`; never clip RPM or state label | Fixed-height skeleton (zero CLS); WCAG AA ≥ 4.5:1 contrast; state conveyed by icon + text label (`Normal`, `Soft`, `Hard`, `Backoff`, never color alone); respects `prefers-reduced-motion` |
+| **Settings Clamping Badges & Pipeline Radar (MAUI)**        | Arabic RTL (`Core/Languages/` + `LexiconResolver`) with `tnum` lining figures and `\u2068...\u2069` / `FlowDirection="LeftToRight"` isolation around `RPM`, `ms`, `%`, `429`, `Retry-After` | Two-line wrap on narrow screens (`WordWrap`); never clip numeric bounds | `MotionPreferences` gates shimmer/pulse; logical `Start`/`End` padding; 200% OS font-scale reflow verified (DST-8 worst-case strings at `320dp` width) |
+| **Mobile Sync-Mode Pill & OS Notifications (`apps/mobile`)** | Arabic RTL (`Core/Languages/` + `NotificationCopy.cs`) with isolated LTR numerals (`"فحص محلي"`, `"متصل بالسحابة \u206824/7\u2069"`, `"غير متصل بالسحابة — عرض المحفوظ"`) | Single-line pill truncates secondary subtitle only; OS notification uses `BigTextStyle` | **Zero inline notification Arabic:** all Android/iOS notification channel names, ongoing foreground strings, and action labels resolve exclusively from `Core/Languages/` (`mobile/no-inline-notification-arabic` gate) |
 
 ---
 
@@ -58,10 +61,13 @@ question and container width:
     singular/dual/plural/11+ forms)
   - Duration unit scaling (`DurationUnitScale`) and localized labels
     (`BudgetBandProfile`, `CapabilityCatalog`)
-- **Zero Hardcoded Arabic Literals in Core:** Pure domain logic inside
-  `capabilities/MostaqlK.Capabilities` contains zero embedded Arabic strings
-  (`BugfreeLayerAndGuardGate` and `CapabilityAndLexiconGate` enforce this at
-  T0).
+- **Zero Hardcoded Arabic Literals in Core & Mobile Notifications:** Pure
+  domain logic inside `capabilities/MostaqlK.Capabilities`,
+  `packages/MostaqlK.Foundation/Core/FlowControl/`, and Mobile OS notification
+  channel/service classes (`apps/mobile/Platforms/{Android,iOS}/*Notification*.cs`,
+  `PollForegroundService.cs`) contain zero embedded Arabic strings
+  (`BugfreeLayerAndGuardGate`, `CapabilityAndLexiconGate`, and
+  `MobileStoreComplianceGate` enforce this).
 
 ---
 

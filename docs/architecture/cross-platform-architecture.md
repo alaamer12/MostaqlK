@@ -12,23 +12,25 @@
 
 ## 1. Orthogonal Axes & Escalation Level
 
-MostaqlK varies along four orthogonal axes. Every divergence is modeled as an
-explicit axis rather than inline conditionals:
+MostaqlK varies along five orthogonal architectural axes (plus per-source OCP
+extension via `sources/MostaqlK.Sources.*` and `LayerResolver`). Every
+divergence is modeled as an explicit axis rather than inline conditionals:
 
-| Axis                        | Values                                                                                                 | Escalation Level                                      | Resolution Mechanism                                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **1. Host / Form-Factor**   | `Desktop` (`Windows`, `MacCatalyst`), `Mobile` (`Android`, `iOS`), `Admin` (`Headless`), `Web` (`SSR`) | **Level 2** (Separate Projects / Hosts)               | Target split: `apps/desktop`, `apps/mobile`, `apps/admin`, `apps/web`, plus `packages/MostaqlK.Maui.Shared` |
-| **2. OS / Runtime TFM**     | `Windows`, `MacCatalyst`, `Android`, `iOS`, `Headless`                                                 | **Level 1** (Single-Axis Suffixes & `Platforms/`)     | `<Name>.<Platform>.cs`, `Platforms/<OS>/`, `PlatformSelect.For<T>()`, `PlatformCapability<T>`               |
-| **3. Distribution Channel** | `stable` (`main`), `canary` (`canary`)                                                                 | **Level 1** (Build-Time `<Compile Remove>` + MSBuild) | `ChannelIdentity.{Stable,Canary}.cs` + `-p:Channel=canary\|stable` + Mobile `ApplicationId` suffix          |
-| **4. Source / Marketplace** | `mostaql`, `nafezly`, future sites                                                                     | **Level 2–3** (OCP Assemblies + `LayerResolver`)      | `sources/MostaqlK.Sources.*`, `ISourceModule`, `LayerResolver` (with `Platform` axis added in Wave 2)       |
+| Axis                         | Values                                                                                                              | Escalation Level                                      | Resolution Mechanism                                                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Host / Form-Factor**    | `Admin` (`Headless`), `Desktop` (`Windows`, `MacCatalyst`), `Mobile` (`Android`, `iOS`), `Telegram` (`Headless`), `Web` (`SSR`) | **Level 2** (Separate Projects / Hosts)               | `apps/desktop`, `apps/mobile`, `apps/admin`, `apps/telegram`, `apps/web`, plus `packages/MostaqlK.Maui.Shared`                     |
+| **2. OS / Runtime TFM**      | `Windows`, `MacCatalyst`, `Android`, `iOS`, `Headless`                                                              | **Level 1** (Single-Axis Suffixes & `Platforms/`)     | `<Name>.<Platform>.cs` (`PushAdapter.{Android,iOS}.cs`, `DeviceHealthProbe.{Android,iOS}.cs`), `Platforms/<OS>/`, `PlatformSelect` |
+| **3. Distribution Channel**  | `stable` (`main`), `canary` (`canary`)                                                                              | **Level 1** (Build-Time `<Compile Remove>` + MSBuild) | `ChannelIdentity.{Stable,Canary}.cs` + `-p:Channel=canary\|stable` + Mobile `ApplicationId` suffix                                 |
+| **4. Distribution Track**    | `Sideload`, `Store` (`DistributionTrack`, `ADR-0024`)                                                               | **Level 1** (Build-Time MSBuild Manifest Transform)   | `-p:DistributionTrack=sideload\|store`; Android `store` builds strip Play-prohibited `specialUse` / `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (`G2`) |
+| **5. Mobile Sync Mode**      | `LocalStandalone`, `CloudPush` (`MobileSyncMode`, `ADR-0024` Q1)                                                    | **Level 2** (Runtime Strategy / Plugin)               | `IMobileSyncModeCoordinator` + `IMobileSyncTransportPlugin` (`LocalScrapingSyncPlugin` vs. `CloudPushSyncPlugin`) + `IAuthorityBus` |
 
 ### Single-Axis Filename Law
 
 A filename expresses **at most ONE axis of variation**. Compounding two axes in
-a filename (e.g., `Auth.Android.Canary.cs` or `Settings.Windows.Canary.cs`) is
-prohibited. Family-shared files use an explicit prefix
-(`_ModalPresenter.Mobile.cs`, `_SecretProtector.Mobile.cs`) inside a
-single-axis split.
+a filename (e.g., `Auth.Android.Canary.cs`, `Settings.Windows.Canary.cs`,
+`Push.Android.Canary.cs`, or `Poll.Android.Store.cs`) is prohibited.
+Family-shared files use an explicit prefix (`_ModalPresenter.Mobile.cs`,
+`_SecretProtector.Mobile.cs`) inside a single-axis split.
 
 ---
 
@@ -154,6 +156,7 @@ null-forgiving `!` hacks (`MauiProgram.cs:383`):
 | **WAF Token Mint (`ITokenMint`)**           | `WebView2TokenMint` (Windows); **Wave 2:** `WkWebViewTokenMint` (MacCatalyst) | `AndroidWebViewTokenMint` (Android); **Wave 2:** `WkWebViewTokenMint` (iOS)                                     | `UnavailableTokenMint`    |
 | **File Reveal (`IFileRevealService`)**      | Windows Explorer / macOS Finder (via partial, no `#if`)                       | Share sheet / `UnavailableFileRevealService`                                                                    | `null`                    |
 | **Interactive Effects (`PressableEffect`)** | `.Windows.cs` hover/cursor; **Wave 2:** `.MacCatalyst.cs`                     | `.Android.cs` ripple; `.iOS.cs` opacity/haptic                                                                  | N/A                       |
+| **Mobile Sync & Health (`IMobileSyncModeCoordinator`, `IMobileDeviceHealthProbe`, `IPushRegistrationService`)** | `null` (Desktop scrapes locally via `FlowCoordinator`) | `LocalScrapingSyncPlugin` / `CloudPushSyncPlugin`, `DeviceHealthProbe.{Android,iOS}.cs`, `PushAdapter.{Android,iOS}.cs` (iOS reports `SupportsPersistentService = false` honestly) | `IPushChannelAdapter` (outbound FCM/APNs) |
 
 ---
 

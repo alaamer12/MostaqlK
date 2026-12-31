@@ -542,7 +542,7 @@ All codes register in `packages/MostaqlK.Foundation/Core/FlowControl/FlowControl
 | --- | --- | --- | --- | --- | --- | --- |
 | **`ops.flow.adaptive_governor.enabled`** | `ops.sources.module.enabled` | `true` | `core-pipeline` | `2027-06-30` | `FLOW-101` | `IFlowControlFeatureFacade` |
 | **`ops.flow.write_coalescing.enabled`** | `ops.sources.module.enabled` | `true` | `core-storage` | `2027-06-30` | `FLOW-102` | `IFlowControlFeatureFacade` |
-| **`rel.mobile.cloud_push_mode.enabled`** | `ops.mobile.background_polling.enabled` | `false` *(until cloud API + FCM/APNs credentials provisioned)* | `mobile-platform` | `2027-09-30` | `FLOW-103` | `IMobileFeatureFacade` |
+| **`rel.mobile.cloud_push_mode.enabled`** | `ops.sources.module.enabled` | `false` *(until cloud API + FCM/APNs credentials provisioned)* | `mobile-platform` | `2027-09-30` | `FLOW-103` | `IMobileFeatureFacade` |
 
 - Each flag gets a full 17-field dossier under `docs/feature-flags/<flag>/index.md` matching `FeatureFlagGate` G7.
 - **Data Safety Rule:** Flipping `rel.mobile.cloud_push_mode.enabled` off degrades cleanly to `LocalStandalone` without deleting saved local projects or `mobile_offline_outbox` rows. Flipping `ops.flow.write_coalescing.enabled` off bypasses the micro-batch delay while keeping `SemaphoreSlim(1,1)` + `BEGIN IMMEDIATE` unconditionally active.

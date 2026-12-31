@@ -37,7 +37,7 @@ single structured error payload across all layers:
 
 | Field                 | Contract                                                                                                                                                           | Audience                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| **`Code`**            | Immutable `{DOMAIN}-{NNN}` identifier (`CORE`, `DB`, `HTTP`, `PARSE`, `POLL`, `ENRICH`, `DIFF`, `SCORE`, `PROFILE`, `UI`, `API`, `TG`, `TR`) — never reused once retired | Logs, Sentry digests, metrics, tests          |
+| **`Code`**            | Immutable `{DOMAIN}-{NNN}` identifier (`CORE`, `DB`, `HTTP`, `PARSE`, `POLL`, `ENRICH`, `DIFF`, `SCORE`, `PROFILE`, `UI`, `API`, `TG`, `TR`, `FLW`) — never reused once retired | Logs, Sentry digests, metrics, tests          |
 | **`InternalMessage`** | Diagnostic context containing dynamic identifiers (URL, selector, source ID, row count) — never leaks raw cookies or tokens                                        | `InteractionLogger`, `crash.log`, developers  |
 | **`ExternalMessage`** | Safe, clear Arabic user message bound directly to UI surfaces                                                                                                      | End users (`LabelWithSubText`, Admin banners) |
 | **`FixMessage`**      | Nullable actionable Arabic guidance (`null` when self-healing, e.g., automatic 429 rate-limit backoff)                                                             | End users (`LabelWithSubText.SubText`)        |
@@ -89,6 +89,43 @@ Retry eligibility follows the 3-tier matrix (always / never / maybe-idempotent);
 `403` feeds Ladder B escalation, `429` aborts with `Retry-After` (Delta **and**
 HTTP-Date), and `500`/`502`/`504` retry only for `GET` or `Idempotency-Key`
 requests.
+
+---
+
+## 3.1 Flow Control & Mobile Dual-Mode Error Domain (`FLW-001`..`FLW-010`)
+
+`packages/MostaqlK.Foundation/Core/FlowControl/FlowControlErrors.cs` owns all
+unified flow-control, write-barrier, and Mobile Dual-Mode errors (see
+[`flow-control-architecture.md`](flow-control-architecture.md)). **Zero inline
+Arabic literals** exist inside `FlowControlErrors.cs` — `ExternalMessageKey`
+and `FixMessageKey` resolve through `Core/Languages/LanguageDictionaryService`.
+
+| Code | Contract | `[ErrorOutcome]` | `InternalMessage` (Redacted Safe Diagnostic) | `ExternalMessageKey` (`Core/Languages/`) | `FixMessageKey` (`Core/Languages/`) | RFC 9457 HTTP Status | Structured Log / Metric Fields |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **`FLW-001`** | `Throw` | `Propagate` | `Invalid flow bound: {field} min={min} max={max}` | `flow.err.invalid_bound` | `flow.fix.check_config_range` | `400 Bad Request` | `StageId`, `Field`, `Min`, `Max` |
+| **`FLW-002`** | `Throw` | `Propagate` | `Duplicate tributary key registered` | `flow.err.duplicate_tributary` | `flow.fix.verify_di_registration` | `500 Internal` | `SourceId` / `TributaryHash` |
+| **`FLW-003`** | `Result.Err` | `Handled` | `Credit pool exhausted; yield until {wakeAtUtc}` | `flow.err.credits_exhausted` | `flow.fix.auto_retry` | `503 Service Unavailable` | `SourceId`, `StageId`, `PressureLevel`, `RetryAfterMs` |
+| **`FLW-004`** | `Result.Err` | `Handled` | `Cold lane item shed by CoDel; sojournMs={sojourn}` | `flow.err.codel_shed` | `flow.fix.defer_cold_work` | `202` / suppressed | `SourceId`, `Lane=Cold`, `SojournMs` |
+| **`FLW-005`** | `Result.Err` | `Handled` | `Write barrier queue full or flush timeout` | `flow.err.write_barrier_timeout` | `flow.fix.retry_commit` | `503 Service Unavailable` | `DbRole`, `QueueDepth`, `BatchSize`, `ElapsedMs` |
+| **`FLW-006`** | `Result.Err` | `Handled` | `Tributary backing off until {retryAtUtc}` | `flow.err.rate_limited_backoff` | `flow.fix.wait_retry_after` | `429 Too Many Requests` | `SourceId`, `ReasonCode`, `RetryAfterMs` |
+| **`FLW-007`** | `Result.Err` | `Handled` | `TransportTier={tier} disallowed by surface envelope` | `flow.err.transport_disallowed` | `flow.fix.switch_surface_or_mode` | `403` / `422` | `Surface`, `RequestedTier`, `AllowedTiers` |
+| **`FLW-008`** | `Result.Err` | `Handled` | `DelayWheel capacity={cap} reached; persisted to DB` | `flow.err.delay_wheel_full` | `flow.fix.db_fallback_active` | N/A (internal) | `WheelCount`, `WheelCap`, `SourceId` |
+| **`FLW-009`** | `Result.Err` | `Handled` | `OS background quota reached; checkpointed ({reason})` | `flow.err.mobile_quota_exhausted` | `flow.fix.enable_cloud_push_or_wait` | N/A (device) | `Platform`, `Track`, `QuotaUsedSec`, `RemainingSec` |
+| **`FLW-010`** | `Result.Err` | `Handled` | `Cloud push channel unreachable or token revoked` | `flow.err.cloud_push_unavailable` | `flow.fix.retry_or_temp_local_scan` | `502` / `503` | `Platform`, `PushOutcome`, `TokenState` |
+
+### Boundary-Crossing Mapping (`FLW-*`)
+
+| Raw External Fault | Mapped `FLW-*` Code | Action & Surface Representation |
+| --- | --- | --- |
+| HTTP `429` (+ `Retry-After` delta/date) | `FLW-006` | Updates `GcraValve.EnforceExternalFloor`; Admin `AdminStatePanel` / `FlowTelemetryStrip` badge `Backoff` + countdown; MAUI calm inline chip |
+| HTTP `403` / WAF JS challenge / `503` | `FLW-006` | Multiplicative decrease (`× 0.5`); single-flight `ITokenMint` on `WafTokenRequired`; never exposes response body/cookies |
+| `SqliteException` (`SQLITE_BUSY` / `LOCKED`) | `FLW-005` | Bounded-jitter retry inside `SqliteWriteBarrier` (expected `0` intra-process); surfaces `FLW-005` only after `busy_timeout` + retry cap exhausted |
+| `SqliteException` (`CONSTRAINT` inside coalesced batch) | Per-row `Result.Err` (`BatchResult<T>`) | Batch rollback + single-row `BEGIN IMMEDIATE` replay: offending row fails isolated without rolling back valid sibling rows |
+| Android `Service.OnTimeout(startId, fgsType)` / `ForegroundServiceStartNotAllowedException` | `FLW-009` | Checkpoint state via `SqliteWriteBarrier`, call `StopSelf()` within seconds, record quota alert on More/Status screen offering `CloudPush` (if flag enabled) |
+| FCM `UNREGISTERED` / APNs `410 Gone` | `FLW-010` | Server transitions token → `PRUNED_STALE` and deletes immediately; Mobile re-registers on next foreground launch |
+| Platform API unreachable / `HttpRequestException` in `CloudPush` | `FLW-010` | Retain cached SQLite rows; display calm localized offline banner + explicit opt-in temporary local scan button (zero silent fallback) |
+
+- **Redaction Invariant:** `DevicePushToken.ToString()` unconditionally returns `"[REDACTED]"`; `Cookie`, `Authorization`, and query tokens are stripped before populating `InternalMessage`, `ProblemDetails`, or `InteractionLogger`.
 
 ---
 
