@@ -39,6 +39,8 @@ public sealed class PlaywrightElharefaBrowserFallback
 
     private readonly IFeatureFlagEvaluator _flags;
     private readonly IHttpClientPolicyFactory? _policies;
+    private readonly Lazy<SourceTransportPipeline>? _pipeline;
+    private readonly CustomTransportDescriptor? _descriptor;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IPlaywright? _playwright;
     private IBrowser? _browser;
@@ -52,6 +54,15 @@ public sealed class PlaywrightElharefaBrowserFallback
         ArgumentNullException.ThrowIfNull(flags);
         _flags = flags;
         _policies = policies;
+        if (policies is not null)
+        {
+            _descriptor = new CustomTransportDescriptor(ElharefaSource.Instance, Key);
+            _pipeline = new Lazy<SourceTransportPipeline>(() =>
+            {
+                var registry = new TransportPluginRegistry(UnavailableCffiHttpEngine.Instance, [this]);
+                return new SourceTransportPipeline(registry, UnavailableCffiHttpEngine.Instance, policies);
+            }, LazyThreadSafetyMode.ExecutionAndPublication);
+        }
     }
 
     /// <inheritdoc />
@@ -68,15 +79,13 @@ public sealed class PlaywrightElharefaBrowserFallback
             return DisabledResult(url);
         }
 
-        if (_policies is not null)
+        if (_pipeline is not null && _descriptor is not null)
         {
-            // Route through SourceTransportPipeline with TransportTier.Custom so every Ladder-A
-            // guard (approved URI, public IP, redirect cap, byte cap, deadline) is enforced.
-            var descriptor = new CustomTransportDescriptor(ElharefaSource.Instance, Key);
-            var registry = new TransportPluginRegistry(UnavailableCffiHttpEngine.Instance, [this]);
-            var pipeline = new SourceTransportPipeline(registry, UnavailableCffiHttpEngine.Instance, _policies);
-            var outcome = await pipeline.SendAsync(
-                descriptor,
+            // Route through the cached singleton SourceTransportPipeline with TransportTier.Custom
+            // so every Ladder-A guard (approved URI, public IP, redirect cap, byte cap, deadline)
+            // is enforced without allocating a registry or pipeline per call.
+            var outcome = await _pipeline.Value.SendAsync(
+                _descriptor,
                 new TransportSendRequest(
                     HttpMethod.Get,
                     new Uri(url.Primitive.Value),

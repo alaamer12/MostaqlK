@@ -1,8 +1,9 @@
-using System.Collections.Concurrent;
+using MostaqlK.Core.FlowControl;
+using MostaqlK.Services.FlowControl;
+using MostaqlK.Telegram.Application.Adapters;
 using MostaqlK.Telegram.Configuration;
 using MostaqlK.Telegram.Core;
 using MostaqlK.Telegram.FeatureFlags;
-using MostaqlK.Telegram.Localization;
 using MostaqlK.Telegram.Ports;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -10,11 +11,10 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Telegram.Application;
 
 /// <summary>
-/// Drains due ledger rows: claims a batch, resolves /fc field support per source via
-/// <see cref="IFieldSupportResolver"/>, renders each card via
-/// <see cref="TelegramMessageFormatter"/> with an inline URL button, sends through the
-/// transport honoring global (30 msg/s) and per-chat (1 msg/s) pacing, marks blocked
-/// subscribers on Telegram 403 Forbidden, and records sent / retryable / permanent outcomes.
+/// Drains due ledger rows through the unified <see cref="FlowExecutionKernel{TKey, TWork, TFetchResult, TCommitResult}"/>:
+/// enforces a persistent global 30 msg/s <see cref="GcraValve"/> (burst <c>3</c>) and a per-chat
+/// 1 msg/s courtesy floor via bounded LRU (<c>10_000</c>) <see cref="TelegramChatPaceTracker"/>,
+/// eliminating head-of-line blocking across chats and burst resets across batches.
 /// </summary>
 public sealed class DeliveryWorkerService(
     IDeliveryLedgerRepository ledger,
@@ -25,8 +25,26 @@ public sealed class DeliveryWorkerService(
     TimeProvider? timeProvider = null,
     ISubscriberRepository? subscribers = null)
 {
+    /// <summary>Global GCRA burst allowance across consecutive sends.</summary>
+    public const int GlobalBurstAllowance = 3;
+
+    private static readonly ConcurrencyPermitCount PerChatMaxInFlight = ConcurrencyPermitCount.From(PlainInt.From(1));
+    private static readonly FlowCreditCount PerChatExclusiveCredit = FlowCreditCount.One;
+    private static readonly TributaryWeight DefaultChatWeight = TributaryWeight.Default;
+
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
-    private readonly ConcurrentDictionary<TelegramChatId, DateTimeOffset> _lastPerChatSend = new();
+    private readonly GcraValve _globalValve = new(
+        NonNegativeDouble.From(PlainDouble.From(DeliverySchedulerPolicy.GlobalMessagesPerSecond * 60.0)),
+        SpacingMilliseconds.Zero,
+        PositiveInt.From(PlainInt.From(GlobalBurstAllowance)));
+    private readonly TelegramChatPaceTracker _chatPace = new(PositiveInt.From(PlainInt.From(TelegramChatPaceTracker.DefaultMaxTrackedChats)));
+    private readonly GcHostResourcePressureProvider _pressureProbe = new();
+
+    /// <summary>Persistent global 30 msg/s GCRA valve shared across dispatch batches.</summary>
+    public GcraValve GlobalValve => _globalValve;
+
+    /// <summary>Persistent bounded-LRU per-chat 1 msg/s pacing tracker.</summary>
+    public TelegramChatPaceTracker ChatPaceTracker => _chatPace;
 
     public async Task<NonNegativeInt> DispatchDueAsync(CancellationToken cancellationToken)
     {
@@ -35,103 +53,70 @@ public sealed class DeliveryWorkerService(
             return NonNegativeInt.Zero;
         }
 
-        await fieldSupport.RefreshAsync(cancellationToken);
+        await fieldSupport.RefreshAsync(cancellationToken).ConfigureAwait(false);
 
-        var rows = await ledger.ClaimDueAsync(options.DeliveryBatchSize, cancellationToken);
-        var sent = 0;
-        var globalInterval = TimeSpan.FromSeconds(1.0 / DeliverySchedulerPolicy.GlobalMessagesPerSecond);
-        var lastSend = DateTimeOffset.MinValue;
-        var supportCache = new Dictionary<SourceId, IReadOnlyDictionary<TelegramProjectField, FieldSupport>>();
-
-        foreach (var row in rows)
+        var rows = await ledger.ClaimDueAsync(options.DeliveryBatchSize, cancellationToken).ConfigureAwait(false);
+        if (rows.Count == 0)
         {
-            if (cancellationToken.IsCancellationRequested)
+            return NonNegativeInt.Zero;
+        }
+
+        var frontier = new TelegramDeliveryFrontierAdapter(rows, _globalValve, _chatPace, _time);
+        var chatIds = frontier.ChatIds;
+
+        var scheduler = new FrontierScheduler<TelegramChatId>();
+        var credits = new HtbCreditPool<TelegramChatId>(
+            FlowCreditCount.From(PlainInt.From(Math.Max(1, chatIds.Count))));
+        foreach (var chatId in chatIds)
+        {
+            scheduler.RegisterTributary(chatId, DefaultChatWeight, PerChatMaxInFlight);
+            credits.RegisterTributary(chatId, PerChatExclusiveCredit, PerChatExclusiveCredit);
+        }
+
+        var executor = new TelegramSendStageExecutor(transport, fieldSupport, _chatPace, frontier, _time);
+        var sink = new TelegramLedgerCommitSinkAdapter(ledger, subscribers, frontier, _time);
+        var kernelOptions = FlowExecutionKernelOptions.Default(
+            PositiveInt.From(PlainInt.From(Math.Min(8, Math.Max(1, chatIds.Count)))));
+
+        await using var kernel = new FlowExecutionKernel<TelegramChatId, DeliveryJob, SendReceipt, LedgerReceipt>(
+            frontier,
+            executor,
+            sink,
+            scheduler,
+            credits,
+            _pressureProbe,
+            clock: _time,
+            options: kernelOptions);
+
+        while (frontier.HasPendingWork.Value && frontier.FatalException is null && !cancellationToken.IsCancellationRequested)
+        {
+            var pumped = await kernel.PumpOnceAsync(cancellationToken).ConfigureAwait(false);
+            if (pumped.Value)
+            {
+                continue;
+            }
+
+            if (frontier.FatalException is not null)
             {
                 break;
             }
 
-            // Global rate ceiling (30 msg/s).
-            var globalWait = lastSend + globalInterval - _time.GetUtcNow();
-            if (globalWait > TimeSpan.Zero)
+            var nowUtc = UtcInstant.From(_time.GetUtcNow());
+            var wakeAt = frontier.PeekEarliestWakeUtc(nowUtc);
+            if (wakeAt is null)
             {
-                await Task.Delay(globalWait, _time, cancellationToken);
+                break;
             }
 
-            // Per-chat courtesy floor (1 msg/s) within the active batch too.
-            if (_lastPerChatSend.TryGetValue(row.ChatId, out var lastChatSend))
-            {
-                var earliest = DeliverySchedulerPolicy.EarliestPerChatSend(UtcInstant.From(lastChatSend)).Value;
-                var chatWait = earliest - _time.GetUtcNow();
-                if (chatWait > TimeSpan.Zero)
-                {
-                    await Task.Delay(chatWait, _time, cancellationToken);
-                }
-            }
-
-            if (!supportCache.TryGetValue(row.Project.SourceId, out var support))
-            {
-                support = fieldSupport.ForSource(row.Project.SourceId);
-                supportCache[row.Project.SourceId] = support;
-            }
-
-            var copy = BuiltInTelegramCopyPacks.Resolve(row.LanguageTag);
-            var sourceName = row.Project.SourceDisplayName
-                ?? fieldSupport.SourceDisplayName(row.Project.SourceId, row.LanguageTag);
-            var html = TelegramMessageFormatter.Format(
-                row.Project, TelegramMessageProfile.StandardCard, copy, row.LanguageTag, support, sourceName);
-
-            IReadOnlyList<IReadOnlyList<InlineButtonCell>>? buttons = null;
-            if (ProjectUrl.TryFrom(row.Project.Url.AsPlain(), out var projectUrl))
-            {
-                var buttonLabel = NonEmptyString.From(PlainString.From(copy.OpenProject(row.LanguageTag)));
-                buttons = [[InlineButtonCell.Link(buttonLabel, projectUrl)]];
-            }
-
-            var result = await transport.SendMessageWithButtonsAsync(
-                row.ChatId, html.Value, buttons, cancellationToken);
-            var sentNow = _time.GetUtcNow();
-            lastSend = sentNow;
-            _lastPerChatSend[row.ChatId] = sentNow;
-
-            if (result.Success)
-            {
-                await ledger.MarkSentAsync(row.ChatId, row.SourceId, row.SiteProjectId,
-                    result.Value, cancellationToken);
-                sent++;
-                continue;
-            }
-
-            var error = result.Error;
-            var attempts = row.AttemptCount;
-            if (TelegramErrors.IsBlocked(error).Value) // TG-003: user blocked the bot (403 Forbidden)
-            {
-                if (subscribers is not null)
-                {
-                    await subscribers.MarkBlockedAsync(row.ChatId, cancellationToken);
-                }
-
-                await ledger.MarkPermanentAsync(row.ChatId, row.SourceId, row.SiteProjectId,
-                    attempts, error?.Code.Value, cancellationToken);
-            }
-            else if (attempts >= DeliverySchedulerPolicy.MaxAttempts)
-            {
-                await ledger.MarkPermanentAsync(row.ChatId, row.SourceId, row.SiteProjectId,
-                    attempts, error?.Code.Value, cancellationToken);
-            }
-            else
-            {
-                var retryAfter = result.RetryAfterSeconds is > 0
-                    ? PositiveInt.From(PlainInt.From(result.RetryAfterSeconds.Value))
-                    : (PositiveInt?)null;
-                var nextRetry = DeliverySchedulerPolicy.NextRetryAt(
-                    UtcInstant.From(_time.GetUtcNow()),
-                    NonNegativeInt.From(PlainInt.From(Math.Max(0, attempts))),
-                    retryAfter).Value;
-                await ledger.MarkRetryableAsync(row.ChatId, row.SourceId, row.SiteProjectId,
-                    attempts, nextRetry, error?.Code.Value, cancellationToken);
-            }
+            var waitDelay = wakeAt.Value.Value - nowUtc.Value;
+            await frontier
+                .WaitForWakeOrCompletionAsync(waitDelay > TimeSpan.Zero ? waitDelay : TimeSpan.FromMilliseconds(5), cancellationToken)
+                .ConfigureAwait(false);
         }
 
-        return NonNegativeInt.From(PlainInt.From(sent));
+        await kernel.StopAsync(cancellationToken).ConfigureAwait(false);
+        frontier.ThrowIfFatal();
+
+        return sink.SentCount;
     }
 }

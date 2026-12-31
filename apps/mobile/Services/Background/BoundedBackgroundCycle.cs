@@ -50,6 +50,13 @@ public static class BoundedBackgroundCycle
             return;
         }
 
+        // CloudPush enforces 0 RPM local scraping: never run OS-scheduled local polling.
+        var syncCoordinator = services.GetService<IMobileSyncModeCoordinator>();
+        if (syncCoordinator is { ActiveMode: MobileSyncMode.CloudPush })
+        {
+            return;
+        }
+
         if (settings is null || orchestrator is null
             || onboarding is null || !onboarding.IsCompleted.Value
             || !settings.GetGlobal(SettingsKeys.IsPollingActive, false))
@@ -85,10 +92,26 @@ public static class BoundedBackgroundCycle
             }
         }
 
-        foreach (var pipeline in orchestrator.All.Where(static p => p.Poll is { IsPaused.Value: false, PlatformEnabled.Value: true }))
+        // Fan out enabled source discovery concurrently inside the OS wake budget (warm-process safe).
+        var pollTasks = orchestrator.All
+            .Where(static p => p.Poll is { IsPaused.Value: false, PlatformEnabled.Value: true })
+            .Select(async pipeline =>
+            {
+                try
+                {
+                    cycleToken.ThrowIfCancellationRequested();
+                    _ = await pipeline.Poll.PollOnceAsync(cycleToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Budget expired mid-poll — expected on OS time-boxed wakes.
+                }
+            })
+            .ToList();
+
+        if (pollTasks.Count > 0)
         {
-            cycleToken.ThrowIfCancellationRequested();
-            _ = await pipeline.Poll.PollOnceAsync(cycleToken).ConfigureAwait(false);
+            await Task.WhenAll(pollTasks).ConfigureAwait(false);
         }
 
         // Bounded enrichment drain: start each enabled pool on the budget token so workers

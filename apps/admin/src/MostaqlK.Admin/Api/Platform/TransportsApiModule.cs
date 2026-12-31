@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using MostaqlK.Admin.Security;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Buffers;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -165,7 +166,7 @@ public static class TransportsApiModule
         try
         {
             http.Request.EnableBuffering();
-            using var bounded = new MemoryStream();
+            using var bounded = PooledStreamFactory.GetStream("transport-reset-body");
             var chunk = new byte[4096];
             int read;
             while ((read = await http.Request.Body.ReadAsync(chunk.AsMemory(0, chunk.Length), cancellationToken).ConfigureAwait(false)) > 0)

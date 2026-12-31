@@ -10,6 +10,22 @@ and this project adheres to
 
 ## [Unreleased — Mobile] — mobile development builds (`0.1.0.dev1` … `dev10`)
 
+### Added
+
+- Mobile Dual-Mode & unified flow control (ADR-0024 v2.1): orthogonal
+  `MobileSyncMode` (`LocalStandalone` vs. `CloudPush` 24/7 with `0 RPM` local
+  scraping), `IMobileSyncModeCoordinator`, `MobileOfflineOutboxStore`
+  (`mobile_offline_outbox` + rolling 500-row `mobile_seen_push_events`),
+  `DistributionTrack=sideload|store` (`AndroidManifest.Store.xml` stripping
+  Play-prohibited declarations), `DeviceHealthProbe.{Android,iOS}.cs` (thermal,
+  battery, LowPowerMode, metered network), `PushAdapter.{Android,iOS}.cs`,
+  Android 15 `OnTimeout()` checkpointing, 3 partitioned localized notification
+  channels (zero inline Arabic), 3-layer permission preflight, deterministic
+  notification IDs, `SetGroupSummary(true)`, `TaskStackBuilder` back-stack, iOS
+  `remote-notification` + `BGProcessingTask`, pooled `HandlerBackedCffiHttpEngine`,
+  parallel warm-restart-safe `BoundedBackgroundCycle`, and `FlowRequestGate`
+  replacing double-gating.
+
 ### Fixed (mobile-dev10)
 
 - Master plans closure (Wave 7): `HomePage` dirty-bit UI coalescing (no more

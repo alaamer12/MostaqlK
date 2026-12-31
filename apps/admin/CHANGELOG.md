@@ -9,6 +9,24 @@ and this project adheres to
 
 ## [Unreleased] — shared Engine and Blazor Admin
 
+### Added
+
+- Unified staged flow control, topology & Q4 HTTP library trio (ADR-0024 v2.1):
+  single generic 4-stage SEDA `FlowExecutionKernel<TKey, TWork, TFetchResult, TCommitResult>`
+  replacing duplicated scheduling loops; `SqliteWriteBarrier` (`BEGIN IMMEDIATE` +
+  optional coalescing with single-row rollback replay + `busy_timeout = 5000`
+  before one-time per-path `WAL`); decoupled `AdminIngestionIoConcurrency`
+  (`1..16`, default `8`) from `HangfireWorkerCount` (`1..4`, default `2`);
+  `FlowCoordinator`, `FlowRequestGate`, `DelayWheel`, and `IFlowGovernorPlugin`
+  (Gradient2 `[0.85, 1.15]` deadband + AIMD + non-zero `MinWorkRpmFloor`);
+  sealed `PooledStreamFactory` (`Microsoft.IO.RecyclableMemoryStream 4.0.1`) and
+  `InternalApiHttpClientBuilder` (`Microsoft.Extensions.Http.Resilience 11.1.0` +
+  `Meziantou.Framework.Http.Caching 2.0.16`/`.InMemory 2.0.17`, strictly isolated
+  from scraping, zero hedging); `DevicePushTokensApiModule`,
+  `IPushChannelAdapter` (FCM HTTP v1 / APNs HTTP/2), `GET /api/v1/flow/telemetry`
+  + `FlowTelemetryStrip.razor`; and `FlowControlGate`,
+  `MobileStoreComplianceGate`, and `DST-1..DST-9`.
+
 ### Changed (1.0.13)
 
 - Migrated the whole solution from .NET 10 to .NET 11: all `net10.0` TFMs are

@@ -20,6 +20,10 @@
 		<ChannelSuffix Condition="'$(Channel)' == 'canary'">.Canary</ChannelSuffix>
 		<ChannelSuffixLower Condition="'$(Channel)' == 'canary'">.canary</ChannelSuffixLower>
 
+		<!-- Distribution track: sideload (personal APK, default) vs store (Google Play G2 compliant manifest) -->
+		<DistributionTrack Condition="'$(DistributionTrack)' == ''">sideload</DistributionTrack>
+		<AndroidManifest Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' AND '$(DistributionTrack)' == 'store'">Platforms\Android\AndroidManifest.Store.xml</AndroidManifest>
+
 		<ApplicationTitle>MostaqlK$(ChannelSuffix)</ApplicationTitle>
 		<ApplicationId>com.mostaqlk$(ChannelSuffixLower)</ApplicationId>
 

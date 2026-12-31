@@ -9,6 +9,15 @@ and this project adheres to
 
 ## [Unreleased] — desktop development builds (`1.0.4.dev3` … `dev127`)
 
+### Added
+
+- Unified staged flow control (ADR-0024 v2.1): retired `DescriptorRequestGate` /
+  `SourceRequestGateBootstrap` double-gating in favor of `FlowCoordinator` +
+  single `FlowRequestGate`, decoupled `SettingsViewModel` rate/concurrency updates
+  onto `IAuthorityBus` (`FlowPolicyChanged`), migrated `LoxifiCffiHttpEngine`
+  buffering to `PooledStreamFactory` (`RecyclableMemoryStream`), and eliminated
+  `EnrichmentWorker` 15-minute slot sleep and 250ms enablement busy-poll.
+
 ### Added (dev127)
 
 - Lossless full-parse persistence (ADR-0022, core schema v15): new 3NF

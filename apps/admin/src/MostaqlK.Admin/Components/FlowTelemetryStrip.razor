@@ -1,0 +1,214 @@
+@using MostaqlK.Core.FlowControl
+@using MostaqlK.Services.FlowControl
+@inject FlowCoordinator Coordinator
+
+<section class="flow-telemetry-strip" aria-label="Flow Control Telemetry">
+    @if (_snapshot is null)
+    {
+        <div class="flow-telemetry-skeleton" aria-busy="true" aria-label="Loading flow control telemetry">
+            <div class="flow-skel-bar"></div>
+            <div class="flow-skel-bar"></div>
+            <div class="flow-skel-bar"></div>
+        </div>
+    }
+    else
+    {
+        var pressureState = ResolvePressureBadge(_snapshot.HostPressure.Level);
+        <header class="flow-telemetry-header">
+            <span class="flow-telemetry-title">Flow Control</span>
+            <span class="flow-state-badge @pressureState.CssClass" role="status">
+                <AdminIcon Name="@pressureState.Icon" Class="icon-14" />
+                <span>@pressureState.Label</span>
+            </span>
+            <span class="flow-metric flow-tnum">
+                @(Math.Round(_snapshot.HostPressure.MemoryUtilization.Value * 100.0, 1).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))% RAM
+            </span>
+            <span class="flow-metric flow-tnum">
+                Credits @_snapshot.FloatingCreditsInUse.Value/@_snapshot.FloatingCreditsCapacity.Primitive.Value
+            </span>
+        </header>
+
+        <div class="flow-tributary-grid">
+            @foreach (var item in _snapshot.Tributaries)
+            {
+                var badge = ResolveTributaryBadge(item);
+                <article class="flow-tributary-card">
+                    <div class="flow-tributary-top">
+                        <span class="flow-tributary-name">@item.TributaryKey.Value</span>
+                        <span class="flow-state-badge @badge.CssClass">
+                            <AdminIcon Name="@badge.Icon" Class="icon-14" />
+                            <span>@badge.Label</span>
+                        </span>
+                    </div>
+                    <div class="flow-tributary-metrics flow-tnum">
+                        <span>@item.ActiveInFlight.Value/@item.ConcurrencyCeiling.Primitive.Value</span>
+                        <span>@item.EffectiveWorkRpm.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) RPM</span>
+                        @if (item.BackoffUntilUtc is { } until && until.Value > _snapshot.CapturedAtUtc.Value)
+                        {
+                            var secs = Math.Max(1, (int)Math.Ceiling((until.Value - _snapshot.CapturedAtUtc.Value).TotalSeconds));
+                            <span>Backoff @(secs)s</span>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+<style>
+    .flow-telemetry-strip {
+        background: #F6FAFB;
+        border: 1px solid rgba(21, 52, 62, 0.14);
+        border-radius: 12px;
+        padding: 12px 16px;
+        color: #16323B;
+        min-height: 84px;
+    }
+
+    .flow-telemetry-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 16px;
+        margin-bottom: 10px;
+    }
+
+    .flow-telemetry-title {
+        font-weight: 700;
+        font-size: 0.9rem;
+        color: #16323B;
+    }
+
+    .flow-metric {
+        font-size: 0.82rem;
+        color: #2B4C56;
+    }
+
+    .flow-tnum {
+        font-variant-numeric: tabular-nums lining-nums;
+    }
+
+    .flow-tributary-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 8px;
+    }
+
+    .flow-tributary-card {
+        background: #FFFFFF;
+        border: 1px solid rgba(21, 52, 62, 0.12);
+        border-radius: 8px;
+        padding: 8px 10px;
+    }
+
+    .flow-tributary-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+    }
+
+    .flow-tributary-name {
+        font-weight: 600;
+        font-size: 0.82rem;
+        color: #16323B;
+    }
+
+    .flow-tributary-metrics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.78rem;
+        color: #2B4C56;
+    }
+
+    .flow-state-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        border: 1px solid transparent;
+    }
+
+    .flow-state-normal { background: #E3F4EE; color: #0E5A3E; border-color: #9DD6BE; }
+    .flow-state-soft { background: #FFF4DC; color: #7A4B00; border-color: #E7C478; }
+    .flow-state-hard { background: #FDE8E8; color: #8A1C1C; border-color: #E5A5A5; }
+    .flow-state-backoff { background: #EAEAFD; color: #312E81; border-color: #B4B7F5; }
+
+    .flow-telemetry-skeleton {
+        display: flex;
+        gap: 10px;
+        min-height: 60px;
+        align-items: center;
+    }
+
+    .flow-skel-bar {
+        flex: 1;
+        height: 44px;
+        border-radius: 8px;
+        background: #DCE7EB;
+        animation: flow-pulse 1.4s ease-in-out infinite;
+    }
+
+    @@keyframes flow-pulse {
+        0%, 100% { opacity: 0.65; }
+        50% { opacity: 1.0; }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .flow-skel-bar { animation: none; }
+    }
+
+    @@media (max-width: 767px) {
+        .flow-tributary-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private FlowTelemetrySnapshot? _snapshot;
+
+    protected override void OnInitialized()
+    {
+        _snapshot = Coordinator.GetTelemetrySnapshot();
+    }
+
+    public void Refresh()
+    {
+        _snapshot = Coordinator.GetTelemetrySnapshot();
+        StateHasChanged();
+    }
+
+    private static (string Label, string Icon, string CssClass) ResolvePressureBadge(ResourcePressureLevel level) =>
+        level switch
+        {
+            ResourcePressureLevel.Hard => ("Hard", "alert-triangle", "flow-state-hard"),
+            ResourcePressureLevel.Soft => ("Soft", "alert-triangle", "flow-state-soft"),
+            _ => ("Normal", "check-circle-2", "flow-state-normal"),
+        };
+
+    private static (string Label, string Icon, string CssClass) ResolveTributaryBadge(TributaryTelemetrySnapshot item)
+    {
+        if (item.BackoffUntilUtc is not null || item.StateReason == FlowReasonCode.RetryAfter)
+        {
+            return ("Backoff", "clock", "flow-state-backoff");
+        }
+
+        if (item.StateReason == FlowReasonCode.HardPressure)
+        {
+            return ("Hard", "alert-triangle", "flow-state-hard");
+        }
+
+        if (item.StateReason == FlowReasonCode.SoftPressure)
+        {
+            return ("Soft", "alert-triangle", "flow-state-soft");
+        }
+
+        return ("Normal", "check-circle-2", "flow-state-normal");
+    }
+}

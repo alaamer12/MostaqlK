@@ -1,4 +1,5 @@
 using System.Text;
+using MostaqlK.Infrastructure.Buffers;
 
 namespace MostaqlK.Admin.Api.Platform;
 
@@ -45,7 +46,7 @@ public static class BoundedBodyReader
 
         http.Request.EnableBuffering();
         byte[] bytes;
-        await using (var buffer = new MemoryStream())
+        await using (var buffer = PooledStreamFactory.GetStream("bounded-body-read"))
         {
             var chunk = new byte[8192];
             int read;
@@ -69,8 +70,9 @@ public static class BoundedBodyReader
 
         http.Request.Body.Position = 0;
         // StreamReader preserves the previous ReadToEndAsync semantics (UTF-8 BOM strip).
+        await using var decodedStream = PooledStreamFactory.GetStream(bytes, "bounded-body-decode");
         using var decoder = new StreamReader(
-            new MemoryStream(bytes, writable: false), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            decodedStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         var text = await decoder.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         return new Result(Status.Ok, text);
     }

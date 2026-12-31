@@ -9,6 +9,7 @@ using Microsoft.Maui;
 using MostaqlK.Core;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Features.Home.ViewModels;
@@ -85,19 +86,38 @@ public class PollForegroundService : Service
     [SupportedOSPlatform("android34.0")]
     public override void OnTimeout(int startId)
     {
-        InteractionLogger.Mark(PlainString.From("PollForegroundService.OnTimeout"), PlainString.From("API34"), new { startId });
+        HandleTimeoutCheckpoint("API34", startId, fgsType: null);
         StopSelf(startId);
     }
 
     /// <summary>
     /// Stops the <c>dataSync</c> foreground service gracefully when Android 15 (API 35+) hits its
-    /// 6-hour daily quota timeout, preventing a fatal system crash.
+    /// 6-hour daily quota timeout, checkpointing state and emitting <c>FLW-009</c> to avoid a fatal crash.
     /// </summary>
     [SupportedOSPlatform("android35.0")]
     public override void OnTimeout(int startId, ForegroundService fgsType)
     {
-        InteractionLogger.Mark(PlainString.From("PollForegroundService.OnTimeout"), PlainString.From("API35"), new { startId, fgsType = fgsType.ToString() });
+        HandleTimeoutCheckpoint("API35", startId, fgsType.ToString());
         StopSelf(startId);
+    }
+
+    private static void HandleTimeoutCheckpoint(string apiVariant, int startId, string? fgsType)
+    {
+        try
+        {
+            var quotaError = FlowControlErrors.MobileQuotaExhausted(NonEmptyString.From(PlainString.From(apiVariant)));
+            InteractionLogger.Mark(
+                PlainString.From("PollForegroundService.OnTimeout"),
+                PlainString.From(apiVariant),
+                new { startId, fgsType, code = quotaError.Code.Value });
+
+            var services = IPlatformApplication.Current?.Services;
+            services?.GetService<NotificationGrouper>()?.FlushNow();
+        }
+        catch (Exception ex)
+        {
+            InteractionLogger.Fault(PlainString.From("PollForegroundService.OnTimeoutCheckpoint"), ex);
+        }
     }
 
     public override void OnDestroy()
@@ -278,14 +298,11 @@ public class PollForegroundService : Service
 
     private void EnsureNotificationChannel()
     {
-        if (!OperatingSystem.IsAndroidVersionAtLeast(26))
-        {
-            return;
-        }
-
         var manager = GetSystemService(NotificationService)?.JavaCast<NotificationManager>();
-        manager?.CreateNotificationChannel(
-            new NotificationChannel(ChannelId, ChannelName, NotificationImportance.Low));
+        if (manager is not null)
+        {
+            AndroidNotificationChannels.EnsureChannels(manager);
+        }
     }
 
     private Notification BuildNotification()
@@ -332,13 +349,13 @@ public class PollForegroundService : Service
 
         builder
             .SetContentTitle(ChannelName)
-            .SetContentText("الفحص الدوري يعمل في الخلفية")
+            .SetContentText(AndroidNotificationChannels.MonitoringRunningText)
             .SetSmallIcon(smallIconId)
             .SetOngoing(true)
             .SetContentIntent(openApp);
 
         var stopIcon = Android.Graphics.Drawables.Icon.CreateWithResource(this, global::Android.Resource.Drawable.IcMenuCloseClearCancel);
-        builder.AddAction(new Notification.Action.Builder(stopIcon, "إيقاف", stopPending).Build());
+        builder.AddAction(new Notification.Action.Builder(stopIcon, AndroidNotificationChannels.MonitoringStopActionLabel, stopPending).Build());
 
         return builder.Build();
     }

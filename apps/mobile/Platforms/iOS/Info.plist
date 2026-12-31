@@ -26,17 +26,20 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!--  W2-C background polling: BGAppRefreshTask wakes the app for one poll cycle. Both
-	      channel-scoped identifiers are whitelisted; BgAppRefresh.TaskIdentifier picks the one
-	      matching ChannelIdentity.AppName at runtime (stable vs canary).  -->
+	<!--  W2-C background polling & CloudPush: BGAppRefreshTask + BGProcessingTask wake the app
+	      for bounded cycles, and remote-notification enables APNs background delivery. Both
+	      channel-scoped identifiers are whitelisted for stable vs canary.  -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
+		<string>remote-notification</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>MostaqlK.BgRefresh</string>
 		<string>MostaqlK.Canary.BgRefresh</string>
+		<string>MostaqlK.BgProcessing</string>
+		<string>MostaqlK.Canary.BgProcessing</string>
 	</array>
 </dict>
 </plist>

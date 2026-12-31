@@ -73,43 +73,46 @@ public sealed class SqliteSubscriberRepository(
     public async Task SaveAsync(SubscriberSnapshot subscriber, CancellationToken cancellationToken)
     {
         var chatKey = subscriber.ChatId.Primitive.Value;
-        using var connection = factory.CreateConnection();
-        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-
-        using (var upsert = connection.CreateCommand())
+        await factory.GetWriteBarrier(timeProvider: _time).ExecuteImmediateAsync(async (ctx, ct) =>
         {
-            upsert.Transaction = transaction;
-            upsert.CommandText = """
-                INSERT INTO telegram_subscribers
-                    (chat_id, display_name, language_tag, state, onboarding_step, pending_input, row_version, created_at_utc, updated_at_utc)
-                VALUES ($chatId, $name, $lang, $state, $step, $pending, $version, $now, $now)
-                ON CONFLICT(chat_id) DO UPDATE SET
-                    display_name = $name, language_tag = $lang, state = $state,
-                    onboarding_step = $step, pending_input = $pending,
-                    row_version = row_version + 1, updated_at_utc = $now;
-                """;
-            upsert.Parameters.AddWithValue("$chatId", chatKey);
-            upsert.Parameters.AddWithValue("$name", StorageText.Sanitize(subscriber.DisplayName.Value) ?? "user");
-            upsert.Parameters.AddWithValue("$lang", subscriber.LanguageTag.ToString());
-            upsert.Parameters.AddWithValue("$state", SubscriberStateCodec.ToStorage(subscriber.State));
-            upsert.Parameters.AddWithValue("$step", SubscriberStateCodec.ToStorage(subscriber.OnboardingStep));
-            upsert.Parameters.AddWithValue("$pending",
-                (object?)SubscriberStateCodec.ToStorage(subscriber.PendingInput) ?? DBNull.Value);
-            upsert.Parameters.AddWithValue("$version", subscriber.RowVersion.Value);
-            upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso(_time));
-            await upsert.ExecuteNonQueryAsync(cancellationToken);
-        }
+            var connection = ctx.Connection;
+            var transaction = ctx.Transaction!;
 
-        await ReplaceSetAsync(connection, transaction,
-            "DELETE FROM telegram_subscriber_sources WHERE chat_id = $chatId;",
-            "INSERT INTO telegram_subscriber_sources (chat_id, source_id) VALUES ($chatId, $value);",
-            chatKey, subscriber.Sources.Select(s => s.ToString()).ToArray(), cancellationToken);
-        await ReplaceSetAsync(connection, transaction,
-            "DELETE FROM telegram_subscriber_categories WHERE chat_id = $chatId;",
-            "INSERT INTO telegram_subscriber_categories (chat_id, category_slug) VALUES ($chatId, $value);",
-            chatKey, subscriber.Categories.Select(c => c.Value).ToArray(), cancellationToken);
+            using (var upsert = connection.CreateCommand())
+            {
+                upsert.Transaction = transaction;
+                upsert.CommandText = """
+                    INSERT INTO telegram_subscribers
+                        (chat_id, display_name, language_tag, state, onboarding_step, pending_input, row_version, created_at_utc, updated_at_utc)
+                    VALUES ($chatId, $name, $lang, $state, $step, $pending, $version, $now, $now)
+                    ON CONFLICT(chat_id) DO UPDATE SET
+                        display_name = $name, language_tag = $lang, state = $state,
+                        onboarding_step = $step, pending_input = $pending,
+                        row_version = row_version + 1, updated_at_utc = $now;
+                    """;
+                upsert.Parameters.AddWithValue("$chatId", chatKey);
+                upsert.Parameters.AddWithValue("$name", StorageText.Sanitize(subscriber.DisplayName.Value) ?? "user");
+                upsert.Parameters.AddWithValue("$lang", subscriber.LanguageTag.ToString());
+                upsert.Parameters.AddWithValue("$state", SubscriberStateCodec.ToStorage(subscriber.State));
+                upsert.Parameters.AddWithValue("$step", SubscriberStateCodec.ToStorage(subscriber.OnboardingStep));
+                upsert.Parameters.AddWithValue("$pending",
+                    (object?)SubscriberStateCodec.ToStorage(subscriber.PendingInput) ?? DBNull.Value);
+                upsert.Parameters.AddWithValue("$version", subscriber.RowVersion.Value);
+                upsert.Parameters.AddWithValue("$now", CanonicalTimestamp.NowUtcIso(_time));
+                await upsert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
 
-        await transaction.CommitAsync(cancellationToken);
+            await ReplaceSetAsync(connection, transaction,
+                "DELETE FROM telegram_subscriber_sources WHERE chat_id = $chatId;",
+                "INSERT INTO telegram_subscriber_sources (chat_id, source_id) VALUES ($chatId, $value);",
+                chatKey, subscriber.Sources.Select(s => s.ToString()).ToArray(), ct).ConfigureAwait(false);
+            await ReplaceSetAsync(connection, transaction,
+                "DELETE FROM telegram_subscriber_categories WHERE chat_id = $chatId;",
+                "INSERT INTO telegram_subscriber_categories (chat_id, category_slug) VALUES ($chatId, $value);",
+                chatKey, subscriber.Categories.Select(c => c.Value).ToArray(), ct).ConfigureAwait(false);
+
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<SubscriberSnapshot>> ListActiveAsync(CancellationToken cancellationToken)

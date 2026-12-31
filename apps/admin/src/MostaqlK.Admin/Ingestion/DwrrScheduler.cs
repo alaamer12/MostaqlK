@@ -18,13 +18,15 @@ public sealed class DwrrScheduler
     private readonly int[] _quanta;
     private readonly int[] _deficit;
     private readonly Lock _gate = new();
+    private readonly TimeProvider _clock;
     private int _cursor;
     private TimeSpan _rateLimitFreezeDuration;
     private DateTimeOffset _coldFrozenUntilUtc = DateTimeOffset.MinValue;
 
     public DwrrScheduler(
         IReadOnlyList<PositiveInt>? quanta = null,
-        TimeSpan? rateLimitFreezeDuration = null)
+        TimeSpan? rateLimitFreezeDuration = null,
+        TimeProvider? clock = null)
     {
         if (quanta is { Count: not LaneCount })
         {
@@ -34,6 +36,7 @@ public sealed class DwrrScheduler
         _quanta = quanta?.Select(value => value.Value).ToArray() ?? DefaultQuanta.ToArray();
         _deficit = new int[LaneCount];
         _rateLimitFreezeDuration = rateLimitFreezeDuration ?? TimeSpan.FromMinutes(10);
+        _clock = clock ?? TimeProvider.System;
     }
 
     public TimeSpan RateLimitFreezeDuration
@@ -129,7 +132,7 @@ public sealed class DwrrScheduler
 
         lock (_gate)
         {
-            var until = DateTimeOffset.UtcNow.Add(_rateLimitFreezeDuration);
+            var until = _clock.GetUtcNow().Add(duration);
             if (until > _coldFrozenUntilUtc)
             {
                 _coldFrozenUntilUtc = until;

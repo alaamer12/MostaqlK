@@ -32,7 +32,13 @@ public sealed class AnalyticsJobs(
     public async Task<Result<PlainBool>> MaintainDatabaseAsync(CancellationToken cancellationToken = default)
     {
         var result = await RunJobAsync(Text("database-maintenance"), () => projection.MaintainAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-        return result.IsError.Value ? throw SafeJobFailure(Text("database-maintenance"), result.Error) : result;
+        if (result.IsError.Value)
+        {
+            throw SafeJobFailure(Text("database-maintenance"), result.Error);
+        }
+
+        await store.PruneRetentionAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     [AutomaticRetry(Attempts = 2)]

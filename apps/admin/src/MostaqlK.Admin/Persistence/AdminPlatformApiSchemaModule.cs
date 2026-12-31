@@ -120,6 +120,22 @@ public sealed class AdminPlatformApiSchemaModule : ISchemaModule
             ON api_project_query_hits (query_id, source_id, site_project_id);
         """;
 
+    private const string MigrationV4Sql = """
+        -- Unique device push token binding (device_token -> owner_id) for CloudPush (ADR-0024 §4.3).
+        -- token_sha256 is the lookup key so raw tokens are never indexed in plaintext.
+        CREATE TABLE IF NOT EXISTS api_device_push_tokens (
+            token_sha256   TEXT PRIMARY KEY,
+            owner_id       TEXT NOT NULL,
+            platform       TEXT NOT NULL CHECK (platform IN ('android', 'ios')),
+            token_value    TEXT NOT NULL,
+            status         TEXT NOT NULL CHECK (status IN ('active', 'pruned_stale')),
+            updated_at_utc TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_api_device_push_tokens_owner
+            ON api_device_push_tokens (owner_id, platform);
+        """;
+
     private static readonly Lazy<IReadOnlyList<SchemaMigration>> MigrationsLazy = new(() =>
     [
         new SchemaMigration(
@@ -137,11 +153,16 @@ public sealed class AdminPlatformApiSchemaModule : ISchemaModule
             NonEmptyString.From(PlainString.From("platform_api_query_hits")),
             NonEmptyString.From(PlainString.From(MigrationV3Sql)),
             EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV3Sql))),
+        new SchemaMigration(
+            PositiveInt.From(PlainInt.From(4)),
+            NonEmptyString.From(PlainString.From("platform_api_device_push_tokens")),
+            NonEmptyString.From(PlainString.From(MigrationV4Sql)),
+            EmbeddedSqlLoader.ComputeChecksum(PlainString.From(MigrationV4Sql))),
     ]);
 
     public SchemaModuleId ModuleId => PlatformApiModuleId;
 
-    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(3));
+    public PositiveInt CurrentVersion => PositiveInt.From(PlainInt.From(4));
 
     public IReadOnlyList<SchemaModuleId> DependsOn { get; } =
     [

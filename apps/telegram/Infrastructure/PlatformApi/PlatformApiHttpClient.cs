@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using System.Globalization;
-using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -20,8 +18,9 @@ namespace MostaqlK.Telegram.Infrastructure.PlatformApi;
 /// Typed HttpClient over the admin Platform API v1 (consumer-key auth via
 /// <c>X-Api-Key</c>). Preserves encrypted page tokens verbatim, preserves
 /// <see cref="CurrencyPlacement"/>/<see cref="ProposalCount"/>/Medallion v16 shapes,
-/// sends <c>Idempotency-Key</c> on mutations, honors <c>ETag</c>/<c>If-None-Match</c>
-/// (<c>304 Not Modified</c> = cache hit), and preserves underlying exceptions in
+/// sends <c>Idempotency-Key</c> on mutations, relies on the shared HTTP caching pipeline
+/// (<c>Meziantou.Framework.Http.Caching</c> via <c>InternalApiHttpClientBuilder</c>) for
+/// RFC 9111 <c>ETag</c>/<c>304 Not Modified</c>, and preserves underlying exceptions in
 /// <see cref="DomainError.Cause"/>.
 /// </summary>
 public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions options) : IPlatformApiClient
@@ -37,8 +36,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
     private const int MaxSkillsPerProject = 20;
     private const int MaxFieldChars = 2000;
     private const int MaxCatalogEntries = 500;
-
-    private readonly ConcurrentDictionary<string, (string ETag, object Value)> _etagCache = new(StringComparer.Ordinal);
 
     [ErrorOutcome(ErrorOutcome.Handled, Label = "malformed-json-to-tuple")]
     private static async Task<(bool Ok, T? Value, Exception? Error)> TryReadJsonAsync<T>(
@@ -134,7 +131,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         using var request = new HttpRequestMessage(HttpMethod.Get, cacheKey);
         request.Headers.Add("X-Api-Key", options.ApiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        ApplyIfNoneMatch(request, cacheKey);
 
         var (response, sendError) = await SendAsync(request, cancellationToken);
         using (response)
@@ -142,13 +138,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             if (response is null)
             {
                 return PlatformApiResult<SourceList>.Fail(TelegramErrors.PlatformApiTransient(sendError));
-            }
-
-            if (response.StatusCode == HttpStatusCode.NotModified
-                && _etagCache.TryGetValue(cacheKey, out var cached)
-                && cached.Value is SourceList cachedSources)
-            {
-                return PlatformApiResult<SourceList>.CacheHit(cachedSources);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -169,7 +158,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
                 .OfType<SourceDescriptorDto>()
                 .ToArray();
             var list = new SourceList(sources);
-            StoreETag(cacheKey, response, list);
             return PlatformApiResult<SourceList>.Ok(list);
         }
     }
@@ -180,7 +168,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
         using var request = new HttpRequestMessage(HttpMethod.Get, cacheKey);
         request.Headers.Add("X-Api-Key", options.ApiKey);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        ApplyIfNoneMatch(request, cacheKey);
 
         var (response, sendError) = await SendAsync(request, cancellationToken);
         using (response)
@@ -188,13 +175,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             if (response is null)
             {
                 return PlatformApiResult<CategoryList>.Fail(TelegramErrors.PlatformApiTransient(sendError));
-            }
-
-            if (response.StatusCode == HttpStatusCode.NotModified
-                && _etagCache.TryGetValue(cacheKey, out var cached)
-                && cached.Value is CategoryList cachedCategories)
-            {
-                return PlatformApiResult<CategoryList>.CacheHit(cachedCategories);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -217,7 +197,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
                 .OfType<CategoryDto>()
                 .ToArray();
             var list = new CategoryList(categories);
-            StoreETag(cacheKey, response, list);
             return PlatformApiResult<CategoryList>.Ok(list);
         }
     }
@@ -336,25 +315,6 @@ public sealed class PlatformApiHttpClient(HttpClient http, TelegramOptions optio
             }
 
             return PlatformApiResult<bool>.Ok(true);
-        }
-    }
-
-    private void ApplyIfNoneMatch(HttpRequestMessage request, string cacheKey)
-    {
-        if (_etagCache.TryGetValue(cacheKey, out var cached)
-            && !string.IsNullOrWhiteSpace(cached.ETag)
-            && EntityTagHeaderValue.TryParse(cached.ETag, out var parsed))
-        {
-            request.Headers.IfNoneMatch.Add(parsed);
-        }
-    }
-
-    private void StoreETag(string cacheKey, HttpResponseMessage response, object value)
-    {
-        var etag = response.Headers.ETag?.ToString();
-        if (!string.IsNullOrWhiteSpace(etag))
-        {
-            _etagCache[cacheKey] = (etag, value);
         }
     }
 

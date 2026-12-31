@@ -8,6 +8,7 @@ using MostaqlK.Core.Authority;
 using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.Configuration;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
@@ -37,7 +38,9 @@ using MostaqlK.Runtime.Authority;
 using MostaqlK.Runtime.Features.Access;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
+using MostaqlK.Services.Background;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.FlowControl;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Mostaql;
@@ -198,9 +201,71 @@ public static class MauiProgram
         builder.Services.AddElharefaSource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
-        // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
-        // DefaultRequestsPerMinute (Admin uses the richer SourceRateController instead).
-        builder.Services.AddSingleton<SourceRequestGateBootstrap>();
+        // Unified flow-control coordinator + request gates (ADR-0024 v2.1, FLW-W02).
+        builder.Services.AddSingleton<IFlowControlFeatureFacade, FlowControlFeatureFacade>();
+#if ANDROID
+        builder.Services.AddSingleton<MostaqlK.Platforms.Android.DeviceHealthProbe>();
+        builder.Services.AddSingleton<IHostResourceProbePlugin>(sp => sp.GetRequiredService<MostaqlK.Platforms.Android.DeviceHealthProbe>());
+#elif IOS
+        builder.Services.AddSingleton<MostaqlK.Platforms.iOS.DeviceHealthProbe>();
+        builder.Services.AddSingleton<IHostResourceProbePlugin>(sp => sp.GetRequiredService<MostaqlK.Platforms.iOS.DeviceHealthProbe>());
+#else
+        builder.Services.AddSingleton<IHostResourceProbePlugin, GcHostResourcePressureProvider>();
+#endif
+        builder.Services.AddSingleton<FlowCoordinator>(sp =>
+        {
+            var surface = CurrentPlatform.Current == AppPlatform.iOS ? FeatureSurface.MauiIos : FeatureSurface.MauiAndroid;
+            var envelope = SurfaceFlowEnvelope.ForSurface(surface, MobileSyncMode.LocalStandalone);
+            var flowFacade = sp.GetRequiredService<IFlowControlFeatureFacade>();
+            var coordinator = new FlowCoordinator(
+                envelope.FloatingCredits,
+                pressureProbe: sp.GetRequiredService<IHostResourceProbePlugin>(),
+                authorityBus: sp.GetService<IAuthorityBus>(),
+                adaptiveGovernorEnabled: flowFacade.IsAdaptiveGovernorEnabled);
+            var enablement = sp.GetRequiredService<PlatformEnablement>();
+            foreach (var descriptor in sp.GetRequiredService<SourceRegistry>().All)
+            {
+                var policy = FlowControlPolicyResolver.Resolve(envelope, descriptor);
+                var discoveryRpm = policy.DiscoveryReserveRpm.Value > 0
+                    ? policy.DiscoveryReserveRpm.Value
+                    : Math.Max(1, descriptor.DefaultRequestsPerMinute.Primitive.Value);
+                coordinator.RegisterSource(new SourceFlowRegistration(
+                    Source: descriptor.Id,
+                    BaseWorkRpm: policy.EffectiveBaseWorkRpm,
+                    MaxWorkRpm: policy.EffectiveMaxWorkRpm,
+                    DiscoveryRpm: NonNegativeDouble.From(PlainDouble.From(discoveryRpm)),
+                    DiscoveryCadenceFloorMs: SpacingMilliseconds.From(PlainInt.From(Math.Max(0, descriptor.MinSafePollIntervalSeconds.Primitive.Value * 1000))),
+                    MinWireSpacingMs: policy.MinWireSpacingMs,
+                    BurstAllowance: policy.BurstAllowance,
+                    MinWorkRpmFloor: policy.MinWorkRpmFloor,
+                    DefaultConcurrency: policy.EffectiveDefaultConcurrency,
+                    MaxConcurrency: policy.EffectiveMaxConcurrency,
+                    InitialWeight: policy.Weight,
+                    ExclusiveCredits: policy.ExclusiveCredits,
+                    CreditCeiling: policy.FloatingCreditsPool,
+                    IsEnabled: enablement.IsEnabled(descriptor.Id)));
+            }
+
+            return coordinator;
+        });
+
+        // Mobile Dual-Mode offline outbox, push adapter seam, and sync-mode coordinator (ADR-0024 §4).
+        builder.Services.AddSingleton<MobileOfflineOutboxStore>();
+#if ANDROID
+        builder.Services.AddSingleton<IPushRegistrationService, MostaqlK.Platforms.Android.PushAdapter>();
+#elif IOS
+        builder.Services.AddSingleton<IPushRegistrationService, MostaqlK.Platforms.iOS.PushAdapter>();
+#else
+        builder.Services.AddSingleton<IPushRegistrationService, NoOpPushRegistrationService>();
+#endif
+        builder.Services.AddSingleton<IMobileSyncTransportPlugin, LocalScrapingSyncPlugin>();
+        builder.Services.AddSingleton<IMobileSyncTransportPlugin, CloudPushSyncPlugin>();
+        builder.Services.AddSingleton<IMobileSyncModeCoordinator, MobileSyncModeCoordinator>();
+
+        // Sealed internal API HTTP pipeline (RFC 9111 caching + Polly v8 resilience, zero hedging)
+        // wired STRICTLY to the CloudPush Platform API delta client — NEVER LocalStandalone scraping!
+        builder.Services.AddHttpClient(CloudPushSyncPlugin.DeltaHttpClientName)
+            .AddMostaqlKInternalApiPipeline();
         // Transport ladder (Requests/Cffi/Custom/Auto): Android gets AndroidMessageHandler
         // (authentic Android Chrome/Conscrypt TLS — the platform default anyway); iOS gets
         // NSUrlSessionHandler (authentic Safari/WebKit TLS & H2, zero native binaries, AOT-safe).
@@ -453,7 +518,8 @@ public static class MauiProgram
             sp.GetService<IAuthorityBus>(),
             sp.GetRequiredService<EffectiveConfigResolver>(),
             CurrentPlatform.Current == AppPlatform.iOS ? FeatureSurface.MauiIos : FeatureSurface.MauiAndroid,
-            sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>());
+            sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>(),
+            flowCoordinator: sp.GetService<FlowCoordinator>());
         });
 
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
@@ -611,12 +677,28 @@ public static class MauiProgram
         // Eagerly construct the bridge so its pipeline subscriptions exist before the first
         // poll cycle can fire (registration order alone would defer it to first resolution).
         _ = app.Services.GetRequiredService<PipelineStoreBridge>();
-        // Registers per-source ISourceRequestGate instances before any fetcher runs.
-        _ = app.Services.GetRequiredService<SourceRequestGateBootstrap>();
+        // Registers unified per-source FlowRequestGate instances before any fetcher runs (FLW-W02).
+        var flowCoordinator = app.Services.GetRequiredService<FlowCoordinator>();
+        var requestPolicyFactory = app.Services.GetRequiredService<IHttpClientPolicyFactory>();
+        foreach (var descriptor in app.Services.GetRequiredService<SourceRegistry>().All)
+        {
+            requestPolicyFactory.RegisterRequestGate(descriptor.Id, new FlowRequestGate(flowCoordinator, descriptor.Id));
+        }
         app.Services.GetRequiredService<SourceReadiness>().Initialize(() =>
             app.Services.GetRequiredService<ICookieStoreProvider>().InitializeAllAsync());
 
         return app;
     }
 
+    private sealed class NoOpPushRegistrationService : IPushRegistrationService
+    {
+        public PushRegistrationState State => PushRegistrationState.Unregistered;
+        public DevicePushToken? CurrentToken => null;
+        public Task<MostaqlK.Core.Result<DevicePushToken>> RegisterAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(MostaqlK.Core.Result<DevicePushToken>.Err(FlowControlErrors.CloudPushUnavailable()));
+        public Task<MostaqlK.Core.Result<PlainBool>> HandleTokenRotatedAsync(DevicePushToken newToken, CancellationToken cancellationToken = default) =>
+            Task.FromResult(MostaqlK.Core.Result<PlainBool>.Ok(PlainBool.False));
+        public Task<MostaqlK.Core.Result<PlainBool>> RevokeOnLogoutAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(MostaqlK.Core.Result<PlainBool>.Ok(PlainBool.True));
+    }
 }

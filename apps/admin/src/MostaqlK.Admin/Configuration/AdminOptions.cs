@@ -1,4 +1,5 @@
 using System.Net;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Platform;
 
 namespace MostaqlK.Admin.Configuration;
@@ -10,7 +11,12 @@ public sealed class AdminOptions
     public string DataRoot { get; set; } = "/data";
     public string? AdminEmail { get; set; }
     public string? AdminPassword { get; set; }
-    public int HangfireWorkerCount { get; set; } = 2;
+    public int HangfireWorkerCount { get; set; } = SurfaceFlowEnvelope.AdminWeb.DefaultHangfireWorkers!.Value.Primitive.Value;
+    /// <summary>
+    /// Decoupled HTTP ingestion I/O concurrency (1..16, default 8; ADR-0024 Q2), bounded by
+    /// <see cref="SurfaceFlowEnvelope.AdminWeb"/> and Loop B memory pressure.
+    /// </summary>
+    public int IngestionIoConcurrency { get; set; } = SurfaceFlowEnvelope.AdminWeb.DefaultGlobalInFlightIo.Primitive.Value;
     public long MaxAttachmentBytes { get; set; } = 25L * 1024 * 1024;
     public string[] TrustedProxyCidrs { get; set; } = (string[])DefaultTrustedProxyCidrs.Clone();
 
@@ -61,7 +67,15 @@ public sealed class AdminOptions
             throw new InvalidOperationException("Admin:DataRoot must be an absolute path.");
         }
 
-        HangfireWorkerCount = Math.Clamp(HangfireWorkerCount, 1, 4);
+        var envelope = SurfaceFlowEnvelope.AdminWeb;
+        HangfireWorkerCount = Math.Clamp(
+            HangfireWorkerCount,
+            envelope.MinHangfireWorkers!.Value.Primitive.Value,
+            envelope.MaxHangfireWorkers!.Value.Primitive.Value);
+        IngestionIoConcurrency = Math.Clamp(
+            IngestionIoConcurrency,
+            envelope.MinGlobalInFlightIo.Primitive.Value,
+            envelope.MaxGlobalInFlightIoCeiling.Primitive.Value);
         if (string.IsNullOrWhiteSpace(QueryPollCron))
         {
             QueryPollCron = DefaultQueryPollCron;

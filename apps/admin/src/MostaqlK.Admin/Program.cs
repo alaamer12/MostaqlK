@@ -23,6 +23,7 @@ using MostaqlK.Admin.Infrastructure;
 using MostaqlK.Admin.Infrastructure.Memory;
 using MostaqlK.Admin.Ingestion;
 using MostaqlK.Admin.Jobs;
+using MostaqlK.Admin.Notifications;
 using MostaqlK.Admin.Persistence;
 using MostaqlK.Admin.Security;
 using MostaqlK.Admin.Services;
@@ -30,6 +31,7 @@ using MostaqlK.Core.Access;
 using MostaqlK.Core.Authority;
 using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Database;
@@ -43,6 +45,7 @@ using MostaqlK.Runtime.Features.Access;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.FlowControl;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Elharefa;
 using MostaqlK.Sources.Elharefa.Persistence;
@@ -194,6 +197,7 @@ public sealed class Program
             authorityBus: sp.GetService<IAuthorityBus>(),
             settings: sp.GetRequiredService<ISettingsRepository>()));
         builder.Services.AddSingleton<IPlatformApiFeatureFacade, PlatformApiFeatureFacade>();
+        builder.Services.AddSingleton<IFlowControlFeatureFacade, FlowControlFeatureFacade>();
         builder.Services.AddSingleton<ISourcesFeatureFacade, SourcesFeatureFacade>();
         var runtimeSettingsState = new AdminRuntimeSettingsState(settingsRepository);
         builder.Services.AddSingleton(runtimeSettingsState);
@@ -201,7 +205,11 @@ public sealed class Program
         // settings UI persisted; without this, a Railway env var would silently do nothing.
         if (runtimeSettingsState.HasSavedValue && builder.Configuration["Admin:HangfireWorkerCount"] is null)
         {
-            options.HangfireWorkerCount = runtimeSettingsState.Current.WorkerCount;
+            var envelope = SurfaceFlowEnvelope.AdminWeb;
+            options.HangfireWorkerCount = Math.Clamp(
+                runtimeSettingsState.Current.WorkerCount,
+                envelope.MinHangfireWorkers!.Value.Primitive.Value,
+                envelope.MaxHangfireWorkers!.Value.Primitive.Value);
         }
 
         builder.Services.AddSingleton<IProjectRepository, ProjectRepository>();
@@ -325,6 +333,47 @@ public sealed class Program
         builder.Services.AddSingleton<AnalyticsOperationLog>(_ => new AnalyticsOperationLog(FilePathBrand.From(PlainString.From(options.DataRoot))));
         builder.Services.AddSingleton(_ => new AnalyticsResourceProbe(FilePathBrand.From(PlainString.From(options.DataRoot))));
         builder.Services.AddSingleton<IMemoryGovernor>(sp => sp.GetRequiredService<AnalyticsResourceProbe>());
+        builder.Services.AddSingleton<IHostResourceProbePlugin>(sp => sp.GetRequiredService<AnalyticsResourceProbe>());
+        builder.Services.AddSingleton(sp =>
+        {
+            var flowFacade = sp.GetRequiredService<IFlowControlFeatureFacade>();
+            var envelope = SurfaceFlowEnvelope.AdminWeb;
+            var coordinator = new FlowCoordinator(
+                envelope.FloatingCredits,
+                pressureProbe: sp.GetRequiredService<IHostResourceProbePlugin>(),
+                authorityBus: sp.GetRequiredService<IAuthorityBus>(),
+                clock: sp.GetRequiredService<TimeProvider>(),
+                adaptiveGovernorEnabled: flowFacade.IsAdaptiveGovernorEnabled);
+
+            var registry = sp.GetRequiredService<SourceRegistry>();
+            var enablement = sp.GetService<PlatformEnablement>();
+            var settingsRepo = sp.GetRequiredService<ISettingsRepository>();
+            foreach (var descriptor in registry.All)
+            {
+                var requestedRpm = RateLimitRpm.From(PlainInt.From(
+                    settingsRepo.Get(descriptor.Id, SettingsKeys.MaxRequestsPerMinute, descriptor.DefaultRequestsPerMinute.Primitive.Value)));
+                var resolved = FlowControlPolicyResolver.Resolve(envelope, descriptor, requestedRpm);
+                var discoveryCadenceMs = SpacingMilliseconds.From(PlainInt.From(
+                    Math.Max(resolved.MinWireSpacingMs.Primitive.Value, descriptor.MinSafePollIntervalSeconds.Primitive.Value * 1000)));
+                coordinator.RegisterSource(new SourceFlowRegistration(
+                    descriptor.Id,
+                    resolved.EffectiveBaseWorkRpm,
+                    resolved.EffectiveMaxWorkRpm,
+                    NonNegativeDouble.From(PlainDouble.From(Math.Max(1, resolved.DiscoveryReserveRpm.Value))),
+                    discoveryCadenceMs,
+                    resolved.MinWireSpacingMs,
+                    resolved.BurstAllowance,
+                    resolved.MinWorkRpmFloor,
+                    resolved.EffectiveDefaultConcurrency,
+                    resolved.EffectiveMaxConcurrency,
+                    resolved.Weight,
+                    resolved.ExclusiveCredits,
+                    envelope.FloatingCredits,
+                    enablement?.IsEnabled(descriptor.Id) ?? PlainBool.True));
+            }
+
+            return coordinator;
+        });
         builder.Services.AddSingleton<IAnalyticsProjection, DuckDbAnalyticsProjection>();
         var e2eDashboardFixture = builder.Configuration["MOSTAQLK_E2E_FIXTURE_PATH"];
         if (!string.IsNullOrWhiteSpace(e2eDashboardFixture))
@@ -444,6 +493,20 @@ public sealed class Program
             sp.GetRequiredService<ICffiHttpEngine>(),
             sp.GetRequiredService<SourceRegistry>()));
         builder.Services.AddSingleton<IPlatformApiModule, AccessApiModule>();
+        builder.Services.AddSingleton<DevicePushTokenStore>();
+        builder.Services.AddSingleton<IPlatformApiModule, DevicePushTokensApiModule>();
+        // Outbound Cloud Push dispatch adapters: Polly v8 retry/circuit-breaker/timeout ONLY
+        // (zero caching, zero hedging; strictly isolated from scraping — ADR-0024 Q4 / FLW-W08).
+        builder.Services.AddHttpClient<FcmHttpV1PushAdapter>(client =>
+        {
+            client.BaseAddress = new Uri("https://fcm.googleapis.com/v1/");
+        }).AddMostaqlKPushDispatchPipeline();
+        builder.Services.AddHttpClient<ApnsHttp2PushAdapter>(client =>
+        {
+            client.BaseAddress = new Uri("https://api.push.apple.com/");
+        }).AddMostaqlKPushDispatchPipeline();
+        builder.Services.AddSingleton<IPushChannelAdapter>(sp => sp.GetRequiredService<FcmHttpV1PushAdapter>());
+        builder.Services.AddSingleton<IPushChannelAdapter>(sp => sp.GetRequiredService<ApnsHttp2PushAdapter>());
         builder.Services.ConfigureHttpJsonOptions(json =>
             json.SerializerOptions.UnmappedMemberHandling =
                 System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow);
@@ -616,6 +679,7 @@ public sealed class Program
         app.UseAntiforgery();
         app.MapAdminAnalyticsEndpoints();
         app.MapAdminTransportEndpoints();
+        app.MapAdminFlowTelemetryEndpoints();
         app.MapPlatformApiV1();
         // /ff operator surface: Administrator-policy flag registry + kill-switch overrides.
         var adminFlagsGroup = app.MapGroup("/api/v1/admin").RequireAuthorization("Administrator");

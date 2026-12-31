@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using MostaqlK.Core;
+using MostaqlK.Infrastructure.Buffers;
 
 namespace MostaqlK.Admin.Api.Platform;
 
@@ -113,7 +114,7 @@ public sealed class IdempotencyMiddleware
         }
 
         var originalBody = context.Response.Body;
-        await using var buffer = new MemoryStream();
+        await using var buffer = PooledStreamFactory.GetStream("idempotency-response");
         context.Response.Body = buffer;
         try
         {

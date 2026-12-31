@@ -5,6 +5,17 @@ per release.
 
 ## [Unreleased]
 
+### Added
+
+- Unified flow kernel & RFC 9111 HTTP caching (ADR-0024 v2.1): migrated
+  `DeliveryWorkerService` onto `FlowExecutionKernel` / persistent 30 msg/s
+  `GcraValve` + per-chat 1 msg/s pacing (bounded LRU `10_000`), eliminated N+1
+  open-reader writes in `SqliteBotStores` via `SqliteWriteBarrier`
+  (`BEGIN IMMEDIATE`), parallelized `FeedSyncService` (`MaxQuerySyncConcurrency = 4`),
+  wired `InternalApiHttpClientBuilder.AddMostaqlKInternalApiPipeline()` (Polly v8
+  + `Meziantou.Framework.Http.Caching`), and removed unbounded manual
+  `_etagCache` from `PlatformApiHttpClient`.
+
 ### Changed (0.1.1)
 
 - Migrated `MostaqlK.Telegram` and the shared libraries it consumes from .NET

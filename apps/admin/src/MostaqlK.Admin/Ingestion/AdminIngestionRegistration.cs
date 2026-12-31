@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MostaqlK.Admin.Configuration;
 using MostaqlK.Admin.Contracts;
+using MostaqlK.Admin.Ingestion.Adapters;
 using MostaqlK.Admin.Jobs;
 using MostaqlK.Admin.Services;
 using MostaqlK.Core.Sources;
@@ -22,6 +23,9 @@ public static class AdminIngestionRegistration
         services.AddSingleton<SourceRuntimeCollection>();
         services.AddSingleton<SourceAccessPolicy>();
         services.AddSingleton<IngestionProcessor>();
+        services.AddSingleton<AdminFrontierSourceAdapter>();
+        services.AddSingleton<AdminScrapingStageExecutor>();
+        services.AddSingleton<AdminCommitSinkAdapter>();
         services.AddSingleton<PipelineCoordinator>();
         services.AddSingleton<IPipelineCoordinator>(provider =>
             provider.GetRequiredService<PipelineCoordinator>());

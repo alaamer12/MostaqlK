@@ -78,6 +78,12 @@ public sealed class IngestionProcessor(
             var runtime = runtimes.For(source);
             var now = UtcTimestamp.Now(_clock);
             runtime.Rate.MaybeRecover(now);
+            // Lease-or-Yield: never claim or release DB leases for a backed-off or zero-budget source.
+            if (runtime.Rate.IsBackingOff.Value || !runtime.Rate.HasWorkBudget.Value)
+            {
+                continue;
+            }
+
             var lanes = await store.GetDueWorkLanesAsync(source, now, cancellationToken);
             var lane = runtime.Scheduler.SelectLane(lanes, now);
             if (lane is null)
@@ -247,13 +253,16 @@ public sealed class IngestionProcessor(
                 }
 
                 var dueCount = await store.GetDueLifecycleCountAsync(source, observedNow, cancellationToken);
+                var effectiveWorkRpm = NonNegativeDouble.From(
+                    PlainDouble.From(Math.Max(0.5, runtime.Rate.EffectiveRpm.Value - 1.0)));
                 var decision = LifecyclePolicy.Compute(
                     runtime.Descriptor,
                     executionLease,
                     details,
                     observedNow,
                     dueCount,
-                    runtime.Settings);
+                    runtime.Settings,
+                    effectiveWorkRpm);
                 var commit = await store.CommitAsync(executionLease, details, decision, accessResult.Value, cancellationToken);
                 if (commit.Fenced.Value)
                 {

@@ -110,6 +110,99 @@ public interface IPushWakeHandler
 }
 
 /// <summary>
+/// Formal device push-token registration lifecycle state machine (<c>ADR-0024</c> §4.3).
+/// </summary>
+public enum PushRegistrationState
+{
+    /// <summary>No local or server-bound push token exists.</summary>
+    Unregistered = 0,
+
+    /// <summary>OS issued a token locally; awaiting authenticated server bind.</summary>
+    RegisteredLocal = 1,
+
+    /// <summary>Token is actively bound to the current account on the Admin server.</summary>
+    ActiveBound = 2,
+
+    /// <summary>Revocation in progress (or queued in <c>mobile_offline_outbox</c> while offline).</summary>
+    Revoking = 3,
+
+    /// <summary>Server pruned token after FCM <c>UNREGISTERED</c> or APNs <c>410 Gone</c>.</summary>
+    PrunedStale = 4,
+}
+
+/// <summary>
+/// Sealed vendor/OS seam for push-token registration, rotation, and atomic logout revocation (<c>FLW-W05</c>).
+/// Vendor SDK imports are strictly confined to <c>PushAdapter.Android.cs</c> and <c>PushAdapter.iOS.cs</c>.
+/// </summary>
+public interface IPushRegistrationService
+{
+    /// <summary>Current registration lifecycle state.</summary>
+    public PushRegistrationState State { get; }
+
+    /// <summary>Active redacted push token, if registered locally or bound.</summary>
+    public DevicePushToken? CurrentToken { get; }
+
+    /// <summary>Obtains and binds the OS device push token to the current session.</summary>
+    public Task<Result<DevicePushToken>> RegisterAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Handles OS-initiated push-token rotation atomically.</summary>
+    public Task<Result<PlainBool>> HandleTokenRotatedAsync(DevicePushToken newToken, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically revokes the device push token (queueing into <c>mobile_offline_outbox</c> when offline),
+    /// cancels delivered OS notifications, and resets app badge count to <c>0</c>.
+    /// </summary>
+    public Task<Result<PlainBool>> RevokeOnLogoutAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Declarative Mobile sync transport plugin selected at runtime by <see cref="IMobileSyncModeCoordinator"/>.
+/// </summary>
+public interface IMobileSyncTransportPlugin
+{
+    /// <summary>The orthogonal sync mode implemented by this plugin.</summary>
+    public MobileSyncMode Mode { get; }
+
+    /// <summary>Starts or attaches this delivery mode.</summary>
+    public Task<Result<PlainBool>> StartAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Stops or detaches this delivery mode without discarding cached local rows.</summary>
+    public Task<Result<PlainBool>> StopAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Runs one manual or wake-driven sync pass under this mode.</summary>
+    public Task<Result<PlainBool>> TriggerSyncAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Coordinates orthogonal Mobile data-delivery modes (<see cref="MobileSyncMode.LocalStandalone"/>
+/// vs. <see cref="MobileSyncMode.CloudPush"/>) independently of <see cref="MobileBackgroundMode"/>.
+/// Never silently falls back from <see cref="MobileSyncMode.CloudPush"/> to local scraping.
+/// </summary>
+public interface IMobileSyncModeCoordinator
+{
+    /// <summary>Currently active orthogonal data-delivery mode.</summary>
+    public MobileSyncMode ActiveMode { get; }
+
+    /// <summary>Whether <see cref="MobileSyncMode.CloudPush"/> is currently gated ON via feature flag.</summary>
+    public PlainBool IsCloudPushAvailable { get; }
+
+    /// <summary>True when <see cref="MobileSyncMode.CloudPush"/> is active and the cloud backend is unreachable.</summary>
+    public PlainBool IsCloudUnreachable { get; }
+
+    /// <summary>Optional localization key describing the current sync state (e.g. <c>mobile.sync.cloud_offline</c>).</summary>
+    public NonEmptyString? StatusMessageKey { get; }
+
+    /// <summary>Switches between <see cref="MobileSyncMode.LocalStandalone"/> and <see cref="MobileSyncMode.CloudPush"/> live.</summary>
+    public Task<Result<PlainBool>> SwitchModeAsync(MobileSyncMode nextMode, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs an explicit user-requested temporary local scan while remaining in <see cref="MobileSyncMode.CloudPush"/>.</summary>
+    public Task<Result<PlainBool>> TriggerManualLocalScanAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Updates cloud reachability state non-silently without switching modes or draining battery.</summary>
+    public void ReportCloudReachability(PlainBool isReachable);
+}
+
+/// <summary>
 /// Default background strategy selection for the mobile host.
 /// </summary>
 public static class MobileBackgroundDefaults

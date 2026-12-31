@@ -3,10 +3,12 @@ using MostaqlK.Admin.Configuration;
 using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.Configuration;
 using MostaqlK.Core.Environment;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Shorthands;
 using MostaqlK.Core.Sources;
 using MostaqlK.Infrastructure.Http;
+using MostaqlK.Services.FlowControl;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
@@ -14,23 +16,28 @@ using MostaqlK.Types.Primitives;
 namespace MostaqlK.Admin.Ingestion;
 
 /// <summary>
-/// Two Engine token buckets per source: one reserved exclusively for P1 discovery,
-/// and one for detail/lifecycle work. Their configured capacities always sum to the source RPM.
-/// The gate is invoked by the canonical HTTP executor immediately before every actual send, so
-/// redirects and retries consume permits too and both lanes share one per-source spacing clock.
+/// Per-source dual-valve rate controller backed by independent <see cref="GcraValve"/> instances
+/// for P1 discovery and detail/lifecycle work (ADR-0024 Root Cause 1 &amp; Root Cause 8).
+/// Discovery and Work share only the short minimum wire-spacing floor, never the 60s discovery
+/// cadence floor, and a single 429 never zeroes out a multi-RPM source's work budget.
 /// </summary>
 public sealed class SourceRateController : ISourceRequestGate
 {
+    private const double NonZeroWorkRpmFloor = 0.5;
+
     // ADR-0021: the ceiling is the Admin surface envelope's RPM bound — the same
     // data EffectiveConfigResolver intersects — not a private literal.
     private static readonly int CeilingRpm = SurfaceConfigEnvelopes.Admin.Bounds
         .First(row => row.Key == SettingsKeys.MaxRequestsPerMinute).Bound.Max!.Value.Value;
-    private readonly TokenBucketRateLimiter _discovery;
-    private readonly SemaphoreSlim _requestGate = new(1, 1);
+
     private readonly Lock _policyGate = new();
+    private readonly TimeProvider _clock;
     private readonly bool _paceRequests;
     private readonly AsyncLocal<ReservedPermit?> _reservedPermit = new();
-    private TokenBucketRateLimiter? _work;
+    private readonly GcraValve _discoveryValve;
+    private readonly GcraValve _workValve;
+    private readonly PositiveInt _burstAllowance = PositiveInt.From(PlainInt.From(1));
+
     private int _baseRpm;
     private int _discoveryRpm = 1;
     private double _currentWorkRpm;
@@ -40,24 +47,32 @@ public sealed class SourceRateController : ISourceRequestGate
     private double _jitterFraction = 0.10;
     private DateTimeOffset? _backoffUntilUtc;
     private DateTimeOffset? _cleanWindowStartedAtUtc;
-    private DateTimeOffset _nextRequestAtUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastWireSendAtUtc = DateTimeOffset.MinValue;
     private Action<SourceRequestKind>? _requestKindSelected;
 
     public SourceRateController(
         RateLimitRpm baseRpm,
         PlainBool? paceRequests = null,
         Action<SourceRequestKind>? requestKindSelected = null,
-        AdminRuntimeSettings? settings = null)
+        AdminRuntimeSettings? settings = null,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _baseRpm = Math.Clamp(baseRpm.Primitive.Value, 1, CeilingRpm);
         _paceRequests = paceRequests?.Value ?? true;
         _requestKindSelected = requestKindSelected;
-        _discovery = new TokenBucketRateLimiter(RateLimitRpm.From(PlainInt.From(1)), safeRequests: PlainBool.True);
-        _currentWorkRpm = Math.Max(0, _baseRpm - 1);
-        if (_currentWorkRpm > 0)
-        {
-            _work = new TokenBucketRateLimiter(RateLimitRpm.From(PlainInt.From((int)_currentWorkRpm)), safeRequests: PlainBool.True);
-        }
+        _currentWorkRpm = Math.Max(ComputeMinWorkFloor(_baseRpm), _baseRpm - _discoveryRpm);
+
+        _discoveryValve = new GcraValve(
+            NonNegativeDouble.From(PlainDouble.From(_discoveryRpm)),
+            ToSpacingMs(_discoveryFloor),
+            _burstAllowance,
+            SampleJitter);
+        _workValve = new GcraValve(
+            NonNegativeDouble.From(PlainDouble.From(_currentWorkRpm)),
+            ToSpacingMs(_minimumSpacing),
+            _burstAllowance,
+            SampleJitter);
 
         if (settings is not null)
         {
@@ -115,7 +130,7 @@ public sealed class SourceRateController : ISourceRequestGate
         {
             lock (_policyGate)
             {
-                return PlainBool.From(_backoffUntilUtc is { } until && DateTimeOffset.UtcNow < until);
+                return PlainBool.From(_backoffUntilUtc is { } until && _clock.GetUtcNow() < until);
             }
         }
     }
@@ -142,6 +157,7 @@ public sealed class SourceRateController : ISourceRequestGate
 
         lock (_policyGate)
         {
+            var nowUtc = UtcInstant.From(_clock.GetUtcNow());
             var previousWorkCeiling = Math.Max(0, _baseRpm - _discoveryRpm);
             _minimumSpacing = TimeSpan.FromMilliseconds(settings.MinSpacingMs);
             _discoveryFloor = TimeSpan.FromSeconds(settings.P1FloorSeconds);
@@ -150,26 +166,30 @@ public sealed class SourceRateController : ISourceRequestGate
             _discoveryRpm = Math.Min(
                 _baseRpm,
                 Math.Max(1, (int)Math.Ceiling(60.0 / settings.P1FloorSeconds)));
-            _discovery.Reconfigure(RateLimitRpm.From(PlainInt.From(_discoveryRpm)), safeRequests: PlainBool.True);
+            _discoveryValve.Reconfigure(
+                NonNegativeDouble.From(PlainDouble.From(_discoveryRpm)),
+                ToSpacingMs(_discoveryFloor > _minimumSpacing ? _discoveryFloor : _minimumSpacing),
+                _burstAllowance,
+                nowUtc);
 
             var nextWorkCeiling = Math.Max(0, _baseRpm - _discoveryRpm);
+            var minFloor = ComputeMinWorkFloor(_baseRpm);
             var adaptivePenalty = Math.Max(0, previousWorkCeiling - _currentWorkRpm);
-            _currentWorkRpm = Math.Clamp(nextWorkCeiling - adaptivePenalty, 0, nextWorkCeiling);
+            _currentWorkRpm = Math.Clamp(nextWorkCeiling - adaptivePenalty, minFloor, Math.Max(minFloor, nextWorkCeiling));
             if (_currentWorkRpm >= nextWorkCeiling)
             {
                 _cleanWindowStartedAtUtc = null;
             }
             else if (nextWorkCeiling > previousWorkCeiling)
             {
-                _cleanWindowStartedAtUtc = DateTimeOffset.UtcNow;
+                _cleanWindowStartedAtUtc = nowUtc.Value;
             }
 
-            if (_currentWorkRpm > 0)
-            {
-                var rpm = RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm))));
-                _work ??= new TokenBucketRateLimiter(rpm, safeRequests: PlainBool.True);
-                _work.Reconfigure(rpm, safeRequests: PlainBool.True);
-            }
+            _workValve.Reconfigure(
+                NonNegativeDouble.From(PlainDouble.From(_currentWorkRpm)),
+                ToSpacingMs(_minimumSpacing),
+                _burstAllowance,
+                nowUtc);
         }
     }
 
@@ -182,7 +202,7 @@ public sealed class SourceRateController : ISourceRequestGate
         {
             lock (_policyGate)
             {
-                return PlainBool.From(_currentWorkRpm >= 1);
+                return PlainBool.From(_currentWorkRpm > 0.0);
             }
         }
     }
@@ -208,43 +228,45 @@ public sealed class SourceRateController : ISourceRequestGate
                 return;
             }
 
+            var nowUtc = UtcInstant.From(_clock.GetUtcNow());
             var previousCeiling = Math.Max(0, _baseRpm - _discoveryRpm);
             var nextDiscoveryRpm = Math.Min(
                 next,
                 Math.Max(1, (int)Math.Ceiling(60.0 / _discoveryFloor.TotalSeconds)));
             var nextCeiling = Math.Max(0, next - nextDiscoveryRpm);
+            var minFloor = ComputeMinWorkFloor(next);
             var adaptivePenalty = Math.Max(0, previousCeiling - _currentWorkRpm);
             var increased = next > _baseRpm;
 
             _baseRpm = next;
             _discoveryRpm = nextDiscoveryRpm;
-            _discovery.Reconfigure(RateLimitRpm.From(PlainInt.From(_discoveryRpm)), safeRequests: PlainBool.True);
-            _currentWorkRpm = Math.Clamp(nextCeiling - adaptivePenalty, 0, nextCeiling);
+            _discoveryValve.Reconfigure(
+                NonNegativeDouble.From(PlainDouble.From(_discoveryRpm)),
+                ToSpacingMs(_discoveryFloor > _minimumSpacing ? _discoveryFloor : _minimumSpacing),
+                _burstAllowance,
+                nowUtc);
+
+            _currentWorkRpm = Math.Clamp(nextCeiling - adaptivePenalty, minFloor, Math.Max(minFloor, nextCeiling));
             if (_currentWorkRpm >= nextCeiling)
             {
                 _cleanWindowStartedAtUtc = null;
             }
             else if (increased)
             {
-                // An operator-requested increase gets a fresh clean window. Preserve the
-                // existing adaptive penalty in RPM rather than carrying a frozen old budget
-                // into the larger ceiling or erasing the penalty entirely.
-                _cleanWindowStartedAtUtc = DateTimeOffset.UtcNow;
+                _cleanWindowStartedAtUtc = nowUtc.Value;
             }
 
-            if (_currentWorkRpm > 0)
-            {
-                var rpm = RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm))));
-                _work ??= new TokenBucketRateLimiter(rpm, safeRequests: PlainBool.True);
-                _work.Reconfigure(rpm, safeRequests: PlainBool.True);
-            }
+            _workValve.Reconfigure(
+                NonNegativeDouble.From(PlainDouble.From(_currentWorkRpm)),
+                ToSpacingMs(_minimumSpacing),
+                _burstAllowance,
+                nowUtc);
         }
     }
 
     /// <summary>
-    /// Reserves the discovery permit before the caller performs its pause/disable checks. The
-    /// canonical HTTP executor consumes this one-shot reservation immediately before the first
-    /// actual send; redirects and retries acquire fresh permits at their own send boundaries.
+    /// Reserves the discovery permit before pause/disable checks. The HTTP executor consumes this
+    /// one-shot reservation immediately before the first send; redirects acquire fresh permits.
     /// </summary>
     public Task WaitForDiscoveryAsync(CancellationToken cancellationToken)
     {
@@ -253,8 +275,7 @@ public sealed class SourceRateController : ISourceRequestGate
     }
 
     /// <summary>
-    /// Reserves the detail/lifecycle permit before the caller performs its pause/disable checks.
-    /// The HTTP executor consumes it for the first send and every later send acquires another.
+    /// Reserves the detail/lifecycle permit before pause/disable checks.
     /// </summary>
     public Task WaitForWorkAsync(CancellationToken cancellationToken)
     {
@@ -296,89 +317,52 @@ public sealed class SourceRateController : ISourceRequestGate
 
     private async Task AcquireAsync(SourceRequestKind kind, CancellationToken cancellationToken)
     {
-        await _requestGate.WaitAsync(cancellationToken);
-        try
+        while (true)
         {
-            TimeSpan spacing;
-            if (kind == SourceRequestKind.Discovery)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (kind == SourceRequestKind.Work)
             {
-                TimeSpan floor;
-                double jitterFraction;
-                lock (_policyGate)
+                MaybeRecover(UtcTimestamp.Now(_clock));
+            }
+
+            TimeSpan? waitDelay = null;
+            lock (_policyGate)
+            {
+                var nowUtc = UtcInstant.From(_clock.GetUtcNow());
+                if (kind == SourceRequestKind.Work && _currentWorkRpm <= 0.0)
                 {
-                    floor = _discoveryFloor > _minimumSpacing ? _discoveryFloor : _minimumSpacing;
-                    jitterFraction = _jitterFraction;
+                    throw new InvalidOperationException("The adaptive detail-request budget is frozen.");
                 }
 
-                spacing = ApplyJitter(floor, floor, jitterFraction);
-                await WaitForSpacingAsync(cancellationToken);
-                await _discovery.WaitForTokenAsync(cancellationToken);
-            }
-            else
-            {
-                MaybeRecover(UtcTimestamp.Now());
-                double currentRpm;
-                TimeSpan minimumSpacing;
-                double jitterFraction;
-                lock (_policyGate)
+                if (_paceRequests && _lastWireSendAtUtc > DateTimeOffset.MinValue)
                 {
-                    currentRpm = _currentWorkRpm;
-                    minimumSpacing = _minimumSpacing;
-                    jitterFraction = _jitterFraction;
-                    if (currentRpm < 1)
+                    var earliestWire = _lastWireSendAtUtc + _minimumSpacing;
+                    if (earliestWire > nowUtc.Value)
                     {
-                        throw new InvalidOperationException("The adaptive detail-request budget is frozen.");
+                        waitDelay = earliestWire - nowUtc.Value;
                     }
                 }
 
-                var rpm = RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(currentRpm))));
-                _work ??= new TokenBucketRateLimiter(rpm, safeRequests: PlainBool.True);
-                _work.Reconfigure(rpm, safeRequests: PlainBool.True);
-                var targetSeconds = Math.Max(minimumSpacing.TotalSeconds, 60.0 / Math.Max(1, currentRpm));
-                spacing = ApplyJitter(
-                    TimeSpan.FromSeconds(targetSeconds),
-                    minimumSpacing,
-                    jitterFraction);
-                await WaitForSpacingAsync(cancellationToken);
-                await _work.WaitForTokenAsync(cancellationToken);
+                if (waitDelay is null)
+                {
+                    var valve = kind == SourceRequestKind.Discovery ? _discoveryValve : _workValve;
+                    var applyJitter = PlainBool.From(_paceRequests && _jitterFraction > 0);
+                    var verdict = valve.TryAcquire(nowUtc, PositiveInt.From(PlainInt.From(1)), applyJitter);
+                    if (verdict is ValveVerdict.Granted)
+                    {
+                        _lastWireSendAtUtc = nowUtc.Value;
+                        return;
+                    }
+
+                    var deferred = (ValveVerdict.Deferred)verdict;
+                    waitDelay = deferred.RetryAtUtc.Value - nowUtc.Value;
+                }
             }
 
-            _nextRequestAtUtc = DateTimeOffset.UtcNow + spacing;
-        }
-        finally
-        {
-            _requestGate.Release();
-        }
-    }
-
-    private static TimeSpan ApplyJitter(TimeSpan target, TimeSpan minimum, double jitterFraction)
-    {
-        if (jitterFraction <= 0)
-        {
-            return target < minimum ? minimum : target;
-        }
-
-        var jittered = TimeSpan.FromSeconds(Jitter.Apply(FiniteDouble.From(PlainDouble.From(target.TotalSeconds)), NonNegativeDouble.From(PlainDouble.From(jitterFraction))).Value);
-        return jittered < minimum ? minimum : jittered;
-    }
-
-    private async Task WaitForSpacingAsync(CancellationToken cancellationToken)
-    {
-        if (!_paceRequests)
-        {
-            return;
-        }
-
-        while (true)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var next = _nextRequestAtUtc;
-            if (now >= next)
-            {
-                return;
-            }
-
-            await Task.Delay(next - now, cancellationToken);
+            var boundedWait = waitDelay.Value < TimeSpan.FromMilliseconds(10)
+                ? TimeSpan.FromMilliseconds(10)
+                : waitDelay.Value;
+            await Task.Delay(boundedWait, _clock, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -397,18 +381,19 @@ public sealed class SourceRateController : ISourceRequestGate
     {
         lock (_policyGate)
         {
+            var nowUtc = _clock.GetUtcNow();
             _cleanWindowStartedAtUtc = null;
-            _backoffUntilUtc = DateTimeOffset.UtcNow + _backoff;
+            _backoffUntilUtc = nowUtc + _backoff;
             var ceiling = Math.Max(0, _baseRpm - _discoveryRpm);
-            var floor = ceiling >= 6 ? 6 : 0;
+            var minFloor = ceiling >= 6 ? 6.0 : ComputeMinWorkFloor(_baseRpm);
             var halvedTotal = Math.Max(_discoveryRpm, (_discoveryRpm + _currentWorkRpm) / 2.0);
-            _currentWorkRpm = Math.Max(floor, halvedTotal - _discoveryRpm);
-            if (_currentWorkRpm < 1)
-            {
-                _currentWorkRpm = 0;
-            }
+            _currentWorkRpm = Math.Max(minFloor, halvedTotal - _discoveryRpm);
 
-            _work?.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm)))), safeRequests: PlainBool.True);
+            _workValve.Reconfigure(
+                NonNegativeDouble.From(PlainDouble.From(_currentWorkRpm)),
+                ToSpacingMs(_minimumSpacing),
+                _burstAllowance,
+                UtcInstant.From(nowUtc));
         }
     }
 
@@ -435,10 +420,40 @@ public sealed class SourceRateController : ISourceRequestGate
             }
 
             _currentWorkRpm = Math.Min(ceiling, recovered);
-            _work?.Reconfigure(RateLimitRpm.From(PlainInt.From(Math.Max(1, (int)Math.Round(_currentWorkRpm)))), safeRequests: PlainBool.True);
+            _workValve.Reconfigure(
+                NonNegativeDouble.From(PlainDouble.From(_currentWorkRpm)),
+                ToSpacingMs(_minimumSpacing),
+                _burstAllowance,
+                UtcInstant.From(now));
             _cleanWindowStartedAtUtc = _currentWorkRpm >= ceiling ? null : now;
         }
     }
+
+    private PlainDouble SampleJitter(PlainDouble amplitude)
+    {
+        double frac;
+        lock (_policyGate)
+        {
+            frac = _jitterFraction;
+        }
+
+        if (frac <= 0)
+        {
+            return PlainDouble.From(0.0);
+        }
+
+        var effectiveAmp = Math.Min(Math.Abs(amplitude.Value), frac);
+        var jittered = Jitter.Apply(
+            FiniteDouble.From(PlainDouble.From(1.0)),
+            NonNegativeDouble.From(PlainDouble.From(effectiveAmp))).Value;
+        return PlainDouble.From(Math.Clamp(jittered - 1.0, -effectiveAmp, effectiveAmp));
+    }
+
+    private static double ComputeMinWorkFloor(int baseRpm) =>
+        baseRpm >= 2 ? NonZeroWorkRpmFloor : 0.0;
+
+    private static SpacingMilliseconds ToSpacingMs(TimeSpan span) =>
+        SpacingMilliseconds.From(PlainInt.From(Math.Clamp((int)Math.Round(span.TotalMilliseconds), 0, 3_600_000)));
 
     private sealed record ReservedPermit(SourceRequestKind Kind, Task Acquisition);
 }
@@ -451,14 +466,16 @@ public sealed class SourceRuntime
     public SourceRuntime(
         ISourceDescriptor descriptor,
         SourceRateController rate,
-        AdminRuntimeSettings? settings = null)
+        AdminRuntimeSettings? settings = null,
+        TimeProvider? clock = null)
     {
         Descriptor = descriptor;
         Source = descriptor.Id;
         Rate = rate;
         Settings = settings?.Clone() ?? new AdminRuntimeSettings();
         Scheduler = new DwrrScheduler(
-            rateLimitFreezeDuration: TimeSpan.FromMinutes(Settings.BackoffMinutes));
+            rateLimitFreezeDuration: TimeSpan.FromMinutes(Settings.BackoffMinutes),
+            clock: clock);
     }
 
     public ISourceDescriptor Descriptor { get; }
@@ -535,7 +552,9 @@ public sealed class SourceRuntimeCollection : IDisposable
         Func<ISourceDescriptor, SourceRateController>? rateControllerFactory = null,
         IHttpClientPolicyFactory? httpClientPolicyFactory = null,
         AdminRuntimeSettingsState? runtimeSettings = null,
-        EffectiveConfigResolver? boundsResolver = null)
+        EffectiveConfigResolver? boundsResolver = null,
+        FlowCoordinator? flowCoordinator = null,
+        TimeProvider? clock = null)
     {
         _settings = settings;
         _runtimeSettings = runtimeSettings ?? new AdminRuntimeSettingsState(settings);
@@ -545,6 +564,11 @@ public sealed class SourceRuntimeCollection : IDisposable
             ResolveBoundedInt(
                 SurfaceConfigEnvelopes.AdminWorkerCountKey,
                 _runtimeSettings.HasSavedValue ? _runtimeSettings.Current.WorkerCount : options.HangfireWorkerCount,
+                source: null)));
+        ConfiguredIoConcurrency = PositiveInt.From(PlainInt.From(
+            ResolveBoundedInt(
+                SurfaceConfigEnvelopes.AdminIngestionConcurrencyKey,
+                options.IngestionIoConcurrency,
                 source: null)));
         _runtimes = new Dictionary<SourceId, SourceRuntime>();
         var snapshot = _runtimeSettings.Current;
@@ -556,7 +580,8 @@ public sealed class SourceRuntimeCollection : IDisposable
                 ?? new SourceRateController(
                     rpm,
                     settings: snapshot,
-                    requestKindSelected: kind => httpClientPolicyFactory?.SetCurrentRequestKind(descriptor.Id, kind));
+                    requestKindSelected: kind => httpClientPolicyFactory?.SetCurrentRequestKind(descriptor.Id, kind),
+                    clock: clock);
             rate.Configure(snapshot);
             if (rateControllerFactory is null)
             {
@@ -566,10 +591,13 @@ public sealed class SourceRuntimeCollection : IDisposable
             if (httpClientPolicyFactory is not null)
             {
                 rate.SetRequestKindSelector(kind => httpClientPolicyFactory.SetCurrentRequestKind(descriptor.Id, kind));
-                httpClientPolicyFactory.RegisterRequestGate(descriptor.Id, rate);
+                ISourceRequestGate gate = flowCoordinator is not null
+                    ? new FlowRequestGate(flowCoordinator, descriptor.Id)
+                    : rate;
+                httpClientPolicyFactory.RegisterRequestGate(descriptor.Id, gate);
             }
 
-            _runtimes[descriptor.Id] = new SourceRuntime(descriptor, rate, snapshot);
+            _runtimes[descriptor.Id] = new SourceRuntime(descriptor, rate, snapshot, clock);
         }
 
         All = registry.All.Select(descriptor => _runtimes[descriptor.Id]).ToList().AsReadOnly();
@@ -577,6 +605,7 @@ public sealed class SourceRuntimeCollection : IDisposable
     }
 
     public PositiveInt ConfiguredWorkers { get; }
+    public PositiveInt ConfiguredIoConcurrency { get; }
     public PositiveInt SavedWorkerCount => _runtimeSettings.HasSavedValue
         ? PositiveInt.From(PlainInt.From(ResolveBoundedInt(
             SurfaceConfigEnvelopes.AdminWorkerCountKey,

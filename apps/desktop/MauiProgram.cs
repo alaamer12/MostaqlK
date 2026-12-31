@@ -7,6 +7,7 @@ using MostaqlK.Core.Authority;
 using MostaqlK.Core.ConfigBounds;
 using MostaqlK.Core.Configuration;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Core.Platform;
 using MostaqlK.Core.Primitives;
 using MostaqlK.Core.Sources;
@@ -29,6 +30,7 @@ using MostaqlK.Runtime.Features.Access;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Services;
 using MostaqlK.Services.Diagnostics;
+using MostaqlK.Services.FlowControl;
 using MostaqlK.Services.Onboarding;
 using MostaqlK.Services.Pipeline;
 using MostaqlK.Sources.Elharefa;
@@ -208,9 +210,44 @@ public static class MauiProgram
         builder.Services.AddElharefaSource();
         builder.Services.AddSingleton<SourceRegistry>(sp =>
             new SourceRegistry(sp.GetServices<ISourceDescriptor>()));
-        // Transport ladder budget.rate_gate: one TokenBucket gate per source at its declared
-        // DefaultRequestsPerMinute (Admin uses the richer SourceRateController instead).
-        builder.Services.AddSingleton<SourceRequestGateBootstrap>();
+        // Unified flow-control coordinator + request gates (ADR-0024 v2.1, FLW-W02).
+        builder.Services.AddSingleton<IFlowControlFeatureFacade, FlowControlFeatureFacade>();
+        builder.Services.AddSingleton<IHostResourceProbePlugin, GcHostResourcePressureProvider>();
+        builder.Services.AddSingleton<FlowCoordinator>(sp =>
+        {
+            var envelope = SurfaceFlowEnvelope.MauiDesktop;
+            var flowFacade = sp.GetRequiredService<IFlowControlFeatureFacade>();
+            var coordinator = new FlowCoordinator(
+                envelope.FloatingCredits,
+                pressureProbe: sp.GetRequiredService<IHostResourceProbePlugin>(),
+                authorityBus: sp.GetService<IAuthorityBus>(),
+                adaptiveGovernorEnabled: flowFacade.IsAdaptiveGovernorEnabled);
+            var enablement = sp.GetRequiredService<PlatformEnablement>();
+            foreach (var descriptor in sp.GetRequiredService<SourceRegistry>().All)
+            {
+                var policy = FlowControlPolicyResolver.Resolve(envelope, descriptor);
+                var discoveryRpm = policy.DiscoveryReserveRpm.Value > 0
+                    ? policy.DiscoveryReserveRpm.Value
+                    : Math.Max(1, descriptor.DefaultRequestsPerMinute.Primitive.Value);
+                coordinator.RegisterSource(new SourceFlowRegistration(
+                    Source: descriptor.Id,
+                    BaseWorkRpm: policy.EffectiveBaseWorkRpm,
+                    MaxWorkRpm: policy.EffectiveMaxWorkRpm,
+                    DiscoveryRpm: NonNegativeDouble.From(PlainDouble.From(discoveryRpm)),
+                    DiscoveryCadenceFloorMs: SpacingMilliseconds.From(PlainInt.From(Math.Max(0, descriptor.MinSafePollIntervalSeconds.Primitive.Value * 1000))),
+                    MinWireSpacingMs: policy.MinWireSpacingMs,
+                    BurstAllowance: policy.BurstAllowance,
+                    MinWorkRpmFloor: policy.MinWorkRpmFloor,
+                    DefaultConcurrency: policy.EffectiveDefaultConcurrency,
+                    MaxConcurrency: policy.EffectiveMaxConcurrency,
+                    InitialWeight: policy.Weight,
+                    ExclusiveCredits: policy.ExclusiveCredits,
+                    CreditCeiling: policy.FloatingCreditsPool,
+                    IsEnabled: enablement.IsEnabled(descriptor.Id)));
+            }
+
+            return coordinator;
+        });
         // Transport ladder (Requests/Cffi/Custom/Auto): Windows gets the spike-locked
         // Loxifi.CurlImpersonate engine (Platforms/Windows); MacCatalyst keeps the honest
         // UnavailableCffiHttpEngine until the NSUrlSessionHandler adapter lands — Auto stays on
@@ -466,7 +503,8 @@ public static class MauiProgram
             sp.GetService<IAuthorityBus>(),
             sp.GetRequiredService<EffectiveConfigResolver>(),
             FeatureSurface.MauiDesktop,
-            sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>());
+            sp.GetService<MostaqlK.Infrastructure.Database.Medallion.BronzeSilverCoordinator>(),
+            flowCoordinator: sp.GetService<FlowCoordinator>());
         });
         builder.Services.AddSingleton<SourcePipelineOrchestrator>();
         // App-lifetime pipeline→store bridge (reactive-UI plan R0.3): the shared
@@ -647,8 +685,13 @@ public static class MauiProgram
         // happen before the first window binds to the projection.
         _ = app.Services.GetRequiredService<SourcePipelineOrchestrator>();
         _ = app.Services.GetRequiredService<PipelineStoreBridge>();
-        // Registers per-source ISourceRequestGate instances before any fetcher runs.
-        _ = app.Services.GetRequiredService<SourceRequestGateBootstrap>();
+        // Registers unified per-source FlowRequestGate instances before any fetcher runs (FLW-W02).
+        var flowCoordinator = app.Services.GetRequiredService<FlowCoordinator>();
+        var requestPolicyFactory = app.Services.GetRequiredService<IHttpClientPolicyFactory>();
+        foreach (var descriptor in app.Services.GetRequiredService<SourceRegistry>().All)
+        {
+            requestPolicyFactory.RegisterRequestGate(descriptor.Id, new FlowRequestGate(flowCoordinator, descriptor.Id));
+        }
 
         // Settings, schema, secret store, and every source cookie jar must be ready before any
         // fetcher or attachment download is allowed to perform network I/O.

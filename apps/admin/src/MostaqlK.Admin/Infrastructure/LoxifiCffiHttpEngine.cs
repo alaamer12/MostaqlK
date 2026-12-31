@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Loxifi.CurlImpersonate;
 using MostaqlK.Core;
 using MostaqlK.Core.Sources;
+using MostaqlK.Infrastructure.Buffers;
 using MostaqlK.Infrastructure.Http;
 using MostaqlK.Infrastructure.Http.Transport;
 using MostaqlK.Services.Diagnostics;
@@ -230,7 +231,7 @@ public sealed class LoxifiCffiHttpEngine : ICffiHttpEngine
         HttpResponseMessage response, Uri requestUrl, PositiveLong maxBytes, CancellationToken cancellationToken)
     {
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
+        using var buffer = PooledStreamFactory.GetStream("loxifi-cffi-body");
         var chunk = new byte[64 * 1024];
         long total = 0;
         int read;

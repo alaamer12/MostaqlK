@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using MostaqlK.Core.FeatureFlags;
+using MostaqlK.Infrastructure.Http;
 using MostaqlK.Runtime.Features.Flags;
 using MostaqlK.Telegram.Application;
 using MostaqlK.Telegram.Configuration;
@@ -68,13 +69,14 @@ builder.Services.AddSingleton<ICachedProjectRepository>(sp => sp.GetRequiredServ
 builder.Services.AddSingleton<IDeliveryLedgerRepository>(sp => sp.GetRequiredService<SqliteBotStores>());
 builder.Services.AddSingleton<IFeedCursorRepository>(sp => sp.GetRequiredService<SqliteBotStores>());
 
-// ---- Platform API v1 client ----
+// ---- Platform API v1 client (bounded RFC 9111 cache + Polly v8 resilience via shared seam) ----
 builder.Services.AddHttpClient<IPlatformApiClient, PlatformApiHttpClient>((sp, client) =>
 {
     var opts = sp.GetRequiredService<TelegramOptions>();
     client.BaseAddress = new Uri(opts.PlatformApiUrl);
     client.Timeout = TimeSpan.FromSeconds(30);
-});
+})
+.AddMostaqlKInternalApiPipeline();
 
 // ---- Telegram transport (real Bot API; tests inject fakes) ----
 builder.Services.AddSingleton<ITelegramTransport>(sp =>

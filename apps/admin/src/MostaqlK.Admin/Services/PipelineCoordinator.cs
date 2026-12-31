@@ -1,4 +1,5 @@
-﻿using Hangfire;
+﻿using System.Collections.Concurrent;
+using Hangfire;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -41,6 +42,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
     private readonly ILogger<PipelineCoordinator> _logger;
     private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _manualRunGate = new(1, 1);
+    private readonly ConcurrentDictionary<SourceId, DwrrScheduler> _lifecycleSchedulers = new();
 
     public PipelineCoordinator(
         AdminIngestionStore store,
@@ -531,26 +533,57 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
             var skipped = 0;
             var errors = 0;
             var seen = 0;
-            foreach (var sourceId in resolved.Value)
+            var enabledSources = resolved.Value
+                .Where(sourceId => _enablement.IsEnabled(sourceId).Value)
+                .ToArray();
+            if (enabledSources.Length > 1)
+            {
+                // Fan out across distinct sources in parallel bounded by ConfiguredIoConcurrency;
+                // each source keeps its own isolated GCRA valves and discovery lease.
+                using var fanOutGate = new SemaphoreSlim(Math.Max(1, _runtimes.ConfiguredIoConcurrency.Value));
+                var tasks = enabledSources.Select(async sourceId =>
+                {
+                    await fanOutGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        var outcome = await DiscoverOnceAsync(sourceId, PlainBool.From(force), cancellationToken).ConfigureAwait(false);
+                        if (outcome.Skipped.Value)
+                        {
+                            Interlocked.Increment(ref skipped);
+                            return;
+                        }
+
+                        Interlocked.Increment(ref attempted);
+                        Interlocked.Add(ref seen, outcome.Seen.Value);
+                        if (outcome.ErrorCode is not null)
+                        {
+                            Interlocked.Increment(ref errors);
+                        }
+                    }
+                    finally
+                    {
+                        fanOutGate.Release();
+                    }
+                }).ToArray();
+
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+            else if (enabledSources.Length == 1)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!_enablement.IsEnabled(sourceId).Value)
-                {
-                    continue;
-                }
-
-                var outcome = await DiscoverOnceAsync(sourceId, PlainBool.From(force), cancellationToken);
+                var outcome = await DiscoverOnceAsync(enabledSources[0], PlainBool.From(force), cancellationToken);
                 if (outcome.Skipped.Value)
                 {
                     skipped++;
-                    continue;
                 }
-
-                attempted++;
-                seen += outcome.Seen.Value;
-                if (outcome.ErrorCode is not null)
+                else
                 {
-                    errors++;
+                    attempted++;
+                    seen += outcome.Seen.Value;
+                    if (outcome.ErrorCode is not null)
+                    {
+                        errors++;
+                    }
                 }
             }
 
@@ -621,13 +654,19 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                 }
 
                 var runtime = _runtimes.For(sourceId);
+                // Dedicated per-source DWRR instance so lifecycle never corrupts ingestion worker deficits.
+                var lifecycleScheduler = _lifecycleSchedulers.GetOrAdd(
+                    sourceId,
+                    _ => new DwrrScheduler(
+                        rateLimitFreezeDuration: TimeSpan.FromMinutes(runtime.Settings.BackoffMinutes),
+                        clock: _clock));
                 var sourceBudget = AdminIngestionStore.MaxLifecycleBatch;
                 while (sourceBudget > 0)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var now = UtcTimestamp.Now(_clock);
                     var lanes = await _store.GetDueLifecycleLanesAsync(sourceId, now, cancellationToken);
-                    var lane = runtime.Scheduler.SelectLane(lanes, now);
+                    var lane = lifecycleScheduler.SelectLane(lanes, now);
                     if (lane is null)
                     {
                         break;
@@ -640,7 +679,7 @@ public sealed class PipelineCoordinator : IPipelineCoordinator, IIngestionJobDis
                         cancellationToken)).Value;
                     if (count == 0)
                     {
-                        runtime.Scheduler.NoteLaneEmpty(lane.Value);
+                        lifecycleScheduler.NoteLaneEmpty(lane.Value);
                         break;
                     }
 

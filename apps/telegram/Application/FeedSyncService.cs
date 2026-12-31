@@ -24,6 +24,9 @@ public sealed class FeedSyncService(
 {
     public const string ProjectsFeedName = "projects";
 
+    /// <summary>Maximum number of saved-query feeds synced concurrently per cycle.</summary>
+    public const int MaxQuerySyncConcurrency = 4;
+
     private int _queryFeedOffset;
 
     /// <summary>Syncs global + saved-query feeds; returns total projects seen.</summary>
@@ -45,7 +48,7 @@ public sealed class FeedSyncService(
         SyncFeedPagesAsync(
             ProjectsFeedName,
             (token, ct) => platformApi.FetchProjectsPageAsync(token, options.FeedFilter, ct),
-            (project, ct) => ledger.EnqueueMatchesAsync(project, ct),
+            (projects, ct) => ledger.EnqueueMatchesBatchAsync(projects, ct),
             cancellationToken);
 
     /// <summary>Cursor feed-name for one saved query's project feed.</summary>
@@ -54,27 +57,44 @@ public sealed class FeedSyncService(
 
     private async Task<int> SyncQueryFeedsAsync(CancellationToken cancellationToken)
     {
-        var queryIds = await subscriberQueries.ListDistinctQueryIdsAsync(cancellationToken);
+        var queryIds = await subscriberQueries.ListDistinctQueryIdsAsync(cancellationToken).ConfigureAwait(false);
         if (queryIds.Count == 0)
         {
             return 0;
         }
 
         var cap = Math.Max(1, options.MaxQueryFeedsPerCycle);
-        var start = _queryFeedOffset % queryIds.Count;
-        _queryFeedOffset = (start + cap) % queryIds.Count;
+        var take = Math.Min(cap, queryIds.Count);
+        var start = Interlocked.Exchange(ref _queryFeedOffset, 0) % queryIds.Count;
+        var nextOffset = (start + cap) % queryIds.Count;
+        Interlocked.Exchange(ref _queryFeedOffset, nextOffset);
 
-        var seen = 0;
-        for (var i = 0; i < Math.Min(cap, queryIds.Count); i++)
+        var selected = new string[take];
+        for (var i = 0; i < take; i++)
         {
-            var queryId = queryIds[(start + i) % queryIds.Count];
-            var (feedSeen, feedGone) = await SyncQueryFeedAsync(queryId, cancellationToken);
-            seen += feedSeen;
-            // Per W5.1 #5: never wipe local subscriber datasets on transient 404/kill-switch
-            // responses. Stale/deleted query pruning is handled explicitly outside transient polling.
-            _ = feedGone;
+            selected[i] = queryIds[(start + i) % queryIds.Count];
         }
 
+        using var throttle = new SemaphoreSlim(MaxQuerySyncConcurrency, MaxQuerySyncConcurrency);
+        var seen = 0;
+        var tasks = selected.Select(async queryId =>
+        {
+            await throttle.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var (feedSeen, feedGone) = await SyncQueryFeedAsync(queryId, cancellationToken).ConfigureAwait(false);
+                Interlocked.Add(ref seen, feedSeen);
+                // Per W5.1 #5: never wipe local subscriber datasets on transient 404/kill-switch
+                // responses. Stale/deleted query pruning is handled explicitly outside transient polling.
+                _ = feedGone;
+            }
+            finally
+            {
+                throttle.Release();
+            }
+        });
+
+        await Task.WhenAll(tasks).ConfigureAwait(false);
         return seen;
     }
 
@@ -82,13 +102,13 @@ public sealed class FeedSyncService(
         SyncFeedPagesAsync(
             QueryFeedName(NonEmptyString.From(PlainString.From(queryId))).Value,
             (token, ct) => platformApi.FetchQueryProjectsPageAsync(queryId, token, ct),
-            (project, ct) => ledger.EnqueueQueryMatchesAsync(project, queryId, ct),
+            (projects, ct) => ledger.EnqueueQueryMatchesBatchAsync(projects, queryId, ct),
             cancellationToken);
 
     private async Task<(int Seen, bool FeedGone)> SyncFeedPagesAsync(
         string feedName,
         Func<string?, CancellationToken, Task<PlatformApiResult<ProjectPage>>> fetchPage,
-        Func<CachedProject, CancellationToken, Task<int>> enqueueProject,
+        Func<IReadOnlyList<CachedProject>, CancellationToken, Task<int>> enqueueBatch,
         CancellationToken cancellationToken)
     {
         var token = await cursors.GetTokenAsync(feedName, cancellationToken);
@@ -124,12 +144,8 @@ public sealed class FeedSyncService(
             var projects = result.Value.Projects;
             if (projects.Count > 0)
             {
-                await cache.UpsertProjectsAsync(projects, cancellationToken);
-                foreach (var project in projects)
-                {
-                    await enqueueProject(project, cancellationToken);
-                }
-
+                await cache.UpsertProjectsAsync(projects, cancellationToken).ConfigureAwait(false);
+                await enqueueBatch(projects, cancellationToken).ConfigureAwait(false);
                 seen += projects.Count;
             }
 

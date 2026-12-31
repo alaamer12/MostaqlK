@@ -32,6 +32,8 @@ public static class V1ApiRoutes
     public const string FlagsEvaluate = "/flags/evaluate";
     public const string AccessEvaluate = "/access/evaluate";
     public const string AccessUpgradeIntents = "/access/upgrade-intents";
+    public const string DevicesPushToken = "/devices/push-token";
+    public const string FlowTelemetry = "/flow/telemetry";
 
     /// <summary>Routes under the Administrator-policy <c>/api/v1/admin</c> group.</summary>
     public const string AdminFlags = "/flags";

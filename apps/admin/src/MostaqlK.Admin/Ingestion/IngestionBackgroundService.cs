@@ -1,5 +1,5 @@
 using MostaqlK.Admin.Configuration;
-using MostaqlK.Core.ConfigBounds;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Types.Primitives;
 
 namespace MostaqlK.Admin.Ingestion;
@@ -11,6 +11,7 @@ public sealed class IngestionBackgroundService(
     ILogger<IngestionBackgroundService> logger) : BackgroundService
 {
     private static readonly PositiveInt BatchSize = PositiveInt.From(PlainInt.From(32));
+    private static readonly TimeSpan WakeFallbackInterval = TimeSpan.FromSeconds(5);
     private readonly List<Task> _workers = [];
     private CancellationTokenSource? _stopping;
     private int _stopRequested;
@@ -38,9 +39,11 @@ public sealed class IngestionBackgroundService(
             logger.LogWarning(ex, "Initial ingestion batch failed with {ErrorType}; durable work was retained.", ex.GetType().Name);
         }
 
-        var workerMax = SurfaceConfigEnvelopes.Admin.Bounds
-            .First(row => row.Key == SurfaceConfigEnvelopes.AdminWorkerCountKey).Bound.Max!.Value.Value;
-        var workerCount = Math.Clamp(options.HangfireWorkerCount, 1, workerMax);
+        var envelope = SurfaceFlowEnvelope.AdminWeb;
+        var workerCount = Math.Clamp(
+            options.IngestionIoConcurrency,
+            envelope.MinGlobalInFlightIo.Primitive.Value,
+            envelope.MaxGlobalInFlightIoCeiling.Primitive.Value);
         for (var index = 0; index < workerCount; index++)
         {
             _workers.Add(RunWorkerAsync(_stopping.Token));
@@ -87,7 +90,7 @@ public sealed class IngestionBackgroundService(
                     continue;
                 }
 
-                await signal.WaitAsync(cancellationToken);
+                await signal.WaitAsync(WakeFallbackInterval, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -98,7 +101,7 @@ public sealed class IngestionBackgroundService(
                 logger.LogWarning(ex, "Ingestion worker loop fault ({ErrorType}); durable work was retained.", ex.GetType().Name);
                 try
                 {
-                    await signal.WaitAsync(cancellationToken);
+                    await signal.WaitAsync(WakeFallbackInterval, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {

@@ -240,8 +240,34 @@ public interface IDeliveryLedgerRepository
     /// <summary>Enqueues pending deliveries for every active subscriber matching the project.</summary>
     public Task<int> EnqueueMatchesAsync(CachedProject project, CancellationToken cancellationToken);
 
+    /// <summary>Enqueues pending deliveries for a whole page of projects in one atomic write batch.</summary>
+    public async Task<int> EnqueueMatchesBatchAsync(
+        IReadOnlyList<CachedProject> projects, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        foreach (var project in projects)
+        {
+            total += await EnqueueMatchesAsync(project, cancellationToken).ConfigureAwait(false);
+        }
+
+        return total;
+    }
+
     /// <summary>Enqueues pending deliveries for every active subscriber HOLDING <paramref name="queryId"/>.</summary>
     public Task<int> EnqueueQueryMatchesAsync(CachedProject project, string queryId, CancellationToken cancellationToken);
+
+    /// <summary>Enqueues pending query deliveries for a whole page of projects in one atomic write batch.</summary>
+    public async Task<int> EnqueueQueryMatchesBatchAsync(
+        IReadOnlyList<CachedProject> projects, string queryId, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        foreach (var project in projects)
+        {
+            total += await EnqueueQueryMatchesAsync(project, queryId, cancellationToken).ConfigureAwait(false);
+        }
+
+        return total;
+    }
 
     /// <summary>Claims due rows up to <paramref name="limit"/>, marking them in-flight.</summary>
     public Task<IReadOnlyList<DeliveryRow>> ClaimDueAsync(int limit, CancellationToken cancellationToken);

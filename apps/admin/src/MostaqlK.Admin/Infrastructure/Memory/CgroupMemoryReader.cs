@@ -28,14 +28,15 @@ public sealed class CgroupMemoryReader(PlainLong? limitOverrideBytes = null)
 
         if (overrideValue is > 0)
         {
-            var workingSet = Environment.WorkingSet;
-            return new MemorySnapshot(Bytes(overrideValue.Value), Bytes(workingSet),
-                Bytes(Math.Max(0, overrideValue.Value - workingSet)), PlainBool.True);
+            var managedUsage = Math.Max(0L, Math.Min(GC.GetTotalMemory(false), overrideValue.Value));
+            return new MemorySnapshot(Bytes(overrideValue.Value), Bytes(managedUsage),
+                Bytes(Math.Max(0, overrideValue.Value - managedUsage)), PlainBool.True);
         }
 
-        var fallback = Math.Max(256L * 1024 * 1024, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
-        var hostWorkingSet = Environment.WorkingSet;
-        return new MemorySnapshot(Bytes(fallback), Bytes(hostWorkingSet), Bytes(Math.Max(0, fallback - hostWorkingSet)),
+        var gcInfo = GC.GetGCMemoryInfo();
+        var fallback = Math.Max(256L * 1024 * 1024, gcInfo.TotalAvailableMemoryBytes);
+        var currentManaged = Math.Max(0L, Math.Min(GC.GetTotalMemory(false), fallback));
+        return new MemorySnapshot(Bytes(fallback), Bytes(currentManaged), Bytes(Math.Max(0, fallback - currentManaged)),
             PlainBool.From(string.Equals(MostaqlK.Core.Environment.ProcessEnvironment.Get(MostaqlK.Core.Environment.EnvironmentVariableNames.DotNetRunningInContainer), "true", StringComparison.Ordinal)));
     }
 

@@ -1,4 +1,5 @@
 using MostaqlK.Admin.Infrastructure.Memory;
+using MostaqlK.Core.FlowControl;
 using MostaqlK.Types.Brands;
 using MostaqlK.Types.Primitives;
 
@@ -74,10 +75,33 @@ public sealed record AnalyticsResourceSnapshot(
     }
 }
 
-public sealed class AnalyticsResourceProbe(FilePathBrand dataRoot) : IMemoryGovernor
+public sealed class AnalyticsResourceProbe(FilePathBrand dataRoot) : IMemoryGovernor, IHostResourceProbePlugin
 {
+    private static readonly NonEmptyString ProbeId =
+        NonEmptyString.From(PlainString.From("admin.analytics_resource_probe"));
+
     private readonly MemoryGovernor _governor = new();
     private readonly CgroupMemoryReader _memoryReader = new();
+
+    public NonEmptyString PluginId => ProbeId;
+
+    public HostResourcePressureSnapshot ReadSnapshot(UtcInstant nowUtc)
+    {
+        var snapshot = Snapshot();
+        var level = snapshot.HardMemoryPressure.Value || snapshot.CriticalDiskPressure.Value
+            ? ResourcePressureLevel.Hard
+            : snapshot.SoftMemoryPressure.Value
+                ? ResourcePressureLevel.Soft
+                : ResourcePressureLevel.Normal;
+        return new HostResourcePressureSnapshot(
+            nowUtc,
+            level,
+            snapshot.MemoryUsageRatio,
+            snapshot.DiskFreeRatio,
+            PlainBool.False,
+            PlainBool.False,
+            PlainBool.False);
+    }
 
     public AnalyticsResourceSnapshot Snapshot()
     {

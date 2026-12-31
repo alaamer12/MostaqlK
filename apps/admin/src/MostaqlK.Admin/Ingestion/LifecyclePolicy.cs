@@ -30,7 +30,8 @@ public static class LifecyclePolicy
         ProjectDetails observed,
         UtcTimestamp nowUtc,
         NonNegativeInt dueCount,
-        AdminRuntimeSettings? settings = null)
+        AdminRuntimeSettings? settings = null,
+        NonNegativeDouble? effectiveWorkRpm = null)
     {
         var completedText = descriptor.Profile.CompletedStatusText.Value;
         var isCompleted = !string.IsNullOrWhiteSpace(completedText)
@@ -46,6 +47,16 @@ public static class LifecyclePolicy
         var postCloseAuditCheckpoint = TimeSpan.FromDays(
             settings?.PostCloseAuditDays ?? AutoCloseCheck.TotalDays);
         var minIntervalMinutes = settings?.P2HotMinutes ?? MinIntervalMinutes;
+        var effectiveHotStart = minIntervalMinutes;
+        var effectiveWarmEnd = WarmEndMinutes;
+        double? workRpm = effectiveWorkRpm is { } wRpm ? Math.Max(1.0, wRpm.Value) : null;
+        if (workRpm is { } tightRpm && tightRpm < 20.0)
+        {
+            var budgetScale = Math.Min(20.0 / tightRpm, 2.5);
+            effectiveHotStart = Math.Min(15.0, minIntervalMinutes * budgetScale);
+            effectiveWarmEnd = Math.Min(180.0, WarmEndMinutes * budgetScale);
+        }
+
         var jitterFraction = settings is null ? JitterFraction : settings.JitterPercent / 100.0;
 
         var now = nowUtc.Primitive.Value;
@@ -128,21 +139,23 @@ public static class LifecyclePolicy
         if (activeAge < HotBoundary)
         {
             lane = DwrrScheduler.DiscoveryLane;
-            baseMinutes = minIntervalMinutes + (activeAge.TotalHours / HotBoundary.TotalHours) * 4;
+            var hotSpan = Math.Max(4.0, (effectiveHotStart * 3.0) - effectiveHotStart);
+            baseMinutes = effectiveHotStart + (activeAge.TotalHours / HotBoundary.TotalHours) * hotSpan;
         }
         else if (activeAge < WarmBoundary)
         {
             lane = DwrrScheduler.WarmLane;
+            var warmStart = workRpm is < 20.0 ? effectiveHotStart * 3.0 : 6.0;
             var warmProgress = (activeAge - HotBoundary).TotalHours
                 / (WarmBoundary - HotBoundary).TotalHours;
-            baseMinutes = 6 + (warmProgress * (WarmEndMinutes - 6));
+            baseMinutes = warmStart + (warmProgress * (effectiveWarmEnd - warmStart));
         }
         else
         {
             lane = DwrrScheduler.ColdLane;
             var coldProgress = (activeAge - WarmBoundary).TotalHours
                 / (activeCutoff - WarmBoundary).TotalHours;
-            baseMinutes = WarmEndMinutes + (coldProgress * (MaxIntervalMinutes - WarmEndMinutes));
+            baseMinutes = effectiveWarmEnd + (coldProgress * (MaxIntervalMinutes - effectiveWarmEnd));
         }
 
         if (activeAge > TimeSpan.FromHours(48) && unchanged >= 3)
@@ -150,8 +163,23 @@ public static class LifecyclePolicy
             baseMinutes = Math.Min(MaxIntervalMinutes, baseMinutes * 1.5);
         }
 
-        var pressure = dueCount.Value >= 100 ? 1.75 : dueCount.Value >= 30 ? 1.35 : 1.0;
-        var interval = Math.Clamp(Jitter.Apply(FiniteDouble.From(PlainDouble.From(baseMinutes * pressure)), NonNegativeDouble.From(PlainDouble.From(jitterFraction))).Value, minIntervalMinutes, MaxIntervalMinutes);
+        double pressure;
+        if (workRpm is { } rpmForPressure)
+        {
+            var targetDue = Math.Max(5.0, rpmForPressure * 2.0);
+            pressure = Math.Clamp(1.0 + Math.Max(0.0, (dueCount.Value - (targetDue * 0.5)) / targetDue), 1.0, 6.0);
+        }
+        else
+        {
+            pressure = dueCount.Value >= 100 ? 1.75 : dueCount.Value >= 30 ? 1.35 : 1.0;
+        }
+
+        var interval = Math.Clamp(
+            Jitter.Apply(
+                FiniteDouble.From(PlainDouble.From(baseMinutes * pressure)),
+                NonNegativeDouble.From(PlainDouble.From(jitterFraction))).Value,
+            effectiveHotStart,
+            MaxIntervalMinutes);
 
         return Decision(
             TrackingState.Active,

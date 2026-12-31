@@ -73,16 +73,50 @@ public sealed class SavedQueryPoller(
         }
 
         var polled = 0;
-        foreach (var row in due)
+        var groups = due.GroupBy(row => row.SourceId, StringComparer.Ordinal).ToArray();
+        if (groups.Length <= 1)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!await TryClaimAsync(row, dueBefore, nowUtc, cancellationToken).ConfigureAwait(false))
+            foreach (var row in due)
             {
-                continue;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!await TryClaimAsync(row, dueBefore, nowUtc, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
 
-            polled++;
-            await PollOneAsync(row, cancellationToken).ConfigureAwait(false);
+                polled++;
+                await PollOneAsync(row, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            // Fan out across distinct sources in parallel bounded by ConfiguredIoConcurrency;
+            // queries within the same source stay sequential to respect its politeness spacing.
+            using var fanOutGate = new SemaphoreSlim(Math.Max(1, runtimes.ConfiguredIoConcurrency.Value));
+            var tasks = groups.Select(async group =>
+            {
+                await fanOutGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    foreach (var row in group)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (!await TryClaimAsync(row, dueBefore, nowUtc, cancellationToken).ConfigureAwait(false))
+                        {
+                            continue;
+                        }
+
+                        Interlocked.Increment(ref polled);
+                        await PollOneAsync(row, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    fanOutGate.Release();
+                }
+            }).ToArray();
+
+            await Task.WhenAll(tasks).ConfigureAwait(false);
         }
 
         return NonNegativeInt.From(PlainInt.From(polled));
